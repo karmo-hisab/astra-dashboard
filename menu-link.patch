@@ -1,0 +1,189 @@
+diff --git a/apps.html b/apps.html
+index a29d926..5a08f72 100644
+--- a/apps.html
++++ b/apps.html
+@@ -598,7 +598,7 @@ td{border-color:var(--line-2)}
+   .topbar .in{padding:10px 14px}
+   .topbar .menubtn,.navshade{display:none!important}
+   .sidenav{top:auto;bottom:0;left:0;right:0;width:100%;height:calc(64px + env(safe-area-inset-bottom,0px));transform:none!important;padding:0 0 env(safe-area-inset-bottom,0px);flex-direction:row;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(15,26,51,.06)}
+-  .sidenav nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;width:100%}
++  .sidenav nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;width:100%}
+   .sidenav a,.sidenav a[aria-current="page"]{flex-direction:column;justify-content:center;gap:2px;padding:6px 2px;min-height:64px;border-radius:0;background:none!important;color:var(--muted);font-size:10.5px;font-weight:600}
+   .sidenav a[aria-current="page"]{color:var(--accent)}
+   .sidenav a > span{display:none!important}
+@@ -696,6 +696,7 @@ td{border-color:var(--line-2)}
+     <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14h18M9 9v11"/></symbol>
+     <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
++    <symbol id="i-lang" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.6 3.4 2.8 6 6 7.5M11 5c-.8 3.6-3.4 6.7-7 8.5"/><path d="M12.5 21l4-10 4 10M14 17.5h5"/></symbol>
+   </defs>
+ </svg>
+ <!--PREVIEW_BANNER-->
+@@ -708,6 +709,7 @@ td{border-color:var(--line-2)}
+     <a href="teams.html" data-page="teams" data-short="Teams" title="Team Performance"><svg class="ic lg" aria-hidden="true"><use href="#i-chart"/></svg><span>Team Performance</span></a>
+     <a href="report.html" data-page="report" data-short="Report" title="Verification Report"><svg class="ic lg" aria-hidden="true"><use href="#i-hit"/></svg><span>Verification Report</span></a>
+     <a href="apps.html" data-page="apps" data-short="TL Stats" title="Team Leaders Stats (Application Follow Up)"><svg class="ic lg" aria-hidden="true"><use href="#i-app"/></svg><span class="two">Team Leaders Stats<small>Application Follow Up</small></span></a>
++    <a href="lang.html" data-page="lang" data-short="Languages" title="Language Follow-up"><svg class="ic lg" aria-hidden="true"><use href="#i-lang"/></svg><span class="two">Language Follow-up<small>Other-language cases</small></span></a>
+   </nav>
+   <button type="button" class="collapse" id="navCollapse" aria-label="Collapse menu"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg><span>Collapse</span></button>
+ </aside>
+diff --git a/claim.html b/claim.html
+index 49df403..d4e101e 100644
+--- a/claim.html
++++ b/claim.html
+@@ -525,7 +525,7 @@ td{border-color:var(--line-2)}
+   .topbar .in{padding:10px 14px}
+   .topbar .menubtn,.navshade{display:none!important}
+   .sidenav{top:auto;bottom:0;left:0;right:0;width:100%;height:calc(64px + env(safe-area-inset-bottom,0px));transform:none!important;padding:0 0 env(safe-area-inset-bottom,0px);flex-direction:row;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(15,26,51,.06)}
+-  .sidenav nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;width:100%}
++  .sidenav nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;width:100%}
+   .sidenav a,.sidenav a[aria-current="page"]{flex-direction:column;justify-content:center;gap:2px;padding:6px 2px;min-height:64px;border-radius:0;background:none!important;color:var(--muted);font-size:10.5px;font-weight:600}
+   .sidenav a[aria-current="page"]{color:var(--accent)}
+   .sidenav a > span{display:none!important}
+@@ -624,6 +624,7 @@ td{border-color:var(--line-2)}
+     <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14h18M9 9v11"/></symbol>
+     <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
++    <symbol id="i-lang" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.6 3.4 2.8 6 6 7.5M11 5c-.8 3.6-3.4 6.7-7 8.5"/><path d="M12.5 21l4-10 4 10M14 17.5h5"/></symbol>
+   </defs>
+ </svg>
+ <!--PREVIEW_BANNER-->
+@@ -636,6 +637,7 @@ td{border-color:var(--line-2)}
+     <a href="teams.html" data-page="teams" data-short="Teams" title="Team Performance"><svg class="ic lg" aria-hidden="true"><use href="#i-chart"/></svg><span>Team Performance</span></a>
+     <a href="report.html" data-page="report" data-short="Report" title="Verification Report"><svg class="ic lg" aria-hidden="true"><use href="#i-hit"/></svg><span>Verification Report</span></a>
+     <a href="apps.html" data-page="apps" data-short="TL Stats" title="Team Leaders Stats (Application Follow Up)"><svg class="ic lg" aria-hidden="true"><use href="#i-app"/></svg><span class="two">Team Leaders Stats<small>Application Follow Up</small></span></a>
++    <a href="lang.html" data-page="lang" data-short="Languages" title="Language Follow-up"><svg class="ic lg" aria-hidden="true"><use href="#i-lang"/></svg><span class="two">Language Follow-up<small>Other-language cases</small></span></a>
+   </nav>
+   <button type="button" class="collapse" id="navCollapse" aria-label="Collapse menu"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg><span>Collapse</span></button>
+ </aside>
+diff --git a/index.html b/index.html
+index 99e4fe2..aa36a3f 100644
+--- a/index.html
++++ b/index.html
+@@ -476,7 +476,7 @@ td{border-color:var(--line-2)}
+   .topbar .in{padding:10px 14px}
+   .topbar .menubtn,.navshade{display:none!important}
+   .sidenav{top:auto;bottom:0;left:0;right:0;width:100%;height:calc(64px + env(safe-area-inset-bottom,0px));transform:none!important;padding:0 0 env(safe-area-inset-bottom,0px);flex-direction:row;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(15,26,51,.06)}
+-  .sidenav nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;width:100%}
++  .sidenav nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;width:100%}
+   .sidenav a,.sidenav a[aria-current="page"]{flex-direction:column;justify-content:center;gap:2px;padding:6px 2px;min-height:64px;border-radius:0;background:none!important;color:var(--muted);font-size:10.5px;font-weight:600}
+   .sidenav a[aria-current="page"]{color:var(--accent)}
+   .sidenav a > span{display:none!important}
+@@ -574,6 +574,7 @@ td{border-color:var(--line-2)}
+     <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14h18M9 9v11"/></symbol>
+     <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
++    <symbol id="i-lang" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.6 3.4 2.8 6 6 7.5M11 5c-.8 3.6-3.4 6.7-7 8.5"/><path d="M12.5 21l4-10 4 10M14 17.5h5"/></symbol>
+   </defs>
+ </svg>
+ <!--PREVIEW_BANNER-->
+@@ -586,6 +587,7 @@ td{border-color:var(--line-2)}
+     <a href="teams.html" data-page="teams" data-short="Teams" title="Team Performance"><svg class="ic lg" aria-hidden="true"><use href="#i-chart"/></svg><span>Team Performance</span></a>
+     <a href="report.html" data-page="report" data-short="Report" title="Verification Report"><svg class="ic lg" aria-hidden="true"><use href="#i-hit"/></svg><span>Verification Report</span></a>
+     <a href="apps.html" data-page="apps" data-short="TL Stats" title="Team Leaders Stats (Application Follow Up)"><svg class="ic lg" aria-hidden="true"><use href="#i-app"/></svg><span class="two">Team Leaders Stats<small>Application Follow Up</small></span></a>
++    <a href="lang.html" data-page="lang" data-short="Languages" title="Language Follow-up"><svg class="ic lg" aria-hidden="true"><use href="#i-lang"/></svg><span class="two">Language Follow-up<small>Other-language cases</small></span></a>
+   </nav>
+   <button type="button" class="collapse" id="navCollapse" aria-label="Collapse menu"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg><span>Collapse</span></button>
+ </aside>
+diff --git a/report.html b/report.html
+index 0f41ef2..6e55904 100644
+--- a/report.html
++++ b/report.html
+@@ -469,7 +469,7 @@ td{border-color:var(--line-2)}
+   .topbar .in{padding:10px 14px}
+   .topbar .menubtn,.navshade{display:none!important}
+   .sidenav{top:auto;bottom:0;left:0;right:0;width:100%;height:calc(64px + env(safe-area-inset-bottom,0px));transform:none!important;padding:0 0 env(safe-area-inset-bottom,0px);flex-direction:row;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(15,26,51,.06)}
+-  .sidenav nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;width:100%}
++  .sidenav nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;width:100%}
+   .sidenav a,.sidenav a[aria-current="page"]{flex-direction:column;justify-content:center;gap:2px;padding:6px 2px;min-height:64px;border-radius:0;background:none!important;color:var(--muted);font-size:10.5px;font-weight:600}
+   .sidenav a[aria-current="page"]{color:var(--accent)}
+   .sidenav a > span{display:none!important}
+@@ -567,6 +567,7 @@ td{border-color:var(--line-2)}
+     <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14h18M9 9v11"/></symbol>
+     <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
++    <symbol id="i-lang" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.6 3.4 2.8 6 6 7.5M11 5c-.8 3.6-3.4 6.7-7 8.5"/><path d="M12.5 21l4-10 4 10M14 17.5h5"/></symbol>
+   </defs>
+ </svg>
+ <!--PREVIEW_BANNER-->
+@@ -579,6 +580,7 @@ td{border-color:var(--line-2)}
+     <a href="teams.html" data-page="teams" data-short="Teams" title="Team Performance"><svg class="ic lg" aria-hidden="true"><use href="#i-chart"/></svg><span>Team Performance</span></a>
+     <a href="report.html" data-page="report" data-short="Report" title="Verification Report"><svg class="ic lg" aria-hidden="true"><use href="#i-hit"/></svg><span>Verification Report</span></a>
+     <a href="apps.html" data-page="apps" data-short="TL Stats" title="Team Leaders Stats (Application Follow Up)"><svg class="ic lg" aria-hidden="true"><use href="#i-app"/></svg><span class="two">Team Leaders Stats<small>Application Follow Up</small></span></a>
++    <a href="lang.html" data-page="lang" data-short="Languages" title="Language Follow-up"><svg class="ic lg" aria-hidden="true"><use href="#i-lang"/></svg><span class="two">Language Follow-up<small>Other-language cases</small></span></a>
+   </nav>
+   <button type="button" class="collapse" id="navCollapse" aria-label="Collapse menu"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg><span>Collapse</span></button>
+ </aside>
+diff --git a/structure.html b/structure.html
+index 28c5498..0798745 100644
+--- a/structure.html
++++ b/structure.html
+@@ -613,7 +613,7 @@ td{border-color:var(--line-2)}
+   .topbar .in{padding:10px 14px}
+   .topbar .menubtn,.navshade{display:none!important}
+   .sidenav{top:auto;bottom:0;left:0;right:0;width:100%;height:calc(64px + env(safe-area-inset-bottom,0px));transform:none!important;padding:0 0 env(safe-area-inset-bottom,0px);flex-direction:row;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(15,26,51,.06)}
+-  .sidenav nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;width:100%}
++  .sidenav nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;width:100%}
+   .sidenav a,.sidenav a[aria-current="page"]{flex-direction:column;justify-content:center;gap:2px;padding:6px 2px;min-height:64px;border-radius:0;background:none!important;color:var(--muted);font-size:10.5px;font-weight:600}
+   .sidenav a[aria-current="page"]{color:var(--accent)}
+   .sidenav a > span{display:none!important}
+@@ -711,6 +711,7 @@ td{border-color:var(--line-2)}
+     <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14h18M9 9v11"/></symbol>
+     <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
++    <symbol id="i-lang" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.6 3.4 2.8 6 6 7.5M11 5c-.8 3.6-3.4 6.7-7 8.5"/><path d="M12.5 21l4-10 4 10M14 17.5h5"/></symbol>
+   </defs>
+ </svg>
+ <!--PREVIEW_BANNER-->
+@@ -723,6 +724,7 @@ td{border-color:var(--line-2)}
+     <a href="teams.html" data-page="teams" data-short="Teams" title="Team Performance"><svg class="ic lg" aria-hidden="true"><use href="#i-chart"/></svg><span>Team Performance</span></a>
+     <a href="report.html" data-page="report" data-short="Report" title="Verification Report"><svg class="ic lg" aria-hidden="true"><use href="#i-hit"/></svg><span>Verification Report</span></a>
+     <a href="apps.html" data-page="apps" data-short="TL Stats" title="Team Leaders Stats (Application Follow Up)"><svg class="ic lg" aria-hidden="true"><use href="#i-app"/></svg><span class="two">Team Leaders Stats<small>Application Follow Up</small></span></a>
++    <a href="lang.html" data-page="lang" data-short="Languages" title="Language Follow-up"><svg class="ic lg" aria-hidden="true"><use href="#i-lang"/></svg><span class="two">Language Follow-up<small>Other-language cases</small></span></a>
+   </nav>
+   <button type="button" class="collapse" id="navCollapse" aria-label="Collapse menu"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg><span>Collapse</span></button>
+ </aside>
+diff --git a/sw.js b/sw.js
+index 8648593..14cdbe9 100644
+--- a/sw.js
++++ b/sw.js
+@@ -2,8 +2,8 @@
+    Pages: asks GitHub for the newest version, but waits at most ~1 second;
+    if GitHub is slow, the saved copy is shown (the newer one is saved for next time).
+    Claims and application data are never stored here (they come from the secure data service). */
+-const CACHE = "hisab-kitab-v3";
+-const FILES = ["./", "./index.html", "./teams.html", "./structure.html", "./apps.html", "./claim.html", "./report.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
++const CACHE = "hisab-kitab-v4";
++const FILES = ["./", "./index.html", "./teams.html", "./structure.html", "./apps.html", "./claim.html", "./report.html", "./lang.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+ const WAIT_MS = 1000;
+ 
+ self.addEventListener("install", e => {
+diff --git a/teams.html b/teams.html
+index 6087811..e11e07c 100644
+--- a/teams.html
++++ b/teams.html
+@@ -586,7 +586,7 @@ td{border-color:var(--line-2)}
+   .topbar .in{padding:10px 14px}
+   .topbar .menubtn,.navshade{display:none!important}
+   .sidenav{top:auto;bottom:0;left:0;right:0;width:100%;height:calc(64px + env(safe-area-inset-bottom,0px));transform:none!important;padding:0 0 env(safe-area-inset-bottom,0px);flex-direction:row;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(15,26,51,.06)}
+-  .sidenav nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;width:100%}
++  .sidenav nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;width:100%}
+   .sidenav a,.sidenav a[aria-current="page"]{flex-direction:column;justify-content:center;gap:2px;padding:6px 2px;min-height:64px;border-radius:0;background:none!important;color:var(--muted);font-size:10.5px;font-weight:600}
+   .sidenav a[aria-current="page"]{color:var(--accent)}
+   .sidenav a > span{display:none!important}
+@@ -684,6 +684,7 @@ td{border-color:var(--line-2)}
+     <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14h18M9 9v11"/></symbol>
+     <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
++    <symbol id="i-lang" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.6 3.4 2.8 6 6 7.5M11 5c-.8 3.6-3.4 6.7-7 8.5"/><path d="M12.5 21l4-10 4 10M14 17.5h5"/></symbol>
+   </defs>
+ </svg>
+ <!--PREVIEW_BANNER-->
+@@ -696,6 +697,7 @@ td{border-color:var(--line-2)}
+     <a href="teams.html" data-page="teams" data-short="Teams" title="Team Performance"><svg class="ic lg" aria-hidden="true"><use href="#i-chart"/></svg><span>Team Performance</span></a>
+     <a href="report.html" data-page="report" data-short="Report" title="Verification Report"><svg class="ic lg" aria-hidden="true"><use href="#i-hit"/></svg><span>Verification Report</span></a>
+     <a href="apps.html" data-page="apps" data-short="TL Stats" title="Team Leaders Stats (Application Follow Up)"><svg class="ic lg" aria-hidden="true"><use href="#i-app"/></svg><span class="two">Team Leaders Stats<small>Application Follow Up</small></span></a>
++    <a href="lang.html" data-page="lang" data-short="Languages" title="Language Follow-up"><svg class="ic lg" aria-hidden="true"><use href="#i-lang"/></svg><span class="two">Language Follow-up<small>Other-language cases</small></span></a>
+   </nav>
+   <button type="button" class="collapse" id="navCollapse" aria-label="Collapse menu"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg><span>Collapse</span></button>
+ </aside>
