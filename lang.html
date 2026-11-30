@@ -814,7 +814,7 @@ dialog textarea{width:100%;min-height:64px;border:1px solid var(--line);border-r
       <div class="cfilters">
         <label class="f">Received from<input id="dFrom" type="date"></label>
         <label class="f">Received to<input id="dTo" type="date"></label>
-        <label class="f span2">Search<input id="q" type="search" placeholder="Case ID, phone or name" autocomplete="off"></label>
+        <label class="f span2">Search<input id="q" type="search" placeholder="Case ID, name or remarks" autocomplete="off"></label>
       </div>
     </div>
   </section>
@@ -854,7 +854,7 @@ dialog textarea{width:100%;min-height:64px;border:1px solid var(--line);border-r
   </section>
 
   <footer>
-    <span><b>For LPU internal use only.</b> Student phone numbers are personal data: use them only for this follow-up and don't share screenshots outside LPU.</span>
+    <span><b>For LPU internal use only.</b> Student phone numbers are shown only in the counselor's email, not on this page. Please don't share screenshots outside LPU.</span>
     <span>Cases from the "Follow up Request Other Language" form; counselors from the "Team other Language" sheet.</span>
   </footer>
 </div>
@@ -988,7 +988,7 @@ async function load(isBackground){
       c._at = c.at ? new Date(c.at).getTime() : 0;
       c._day = dKey(c.at);
       c._age = c.status === "Pending" && c.assignedAt ? (now - new Date(c.assignedAt).getTime()) / HOUR : 0;
-      c._search = [c.id, c.phone, c.counselor, c.coord, c.by, c.lang].join(" ").toLowerCase();
+      c._search = [c.id, c.counselor, c.coord, c.by, c.lang, c.remarks].join(" ").toLowerCase();
       return c;
     });
     $("accessNote").innerHTML = '<div class="accnote">Signed in as <b>' + esc(ME.role) + '</b>. ' + ({
@@ -1090,11 +1090,11 @@ function statusCell(c){
 }
 function renderCases(rows){
   const list = rows.slice().sort((a, b) => sortL.key === "at" ? (a._at - b._at) * sortL.dir : cmp(a, b, sortL.key, sortL.dir));
-  const cols = [["id","Case"],["at","Received"],["lang","Language"],["phone","Phone"],["counselor","Counselor"],["coord","Coordinator"],["status","Status"],["act",""]];
+  const cols = [["id","Case"],["at","Received"],["lang","Language"],["counselor","Counselor"],["coord","Coordinator"],["status","Status"],["act",""]];
   head(cols, sortL);
   $("viewCount").textContent = fmt(list.length) + " case" + (list.length === 1 ? "" : "s");
-  SHOWN = {cols: ["Case ID","Received","Language","Phone","Remarks","Requested by","Counselor","Coordinator","Status","Outcome","Follow-up remarks","Done at"],
-           rows: list.map(c => [c.id, when(c.at), c.lang, c.phone, c.remarks, c.by, c.counselor, c.coord, c.status, c.outcome, c.fuRemarks, c.doneAt ? when(c.doneAt) : ""])};
+  SHOWN = {cols: ["Case ID","Received","Language","Remarks","Requested by","Counselor","Coordinator","Status","Outcome","Follow-up remarks","Done at"],
+           rows: list.map(c => [c.id, when(c.at), c.lang, c.remarks, c.by, c.counselor, c.coord, c.status, c.outcome, c.fuRemarks, c.doneAt ? when(c.doneAt) : ""])};
   const shown = page(list);
   $("tbody").innerHTML = shown.length ? shown.map(c => {
     const acts = [];
@@ -1103,13 +1103,12 @@ function renderCases(rows){
     return '<tr class="row-' + (c.status === "Done" ? "ok" : c.status === "Unassigned" ? "bad" : "wait") + '">' +
       td("Case", '<span class="who"><b>' + esc(c.id) + '</b><small>by ' + esc(c.by || "–") + '</small></span>') +
       td("Received", when(c.at), "num") +
-      td("Language", esc(c.lang)) +
-      td("Phone", '<a href="tel:+91' + esc(c.phone) + '">' + esc(c.phone) + '</a>' + (c.remarks ? '<span class="reason">' + esc(c.remarks) + '</span>' : ""), "num") +
+      td("Language", esc(c.lang) + (c.remarks ? '<span class="reason">' + esc(c.remarks) + '</span>' : "")) +
       td("Counselor", c.counselor ? '<span class="who"><b>' + esc(c.counselor) + '</b><small>' + esc(c.uid) + '</small></span>' : "–") +
       td("Coordinator", esc(c.coord || "–")) +
       td("Status", statusCell(c)) +
       td("", '<div class="acts">' + acts.join("") + '</div>') + '</tr>';
-  }).join("") : '<tr><td colspan="8" class="empty">No cases for these filters.</td></tr>';
+  }).join("") : '<tr><td colspan="7" class="empty">No cases for these filters.</td></tr>';
 }
 
 function renderSummary(rows){
@@ -1203,7 +1202,7 @@ $("tbody").addEventListener("click", e => {
   const d = e.target.closest("[data-done]"), r = e.target.closest("[data-re]");
   if (d){
     const c = CASES.find(x => x.id === d.dataset.done); if (!c) return;
-    openDlg("Case " + c.id, c.lang + " · " + c.phone + " · " + (c.counselor || ""),
+    openDlg("Case " + c.id, c.lang + " · " + (c.counselor || ""),
       OUTCOMES.map(o => '<label class="opt"><input type="radio" name="oc" value="' + esc(o) + '"' + (o === c.outcome ? " checked" : "") + '> ' + esc(o) + '</label>').join("") +
       '<textarea id="dlgRm" maxlength="500" placeholder="Remarks (optional)">' + esc(c.fuRemarks || "") + '</textarea>',
       "Mark follow-up done", async () => {
