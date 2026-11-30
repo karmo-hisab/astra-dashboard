@@ -657,6 +657,12 @@ td{border-color:var(--line-2)}
   .funnelbar .fbtile,.fbnote,.leadnote{min-width:0;overflow-wrap:break-word}
 }
 /* ---- Language Follow-up page ---- */
+.previewbar{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:10px 16px;margin-bottom:14px}
+.previewbar select{min-width:260px}
+.accnote.prev{border-color:var(--accent);background:var(--wait-bg)}
+td.hot{background:var(--bad-bg)!important;color:var(--bad);font-weight:700}
+tr.totrow td{background:var(--neutral-bg);font-weight:700;border-bottom:2px solid var(--line)}
+
 .leavepanel{padding:14px 18px;margin-bottom:14px;border-top:3px solid var(--accent)}
 .leavepanel .section-title{margin:0 0 4px}
 .cfilters.lv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end;margin-top:10px}
@@ -783,14 +789,18 @@ dialog textarea{width:100%;min-height:64px;border:1px solid var(--line);border-r
   <div id="installHelp" class="panel help" hidden></div>
   <div id="notice"></div>
   <div id="accessNote"></div>
+  <div class="panel previewbar" id="previewBox" hidden>
+    <label class="f inline">See the page as<select id="viewAs"><option value="">Myself (Admin)</option></select></label>
+    <span class="tip" id="previewTip">Choose a coordinator or counselor to see exactly what they see. Read-only.</span>
+  </div>
 
   <section class="stats stats6" aria-label="Summary for the current filters">
-    <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-total"/></svg>Cases</h2><div class="big" id="kTotal">–</div><div class="sub">received</div></div>
-    <div class="stat wait"><h2><svg class="ic" aria-hidden="true"><use href="#i-pending"/></svg>Pending</h2><div class="big" id="kPending">–</div><div class="sub" id="kPendingSub">&nbsp;</div></div>
-    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-hit"/></svg>Follow-up done</h2><div class="big" id="kDone">–</div><div class="sub" id="kDoneSub">&nbsp;</div></div>
-    <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg>Pending over 24 h</h2><div class="big" id="kOld">–</div><div class="sub" id="kOldSub">&nbsp;</div></div>
-    <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg>Connected</h2><div class="big" id="kConn">–</div><div class="sub" id="kConnSub">of follow-ups done</div></div>
-    <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-miss"/></svg>Unassigned</h2><div class="big" id="kUn">–</div><div class="sub">no counselor found</div></div>
+    <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg>Today's cases</h2><div class="big" id="kToday">–</div><div class="sub" id="kTodaySub">&nbsp;</div></div>
+    <div class="stat wait"><h2><svg class="ic" aria-hidden="true"><use href="#i-pending"/></svg>Today's pending</h2><div class="big" id="kTodayP">–</div><div class="sub" id="kTodayPSub">&nbsp;</div></div>
+    <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-total"/></svg>Total cases</h2><div class="big" id="kTotal">–</div><div class="sub" id="kTotalSub">&nbsp;</div></div>
+    <div class="stat wait"><h2><svg class="ic" aria-hidden="true"><use href="#i-pending"/></svg>Total pending</h2><div class="big" id="kPending">–</div><div class="sub" id="kPendingSub">&nbsp;</div></div>
+    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-hit"/></svg>Today's TAT</h2><div class="big" id="kTatT">–</div><div class="sub">avg. time to close today's cases</div></div>
+    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Overall TAT</h2><div class="big" id="kTat">–</div><div class="sub">avg. time to close, all cases</div></div>
   </section>
 
   <section class="panel filterpanel" aria-label="Filters">
@@ -821,18 +831,18 @@ dialog textarea{width:100%;min-height:64px;border:1px solid var(--line);border-r
 
   <div class="viewbar">
     <div class="seg" role="tablist" aria-label="View">
-      <button type="button" role="tab" data-view="cases" aria-selected="true">Cases</button>
-      <button type="button" role="tab" data-view="summary" aria-selected="false">Summary</button>
+      <button type="button" role="tab" data-view="summary" aria-selected="true">Summary</button>
+      <button type="button" role="tab" data-view="cases" aria-selected="false">Cases</button>
       <button type="button" role="tab" data-view="team" aria-selected="false">Team &amp; leave</button>
     </div>
     <span class="viewright"><span class="resultbar" id="viewCount"></span>
       <button type="button" class="csvbtn" id="csvBtn" title="Download what is shown as a CSV file">⬇ Download CSV</button></span>
   </div>
-  <div class="viewopts" id="summaryOnly" hidden>
+  <div class="viewopts" id="summaryOnly">
     <label class="f inline">Group by
       <select id="groupBy"><option value="counselor">Counselor</option><option value="lang">Language</option><option value="coord">Coordinator</option></select>
     </label>
-    <span class="tip">Select a row to see its cases.</span>
+    <span class="tip">Today = cases received today. TAT = average time from assignment to follow-up done (hh:mm:ss). Select a row to see its cases.</span>
   </div>
 
   <section class="panel leavepanel" id="leaveForm" hidden aria-label="Mark leave">
@@ -955,14 +965,21 @@ function initGoogle(){
    Admins see all cases; coordinators (and their coaches) see their team's; counselors see cases assigned to them
    and cases they asked for. */
 let CASES = [], TEAM = [], LEAVE = [], OUTCOMES = [], ME = {role: ""};
-let view = "cases", groupBy = "counselor", pg = 1;
-const sortS = {key: "pending", dir: -1}, sortL = {key: "at", dir: -1};
+let view = "summary", groupBy = "counselor", pg = 1;
+const sortS = {key: "ap", dir: -1}, sortL = {key: "at", dir: -1};
 const HOUR = 36e5;
 const td = (label, html, cls) => '<td' + (cls ? ' class="' + cls + '"' : '') + ' data-label="' + label + '"><div>' + html + '</div></td>';
 const dKey = iso => { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? "" : new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10); };
 const when = iso => { if (!iso) return "–"; const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleString("en-IN", {day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit", hour12:true}); };
 const ageTxt = h => h < 1 ? "under 1 h" : h < 48 ? Math.floor(h) + " h" : Math.floor(h / 24) + " days";
 const isConnected = o => /^connected/i.test(o || "");
+const todayKey = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+/* TAT: time from assignment to follow-up done, as hh:mm:ss (hours can go past 24) */
+const tatMs = c => { const a = new Date(c.assignedAt || c.at).getTime(), d = new Date(c.doneAt).getTime(); return a && d && d >= a ? d - a : null; };
+function avgTat(list){ const v = list.filter(c => c.status === "Done").map(tatMs).filter(x => x !== null); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; }
+function hms(ms){ if (ms === null || ms === undefined) return "–"; const t = Math.round(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = t % 60; return h + ":" + String(m).padStart(2, "0") + ":" + String(x).padStart(2, "0"); }
+const pct2 = (a, b) => b ? (a * 100 / b).toFixed(2) + "%" : "0.00%";
+let VIEW_AS = "";
 
 /* ---------- Data ---------- */
 async function api(body){
@@ -981,7 +998,7 @@ async function load(isBackground){
   setUpdated("Updating…", true);
   $("refreshBtn").hidden = false; $("refreshBtn").disabled = true;
   try{
-    const j = await api({what: "list"});
+    const j = await api({what: "list", viewAs: VIEW_AS || undefined});
     ME = j.me || {role: ""}; TEAM = j.team || []; LEAVE = j.leave || []; OUTCOMES = j.outcomes || [];
     const now = Date.now();
     CASES = (j.cases || []).map(c => {
@@ -991,11 +1008,16 @@ async function load(isBackground){
       c._search = [c.id, c.counselor, c.coord, c.by, c.lang, c.remarks].join(" ").toLowerCase();
       return c;
     });
-    $("accessNote").innerHTML = '<div class="accnote">Signed in as <b>' + esc(ME.role) + '</b>. ' + ({
+    if (ME.role === "Admin" && !ME.preview) fillPreview();
+    $("previewBox").hidden = !(ME.role === "Admin" || ME.preview);
+    $("accessNote").innerHTML = ME.preview ? '<div class="accnote prev">👁 Previewing as <b>' + esc(ME.email) + '</b> (' + esc(ME.role) + '). This is exactly what they see. Buttons are switched off. <button type="button" class="linkbtn" id="stopPrev">Stop preview</button></div>' :
+      '<div class="accnote">Signed in as <b>' + esc(ME.role) + '</b>. ' + ({
       Admin: "You see all cases and can mark leave and re-assign cases.",
       Coordinator: "You see your team’s cases and can mark them done.",
     }[ME.role] || "You see the cases assigned to you and the cases you asked for.") + '</div>';
     document.querySelector('[data-view="team"]').hidden = !(ME.role === "Admin" || ME.role === "Coordinator");
+    if (document.querySelector('[data-view="team"]').hidden && view === "team") view = "cases";
+    if ($("stopPrev")) $("stopPrev").addEventListener("click", () => { VIEW_AS = ""; $("viewAs").value = ""; CASES = []; load(false); });
     buildOptions(); render();
     showNotice("", "");
     setUpdated("Data as of " + j.updated, false);
@@ -1042,18 +1064,19 @@ $("nextBtn").addEventListener("click", () => { pg++; render(); });
 
 /* ---------- Render ---------- */
 function kpis(rows){
-  const pend = rows.filter(c => c.status === "Pending"), done = rows.filter(c => c.status === "Done");
-  const old = pend.filter(c => c._age >= 24), conn = done.filter(c => isConnected(c.outcome));
+  const t = todayKey(), today = rows.filter(c => c._day === t);
+  const pend = rows.filter(c => c.status === "Pending"), tPend = today.filter(c => c.status === "Pending");
+  const done = rows.filter(c => c.status === "Done");
+  $("kToday").textContent = fmt(today.length);
+  $("kTodaySub").textContent = "received today";
+  $("kTodayP").textContent = fmt(tPend.length);
+  $("kTodayPSub").textContent = pct2(tPend.length, today.length) + " of today's cases";
   $("kTotal").textContent = fmt(rows.length);
+  $("kTotalSub").textContent = fmt(done.length) + " done · " + fmt(rows.filter(c => isConnected(c.outcome)).length) + " connected";
   $("kPending").textContent = fmt(pend.length);
-  $("kPendingSub").textContent = pend.length ? "oldest " + ageTxt(Math.max(...pend.map(c => c._age))) : "nothing pending";
-  $("kDone").textContent = fmt(done.length);
-  $("kDoneSub").textContent = pct(done.length, rows.length) + " of cases";
-  $("kOld").textContent = fmt(old.length);
-  $("kOldSub").textContent = pend.length ? pct(old.length, pend.length) + " of pending" : " ";
-  $("kConn").textContent = fmt(conn.length);
-  $("kConnSub").textContent = done.length ? pct(conn.length, done.length) + " of follow-ups done" : "of follow-ups done";
-  $("kUn").textContent = fmt(rows.filter(c => c.status === "Unassigned").length);
+  $("kPendingSub").textContent = pct2(pend.length, rows.length) + (pend.length ? " · oldest " + ageTxt(Math.max(...pend.map(c => c._age))) : "");
+  $("kTatT").textContent = hms(avgTat(today));
+  $("kTat").textContent = hms(avgTat(rows));
 }
 function head(cols, sortObj){
   $("thead").innerHTML = cols.map(c => '<th data-k="' + c[0] + '">' + c[1] + (sortObj && sortObj.key === c[0] ? '<span class="arr">' + (sortObj.dir > 0 ? "▲" : "▼") + '</span>' : "") + '</th>').join("");
@@ -1112,28 +1135,53 @@ function renderCases(rows){
 }
 
 function renderSummary(rows){
-  const key = {counselor: c => c.counselor || "(Unassigned)", lang: c => c.lang || "–", coord: c => c.coord || "(Unassigned)"}[groupBy];
+  const t = todayKey();
   const label = {counselor: "Counselor", lang: "Language", coord: "Coordinator"}[groupBy];
-  const m = new Map();
-  rows.forEach(c => {
-    const k = key(c); const g = m.get(k) || {name: k, total: 0, pending: 0, done: 0, conn: 0, old: 0, oldest: 0};
-    g.total++; if (c.status === "Pending"){ g.pending++; g.oldest = Math.max(g.oldest, c._age); if (c._age >= 24) g.old++; }
-    if (c.status === "Done"){ g.done++; if (isConnected(c.outcome)) g.conn++; }
-    m.set(k, g);
-  });
-  const list = [...m.values()].map(g => Object.assign(g, {rate: g.total ? g.done / g.total : 0})).sort((a, b) => cmp(a, b, sortS.key, sortS.dir) || a.name.localeCompare(b.name));
-  head([["name", label],["total","Cases"],["pending","Pending"],["old","Pending > 24 h"],["oldest","Oldest pending"],["done","Done"],["rate","Done %"],["conn","Connected"]], sortS);
-  $("viewCount").textContent = fmt(list.length) + " " + label.toLowerCase() + (list.length === 1 ? "" : "s");
-  SHOWN = {cols: [label,"Cases","Pending","Pending > 24 h","Done","Done %","Connected"], rows: list.map(g => [g.name, g.total, g.pending, g.old, g.done, Math.round(g.rate * 100) + "%", g.conn])};
-  $("tbody").innerHTML = list.length ? page(list).map(g => '<tr class="click" data-g="' + esc(g.name) + '">' +
-    td(label, '<b>' + esc(g.name) + '</b>') + td("Cases", fmt(g.total), "num") + td("Pending", fmt(g.pending), "num") +
-    td("Pending > 24 h", g.old ? '<span class="tag bad">' + fmt(g.old) + '</span>' : "0", "num") +
-    td("Oldest pending", g.pending ? ageTxt(g.oldest) : "–", "num") + td("Done", fmt(g.done), "num") +
-    td("Done %", Math.round(g.rate * 100) + "%", "num") + td("Connected", fmt(g.conn), "num") + '</tr>').join("")
-    : '<tr><td colspan="8" class="empty">No cases for these filters.</td></tr>';
+  const groups = new Map();
+  const add = (k, base) => { if (!groups.has(k)) groups.set(k, Object.assign({key: k, cases: []}, base)); return groups.get(k); };
+  const Lf = $("fLang").value, Cof = $("fCoord").value, Cnf = $("fCoun").value;
+  if (groupBy === "counselor"){          // every counselor-language pair, even with no cases (like the daily mail)
+    TEAM.filter(m => (!Lf || m.lang === Lf) && (!Cof || m.coord === Cof) && (!Cnf || m.name === Cnf))
+      .forEach(m => add(m.uid + "|" + m.lang.toLowerCase(), {name: m.name, uid: m.uid, lang: m.lang, coord: m.coord, email: m.email, coordEmail: m.coordEmail || "", onLeave: m.onLeave}));
+    rows.forEach(c => add(c.uid ? c.uid + "|" + String(c.lang).toLowerCase() : "unassigned|" + c.lang,
+      c.uid ? {name: c.counselor, uid: c.uid, lang: c.lang, coord: c.coord, email: c.cEmail, coordEmail: c.coordEmail} : {name: "(Unassigned)", uid: "", lang: c.lang, coord: "–"}).cases.push(c));
+  } else {
+    const kf = groupBy === "lang" ? (c => c.lang || "–") : (c => c.coord || "(Unassigned)");
+    if (groupBy === "lang") TEAM.filter(m => (!Lf || m.lang === Lf) && (!Cof || m.coord === Cof)).forEach(m => add(m.lang, {name: m.lang}));
+    else TEAM.filter(m => (!Lf || m.lang === Lf) && (!Cof || m.coord === Cof)).forEach(m => add(m.coord, {name: m.coord}));
+    rows.forEach(c => add(kf(c), {name: kf(c)}).cases.push(c));
+  }
+  const stat = cs => {
+    const td_ = cs.filter(c => c._day === t);
+    return {tc: td_.length, tp: td_.filter(c => c.status === "Pending").length, all: cs.length,
+            ap: cs.filter(c => c.status === "Pending").length, tt: avgTat(td_), at: avgTat(cs)};
+  };
+  const list = [...groups.values()].map(g => Object.assign(g, stat(g.cases)));
+  list.forEach(g => { g.tpr = g.tc ? g.tp / g.tc : 0; g.apr = g.all ? g.ap / g.all : 0; g.ttv = g.tt ?? -1; g.atv = g.at ?? -1; });
+  list.sort((a, b) => cmp(a, b, sortS.key, sortS.dir) || String(a.lang || a.name).localeCompare(String(b.lang || b.name)) || String(a.name).localeCompare(String(b.name)));
+  const tot = stat(rows);
+  const isC = groupBy === "counselor";
+  const cols = (isC ? [["name","Counselor"],["lang","Language"],["coord","Coordinator"]] : [["name", label]]).concat(
+    [["tc","Today cases"],["tp","Today pending"],["tpr","Today pendency %"],["all","Total cases"],["ap","Total pending"],["apr","Total pending %"],["ttv","Today's TAT"],["atv","Overall TAT"]]);
+  head(cols, sortS);
+  $("viewCount").textContent = fmt(list.length) + " row" + (list.length === 1 ? "" : "s");
+  SHOWN = {cols: (isC ? ["UID","Name","Language","Email ID Counselor","Coordinator","Email ID Coordinator"] : [label]).concat(["Today Cases","Today's Pending","Today Pendency %","Total Cases","Total Pending","Total Pending %","Today's TAT","Overall TAT"]),
+    rows: [(isC ? ["","Total","","","",""] : ["Total"]).concat([tot.tc, tot.tp, pct2(tot.tp, tot.tc), tot.all, tot.ap, pct2(tot.ap, tot.all), hms(tot.tt), hms(tot.at)])]
+      .concat(list.map(g => (isC ? [g.uid, g.name, g.lang, g.email || "", g.coord, g.coordEmail || ""] : [g.name]).concat([g.tc, g.tp, pct2(g.tp, g.tc), g.all, g.ap, pct2(g.ap, g.all), hms(g.tt), hms(g.at)])))};
+  const red = n => n > 0 ? ' class="num hot"' : ' class="num"';
+  const cell = (lab, v, n) => '<td' + (n === undefined ? ' class="num"' : red(n)) + ' data-label="' + lab + '"><div>' + v + '</div></td>';
+  const nums = g => cell("Today cases", fmt(g.tc)) + cell("Today pending", fmt(g.tp), g.tp) + cell("Today pendency %", pct2(g.tp, g.tc)) +
+    cell("Total cases", fmt(g.all)) + cell("Total pending", fmt(g.ap), g.ap) + cell("Total pending %", pct2(g.ap, g.all)) +
+    cell("Today's TAT", hms(g.tt)) + cell("Overall TAT", hms(g.at));
+  const totRow = '<tr class="totrow">' + (isC ? td("Counselor", "<b>Total</b>") + td("Language", "") + td("Coordinator", "") : td(label, "<b>Total</b>")) + nums(tot) + '</tr>';
+  $("tbody").innerHTML = list.length ? totRow + page(list).map(g => '<tr class="click" data-g="' + esc(isC ? g.name : g.name) + '" data-l="' + esc(g.lang || "") + '">' +
+    (isC ? td("Counselor", '<span class="who"><b>' + esc(g.name) + '</b><small>' + esc(g.uid) + (g.onLeave ? ' · <span class="lvtag">On leave</span>' : "") + '</small></span>') + td("Language", esc(g.lang)) + td("Coordinator", esc(g.coord))
+         : td(label, '<b>' + esc(g.name) + '</b>')) + nums(g) + '</tr>').join("")
+    : '<tr><td colspan="11" class="empty">No data for these filters.</td></tr>';
   $("tbody").querySelectorAll("tr[data-g]").forEach(tr => tr.addEventListener("click", () => {
     const v = tr.dataset.g, sel = {counselor: "fCoun", lang: "fLang", coord: "fCoord"}[groupBy];
-    if (!/^\(Unassigned\)$/.test(v)) $(sel).value = v; else $("fStatus").value = "Unassigned";
+    if (/^\(Unassigned\)$/.test(v)) $("fStatus").value = "Unassigned"; else $(sel).value = v;
+    if (groupBy === "counselor" && tr.dataset.l) $("fLang").value = tr.dataset.l;
     document.querySelector('[data-view="cases"]').click();
   }));
 }
@@ -1162,6 +1210,17 @@ function renderTeam(){
   }));
 }
 function alertMsg(m){ showNotice("err", esc(m)); window.scrollTo({top: 0, behavior: "smooth"}); }
+
+/* ---------- Admin: preview as a coordinator / counselor ---------- */
+function fillPreview(){
+  const el = $("viewAs"), cur = el.value || VIEW_AS;
+  const coords = new Map(), couns = new Map();
+  TEAM.forEach(m => { if (m.coordEmail) coords.set(m.coordEmail, m.coord); if (m.email) couns.set(m.email, m.name); });
+  const opt = m => [...m.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([e, n]) => '<option value="' + esc(e) + '">' + esc(n) + '</option>').join("");
+  el.innerHTML = '<option value="">Myself (Admin)</option><optgroup label="Coordinators">' + opt(coords) + '</optgroup><optgroup label="Counselors">' + opt(couns) + '</optgroup>';
+  el.value = cur;
+}
+$("viewAs").addEventListener("change", () => { VIEW_AS = $("viewAs").value; CASES = []; pg = 1; load(false); });
 
 /* ---------- Leave form (admins) ---------- */
 (function(){
