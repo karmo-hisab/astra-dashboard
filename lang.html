@@ -884,7 +884,7 @@ dialog textarea{width:100%;min-height:64px;border:1px solid var(--line);border-r
       <select id="groupBy"><option value="counselor">Counselor</option><option value="lang">Language</option><option value="coord">Coordinator</option></select>
     </label>
     <button type="button" class="linkbtn" id="smartSort" hidden>↺ Default order</button>
-    <span class="tip">Order: language (most cases first), then best <b>L → App %</b>, then fastest <b>TAT</b>; click a heading to sort differently. Today = cases received today. <b>TAT</b> = average time from assignment to follow-up done (h:mm:ss); <span class="pill slow">▲</span> = slower than the team average (top row). <b>L → App</b> = LPUNEST payments credited ÷ cases. Click any number to see those cases.</span>
+    <span class="tip">Order (weakest on top): language (most cases first), then highest <b>Pending %</b>, then slowest <b>TAT</b>, then lowest <b>L → App %</b>; click a heading to sort differently. Today = cases received today. <b>TAT</b> = average time from assignment to follow-up done (h:mm:ss); <span class="pill slow">▲</span> = slower than the team average (top row). <b>L → App</b> = LPUNEST payments credited ÷ cases. Click any number to see those cases.</span>
   </div>
 
   <section class="panel leavepanel" id="leaveForm" hidden aria-label="Mark leave">
@@ -1221,12 +1221,15 @@ function renderSummary(rows){
   };
   const list = [...groups.values()].map(g => Object.assign(g, stat(g.cases)));
   list.forEach(g => { g.tpr = g.tc ? g.tp / g.tc : -1; g.apr = g.all ? g.ap / g.all : -1; g.ttv = g.tt ?? -1; g.atv = g.at ?? -1; g.l2a = g.all ? g.apps / g.all : -1; });
-  /* Default order: languages with most cases first, counselors of a language together;
-     inside a language: best L → App % first, then fastest overall TAT, then most cases. Header clicks override. */
+  /* Default order (weakest on top): languages with most cases first, counselors of a language together;
+     inside a language: highest overall pending % first, then slowest overall TAT, then lowest L → App %.
+     Counselors with no cases go last. Header clicks override. */
   const langCases = new Map(); list.forEach(g => langCases.set(g.lang, (langCases.get(g.lang) || 0) + g.all));
-  const tatKey = v => v === null || v === undefined ? Infinity : v;
+  const tatKey = v => v === null || v === undefined ? -1 : v;
+  const conv = g => g.all ? g.apps / g.all : 2;            // no cases → after everyone
   const smart = (a, b) => (isC ? (langCases.get(b.lang) - langCases.get(a.lang)) || String(a.lang).localeCompare(String(b.lang)) : 0)
-    || (b.l2a - a.l2a) || (tatKey(a.at) - tatKey(b.at)) || (b.all - a.all) || String(a.name).localeCompare(String(b.name));
+    || ((b.all ? 1 : 0) - (a.all ? 1 : 0))
+    || (b.apr - a.apr) || (tatKey(b.at) - tatKey(a.at)) || (conv(a) - conv(b)) || (b.all - a.all) || String(a.name).localeCompare(String(b.name));
   list.sort((a, b) => sortS.key === "smart" ? smart(a, b) : (cmp(a, b, sortS.key, sortS.dir) || smart(a, b)));
   $("smartSort").hidden = sortS.key === "smart";
   const tot = stat(rows);
