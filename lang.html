@@ -679,6 +679,7 @@ table.sumtable .meta2{display:block;font-size:12px;color:var(--faint);margin-top
 table.sumtable .z{color:var(--faint)}
 table.sumtable .okc{color:var(--ok)}
 table.sumtable .tatok{color:var(--ink)}
+table.sumtable tr.langstart td{border-top:2px solid var(--line)}
 table.sumtable tr.totrow td{background:var(--neutral-bg);border-bottom:2px solid var(--line);cursor:pointer}
 table.sumtable td[data-k]:hover{outline:2px solid var(--accent);outline-offset:-3px;border-radius:6px}
 table.sumtable tbody tr.click:nth-child(odd) td{background:color-mix(in srgb, var(--neutral-bg) 35%, transparent)}
@@ -882,7 +883,8 @@ dialog textarea{width:100%;min-height:64px;border:1px solid var(--line);border-r
     <label class="f inline">Group by
       <select id="groupBy"><option value="counselor">Counselor</option><option value="lang">Language</option><option value="coord">Coordinator</option></select>
     </label>
-    <span class="tip">Today = cases received today. <b>TAT</b> = average time from assignment to follow-up done (h:mm:ss); <span class="pill slow">▲</span> = slower than the team average (top row). <b>L → App</b> = LPUNEST payments credited ÷ cases. Click any number to see those cases.</span>
+    <button type="button" class="linkbtn" id="smartSort" hidden>↺ Default order</button>
+    <span class="tip">Order: language (most cases first), then best <b>L → App %</b>, then fastest <b>TAT</b>; click a heading to sort differently. Today = cases received today. <b>TAT</b> = average time from assignment to follow-up done (h:mm:ss); <span class="pill slow">▲</span> = slower than the team average (top row). <b>L → App</b> = LPUNEST payments credited ÷ cases. Click any number to see those cases.</span>
   </div>
 
   <section class="panel leavepanel" id="leaveForm" hidden aria-label="Mark leave">
@@ -1006,7 +1008,7 @@ function initGoogle(){
    and cases they asked for. */
 let CASES = [], TEAM = [], LEAVE = [], OUTCOMES = [], ME = {role: ""};
 let view = "summary", groupBy = "counselor", pg = 1;
-const sortS = {key: "ap", dir: -1}, sortL = {key: "at", dir: -1};
+const sortS = {key: "smart", dir: -1}, sortL = {key: "at", dir: -1};
 const HOUR = 36e5;
 const td = (label, html, cls) => '<td' + (cls ? ' class="' + cls + '"' : '') + ' data-label="' + label + '"><div>' + html + '</div></td>';
 const dKey = iso => { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? "" : new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10); };
@@ -1104,6 +1106,7 @@ document.querySelectorAll(".seg [data-view]").forEach(b => b.addEventListener("c
   document.querySelectorAll(".seg [data-view]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false"));
   render();
 }));
+$("smartSort").addEventListener("click", () => { sortS.key = "smart"; render(); });
 $("groupBy").addEventListener("change", () => { groupBy = $("groupBy").value; pg = 1; render(); });
 $("prevBtn").addEventListener("click", () => { pg--; render(); });
 $("nextBtn").addEventListener("click", () => { pg++; render(); });
@@ -1218,7 +1221,14 @@ function renderSummary(rows){
   };
   const list = [...groups.values()].map(g => Object.assign(g, stat(g.cases)));
   list.forEach(g => { g.tpr = g.tc ? g.tp / g.tc : -1; g.apr = g.all ? g.ap / g.all : -1; g.ttv = g.tt ?? -1; g.atv = g.at ?? -1; g.l2a = g.all ? g.apps / g.all : -1; });
-  list.sort((a, b) => cmp(a, b, sortS.key, sortS.dir) || String(a.lang || a.name).localeCompare(String(b.lang || b.name)) || String(a.name).localeCompare(String(b.name)));
+  /* Default order: languages with most cases first, counselors of a language together;
+     inside a language: best L → App % first, then fastest overall TAT, then most cases. Header clicks override. */
+  const langCases = new Map(); list.forEach(g => langCases.set(g.lang, (langCases.get(g.lang) || 0) + g.all));
+  const tatKey = v => v === null || v === undefined ? Infinity : v;
+  const smart = (a, b) => (isC ? (langCases.get(b.lang) - langCases.get(a.lang)) || String(a.lang).localeCompare(String(b.lang)) : 0)
+    || (b.l2a - a.l2a) || (tatKey(a.at) - tatKey(b.at)) || (b.all - a.all) || String(a.name).localeCompare(String(b.name));
+  list.sort((a, b) => sortS.key === "smart" ? smart(a, b) : (cmp(a, b, sortS.key, sortS.dir) || smart(a, b)));
+  $("smartSort").hidden = sortS.key === "smart";
   const tot = stat(rows);
   window.SUMDATA = {isC, label, tot, list: null};
   /* TAT benchmark = average of the rows' own TATs (each counselor counts once) */
@@ -1254,7 +1264,7 @@ function renderSummary(rows){
   const totRow = '<tr class="totrow"><td class="lead" data-label="' + label + '"><div><span class="nm">All ' + (isC ? "counselors" : label.toLowerCase() + "s") + '</span>' +
     '<span class="meta2">Team average</span></div></td>' + nums(tot, false) + '</tr>';
   $("pageInfo").textContent = ""; $("prevBtn").disabled = $("nextBtn").disabled = true;   // summary shows every row
-  $("tbody").innerHTML = list.length ? totRow + list.map(g => '<tr class="click" data-g="' + esc(g.name) + '" data-l="' + esc(g.lang || "") + '">' + nameCell(g) + nums(g, true) + '</tr>').join("")
+  $("tbody").innerHTML = list.length ? totRow + list.map((g, i) => '<tr class="click' + (isC && sortS.key === "smart" && i && list[i - 1].lang !== g.lang ? " langstart" : "") + '" data-g="' + esc(g.name) + '" data-l="' + esc(g.lang || "") + '">' + nameCell(g) + nums(g, true) + '</tr>').join("")
     : '<tr><td colspan="11" class="empty">No data for these filters.</td></tr>';
   const drill = (tr, key) => {
     const snap = {}; FILTER_IDS.forEach(id => snap[id] = $(id).value);
