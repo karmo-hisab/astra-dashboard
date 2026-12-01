@@ -658,19 +658,22 @@ td{border-color:var(--line-2)}
 }
 /* ---- Language Follow-up page ---- */
 /* Summary table: tidy, grouped */
-table.sumtable{min-width:980px}
-table.sumtable th,table.sumtable td{padding:10px 12px}
-table.sumtable th.r,table.sumtable td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.sumtable{min-width:0;table-layout:auto}
+table.sumtable th,table.sumtable td{padding:9px 8px}
+table.sumtable th{white-space:normal;line-height:1.25}
+table.sumtable th.r,table.sumtable td.r{text-align:right;font-variant-numeric:tabular-nums}
+table.sumtable td.r{white-space:nowrap}
 table.sumtable .gs{border-left:1px solid var(--line)}
 table.sumtable tr.grp th{background:var(--card);text-align:center;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:8px 12px 6px;border-bottom:1px solid var(--line-2);cursor:default;position:static}
 table.sumtable tr.grp th.lead{border-bottom:none}
-table.sumtable td.lead{min-width:220px}
+table.sumtable td.lead{min-width:150px;max-width:240px}
 table.sumtable .nm{font-weight:600;font-size:13.5px}
 table.sumtable .meta2{display:block;font-size:12px;color:var(--faint);margin-top:2px}
 table.sumtable .z{color:var(--faint)}
 table.sumtable .okc{color:var(--ok)}
 table.sumtable .tatok{color:var(--ink)}
-table.sumtable tr.totrow td{background:var(--neutral-bg);border-bottom:2px solid var(--line)}
+table.sumtable tr.totrow td{background:var(--neutral-bg);border-bottom:2px solid var(--line);cursor:pointer}
+table.sumtable td[data-k]:hover{outline:2px solid var(--accent);outline-offset:-3px;border-radius:6px}
 table.sumtable tbody tr.click:nth-child(odd) td{background:color-mix(in srgb, var(--neutral-bg) 35%, transparent)}
 table.sumtable tbody tr.click:hover td{background:var(--neutral-bg)}
 .pill{display:inline-block;padding:1px 9px;border-radius:999px;font-weight:700;font-size:12.5px;line-height:1.6}
@@ -865,7 +868,7 @@ dialog textarea{width:100%;min-height:64px;border:1px solid var(--line);border-r
     <label class="f inline">Group by
       <select id="groupBy"><option value="counselor">Counselor</option><option value="lang">Language</option><option value="coord">Coordinator</option></select>
     </label>
-    <span class="tip">Today = cases received today. <b>TAT</b> = average time from assignment to follow-up done (h:mm:ss); <span class="pill slow">▲</span> = slower than the team average (top row). <b>L → App</b> = LPUNEST payments credited ÷ cases. Select a row to see its cases.</span>
+    <span class="tip">Today = cases received today. <b>TAT</b> = average time from assignment to follow-up done (h:mm:ss); <span class="pill slow">▲</span> = slower than the team average (top row). <b>L → App</b> = LPUNEST payments credited ÷ cases. Click any number to see those cases.</span>
   </div>
 
   <section class="panel leavepanel" id="leaveForm" hidden aria-label="Mark leave">
@@ -1024,7 +1027,7 @@ async function load(isBackground){
     const j = await api({what: "list", viewAs: VIEW_AS || undefined});
     ME = j.me || {role: ""}; TEAM = j.team || []; LEAVE = j.leave || []; OUTCOMES = j.outcomes || [];
     const now = Date.now();
-    CASES = (j.cases || []).map(c => {
+    CASES = (j.cases || []).filter(c => !/^(deleted|test)$/i.test(c.status)).map(c => {
       c._at = c.at ? new Date(c.at).getTime() : 0;
       c._day = dKey(c.at);
       c._age = c.status === "Pending" && c.assignedAt ? (now - new Date(c.assignedAt).getTime()) / HOUR : 0;
@@ -1076,7 +1079,13 @@ function filtered(){
 ["fLang","fCoord","fCoun","fStatus","dFrom","dTo"].forEach(id => $(id).addEventListener("change", () => { pg = 1; render(); }));
 $("q").addEventListener("input", () => { pg = 1; render(); });
 $("resetBtn").addEventListener("click", () => { ["fLang","fCoord","fCoun","fStatus","dFrom","dTo","q"].forEach(id => $(id).value = ""); pg = 1; render(); });
+/* Drill-down from Summary: remember the filters before it, and put them back when returning to Summary */
+const FILTER_IDS = ["fLang","fCoord","fCoun","fStatus","dFrom","dTo","q"];
+let DRILL = null;
+function backToSummary(){ document.querySelector('[data-view="summary"]').click(); }
 document.querySelectorAll(".seg [data-view]").forEach(b => b.addEventListener("click", () => {
+  if (b.dataset.view === "summary" && DRILL){ FILTER_IDS.forEach(id => $(id).value = DRILL[id]); DRILL = null; }
+  if (b.dataset.view !== "cases") DRILL = null;
   view = b.dataset.view; pg = 1;
   document.querySelectorAll(".seg [data-view]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false"));
   render();
@@ -1150,7 +1159,8 @@ function renderCases(rows){
   const list = rows.slice().sort((a, b) => sortL.key === "at" ? (a._at - b._at) * sortL.dir : cmp(a, b, sortL.key, sortL.dir));
   const cols = [["id","Case"],["at","Received"],["lang","Language"],["counselor","Counselor"],["coord","Coordinator"],["status","Status"],["act",""]];
   head(cols, sortL);
-  $("viewCount").textContent = fmt(list.length) + " case" + (list.length === 1 ? "" : "s");
+  $("viewCount").innerHTML = (DRILL ? '<button type="button" class="linkbtn" id="backSum">◀ Back to Summary</button> &nbsp;' : "") + fmt(list.length) + " case" + (list.length === 1 ? "" : "s");
+  if (DRILL) $("backSum").addEventListener("click", backToSummary);
   SHOWN = {cols: ["Case ID","Received","Language","Remarks","Requested by","Counselor","Coordinator","Status","Outcome","Follow-up remarks","Done at","LPUNEST paid","LPUNEST date","Credit basis"],
            rows: list.map(c => [c.id, when(c.at), c.lang, c.remarks, c.by, c.counselor, c.coord, c.status, c.outcome, c.fuRemarks, c.doneAt ? when(c.doneAt) : "", c.lp, c.lpDate, c.lpBasis])};
   const shown = page(list);
@@ -1201,7 +1211,7 @@ function renderSummary(rows){
   const avgT = tot.tt, avgA = tot.at;   // benchmark = the team average shown in the top row
 
   /* Header: group row + column row */
-  const grp = '<tr class="grp"><th class="lead"></th><th colspan="4" class="gs">Today</th><th colspan="4" class="gs">Overall (till now)</th><th colspan="2" class="gs">LPUNEST</th></tr>';
+  const grp = '<tr class="grp"><th class="lead"></th><th colspan="4" class="gs">Today</th><th colspan="4" class="gs">Overall</th><th colspan="2" class="gs">LPUNEST</th></tr>';
   $("theadBox").innerHTML = grp + '<tr id="thead"></tr>';
   head([["name", label],["tc","Cases"],["tp","Pending"],["tpr","Pending %"],["ttv","TAT"],["all","Cases"],["ap","Pending"],["apr","Pending %"],["atv","TAT"],["apps","Paid"],["l2a","L → App"]], sortS);
   $("thead").querySelectorAll("th").forEach((th, i) => { if (i) th.classList.add("r"); if (i === 1 || i === 5 || i === 9) th.classList.add("gs"); });
@@ -1211,30 +1221,42 @@ function renderSummary(rows){
     rows: [(isC ? ["","Total","","","",""] : ["Total"]).concat([tot.tc, tot.tp, pct2(tot.tp, tot.tc), hms(tot.tt), tot.all, tot.ap, pct2(tot.ap, tot.all), hms(tot.at), tot.apps, pct2(tot.apps, tot.all)])]
       .concat(list.map(g => (isC ? [g.uid, g.name, g.lang, g.email || "", g.coord, g.coordEmail || ""] : [g.name]).concat([g.tc, g.tp, pct2(g.tp, g.tc), hms(g.tt), g.all, g.ap, pct2(g.ap, g.all), hms(g.at), g.apps, pct2(g.apps, g.all)])))};
 
-  const C_ = (lab, html, extra) => '<td class="r' + (extra ? " " + extra : "") + '" data-label="' + lab + '"><div>' + html + '</div></td>';
+  const C_ = (lab, html, extra, key) => '<td class="r' + (extra ? " " + extra : "") + '" data-k="' + (key || "") + '" data-label="' + lab + '"><div>' + html + '</div></td>';
   const n0 = n => n ? fmt(n) : '<span class="z">0</span>';
   const pend = n => n ? '<span class="pill bad">' + fmt(n) + '</span>' : '<span class="z">0</span>';
   const pc = (a, b) => b ? (a ? pct2(a, b) : '<span class="z">0%</span>') : '<span class="z">–</span>';
   const tat = (ms, avg) => ms === null || ms === undefined ? '<span class="z">–</span>'
     : (avg !== null && ms > avg ? '<span class="pill slow" title="Slower than the team average (' + hms(avg) + ')">▲ ' + hms(ms) + '</span>' : '<span class="tatok">' + hms(ms) + '</span>');
   const nums = (g, bench) =>
-    C_("Today · Cases", n0(g.tc), "gs") + C_("Today · Pending", pend(g.tp)) + C_("Today · Pending %", pc(g.tp, g.tc)) + C_("Today · TAT", tat(g.tt, bench ? avgT : null)) +
-    C_("Overall · Cases", n0(g.all), "gs") + C_("Overall · Pending", pend(g.ap)) + C_("Overall · Pending %", pc(g.ap, g.all)) + C_("Overall · TAT", tat(g.at, bench ? avgA : null)) +
-    C_("LPUNEST paid", g.apps ? '<b class="okc">' + fmt(g.apps) + '</b>' : '<span class="z">0</span>', "gs") + C_("L → App %", g.all ? (g.apps ? '<b class="okc">' + pct2(g.apps, g.all) + '</b>' : '<span class="z">0%</span>') : '<span class="z">–</span>');
+    C_("Today · Cases", n0(g.tc), "gs", "today") + C_("Today · Pending", pend(g.tp), "", "todayP") + C_("Today · Pending %", pc(g.tp, g.tc), "", "todayP") + C_("Today · TAT", tat(g.tt, bench ? avgT : null), "", "todayD") +
+    C_("Overall · Cases", n0(g.all), "gs", "all") + C_("Overall · Pending", pend(g.ap), "", "allP") + C_("Overall · Pending %", pc(g.ap, g.all), "", "allP") + C_("Overall · TAT", tat(g.at, bench ? avgA : null), "", "allD") +
+    C_("LPUNEST paid", g.apps ? '<b class="okc">' + fmt(g.apps) + '</b>' : '<span class="z">0</span>', "gs", "lp") + C_("L → App %", g.all ? (g.apps ? '<b class="okc">' + pct2(g.apps, g.all) + '</b>' : '<span class="z">0%</span>') : '<span class="z">–</span>', "", "lp");
   const nameCell = g => isC
     ? '<td class="lead" data-label="Counselor"><div><span class="nm">' + esc(g.name) + '</span>' + (g.onLeave ? ' <span class="lvtag">On leave</span>' : "") +
       '<span class="meta2">' + esc(g.lang) + (g.coord && g.coord !== "–" ? ' · ' + esc(g.coord) : "") + (g.uid ? ' · ' + esc(g.uid) : "") + '</span></div></td>'
     : '<td class="lead" data-label="' + label + '"><div><span class="nm">' + esc(g.name) + '</span></div></td>';
   const totRow = '<tr class="totrow"><td class="lead" data-label="' + label + '"><div><span class="nm">All ' + (isC ? "counselors" : label.toLowerCase() + "s") + '</span>' +
-    '<span class="meta2">Team average · TAT above this is marked ▲</span></div></td>' + nums(tot, false) + '</tr>';
+    '<span class="meta2">Team average</span></div></td>' + nums(tot, false) + '</tr>';
   $("pageInfo").textContent = ""; $("prevBtn").disabled = $("nextBtn").disabled = true;   // summary shows every row
   $("tbody").innerHTML = list.length ? totRow + list.map(g => '<tr class="click" data-g="' + esc(g.name) + '" data-l="' + esc(g.lang || "") + '">' + nameCell(g) + nums(g, true) + '</tr>').join("")
     : '<tr><td colspan="11" class="empty">No data for these filters.</td></tr>';
-  $("tbody").querySelectorAll("tr[data-g]").forEach(tr => tr.addEventListener("click", () => {
-    const v = tr.dataset.g, sel = {counselor: "fCoun", lang: "fLang", coord: "fCoord"}[groupBy];
-    if (/^\(Unassigned\)$/.test(v)) $("fStatus").value = "Unassigned"; else $(sel).value = v;
-    if (isC && tr.dataset.l) $("fLang").value = tr.dataset.l;
+  const drill = (tr, key) => {
+    const snap = {}; FILTER_IDS.forEach(id => snap[id] = $(id).value);
+    if (tr){
+      const v = tr.dataset.g, sel = {counselor: "fCoun", lang: "fLang", coord: "fCoord"}[groupBy];
+      if (/^\(Unassigned\)$/.test(v)) $("fStatus").value = "Unassigned"; else $(sel).value = v;
+      if (isC && tr.dataset.l) $("fLang").value = tr.dataset.l;
+    }
+    if (/^today/.test(key)){ $("dFrom").value = t; $("dTo").value = t; }
+    if (/P$/.test(key)) $("fStatus").value = "Pending";
+    if (/D$/.test(key)) $("fStatus").value = "Done";
+    if (key === "lp") $("fStatus").value = "LP";
     document.querySelector('[data-view="cases"]').click();
+    DRILL = snap; render();
+  };
+  $("tbody").querySelectorAll("tr[data-g], tr.totrow").forEach(tr => tr.addEventListener("click", e => {
+    const td = e.target.closest("td[data-k]");
+    drill(tr.classList.contains("totrow") ? null : tr, td ? td.dataset.k : "");
   }));
 }
 
