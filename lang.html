@@ -661,6 +661,9 @@ td{border-color:var(--line-2)}
 .previewbar select{min-width:260px}
 .accnote.prev{border-color:var(--accent);background:var(--wait-bg)}
 td.hot{background:var(--bad-bg)!important;color:var(--bad);font-weight:700}
+.lptag{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:999px;background:var(--ok-bg);color:var(--ok);font-size:12px;font-weight:700;border:1px solid var(--ok)}
+.lptag.old{background:var(--neutral-bg);color:var(--neutral);border-color:var(--line)}
+td.good{color:var(--ok);font-weight:600}
 tr.totrow td{background:var(--neutral-bg);font-weight:700;border-bottom:2px solid var(--line)}
 
 .leavepanel{padding:14px 18px;margin-bottom:14px;border-top:3px solid var(--accent)}
@@ -815,7 +818,7 @@ dialog textarea{width:100%;min-height:64px;border:1px solid var(--line);border-r
         <label class="f">Coordinator<select id="fCoord"></select></label>
         <label class="f">Counselor<select id="fCoun"></select></label>
         <label class="f">Status<select id="fStatus">
-          <option value="">All</option><option value="Pending">Pending</option><option value="Done">Follow-up done</option><option value="Unassigned">Unassigned</option>
+          <option value="">All</option><option value="Pending">Pending</option><option value="Done">Follow-up done</option><option value="Unassigned">Unassigned</option><option value="LP">LPUNEST paid</option>
         </select></label>
       </div>
     </div>
@@ -842,7 +845,7 @@ dialog textarea{width:100%;min-height:64px;border:1px solid var(--line);border-r
     <label class="f inline">Group by
       <select id="groupBy"><option value="counselor">Counselor</option><option value="lang">Language</option><option value="coord">Coordinator</option></select>
     </label>
-    <span class="tip">Today = cases received today. TAT = average time from assignment to follow-up done (hh:mm:ss). Select a row to see its cases.</span>
+    <span class="tip">Today = cases received today. TAT = average time from assignment to follow-up done (hh:mm:ss). L → App % = LPUNEST payments credited ÷ total cases. A payment is credited once: to the assigned counselor with an approved Arrow claim, else to the latest case before the payment. Select a row to see its cases.</span>
   </div>
 
   <section class="panel leavepanel" id="leaveForm" hidden aria-label="Mark leave">
@@ -1047,7 +1050,7 @@ function buildOptions(){
 function filtered(){
   const L = $("fLang").value, Co = $("fCoord").value, Cn = $("fCoun").value, S = $("fStatus").value;
   const f = $("dFrom").value, t = $("dTo").value, q = $("q").value.trim().toLowerCase();
-  return CASES.filter(c => (!L || c.lang === L) && (!Co || c.coord === Co) && (!Cn || c.counselor === Cn) && (!S || c.status === S) &&
+  return CASES.filter(c => (!L || c.lang === L) && (!Co || c.coord === Co) && (!Cn || c.counselor === Cn) && (!S || (S === "LP" ? c.lp === "Yes" : c.status === S)) &&
     (!f || c._day >= f) && (!t || c._day <= t) && (!q || c._search.includes(q)));
 }
 ["fLang","fCoord","fCoun","fStatus","dFrom","dTo"].forEach(id => $(id).addEventListener("change", () => { pg = 1; render(); }));
@@ -1072,7 +1075,8 @@ function kpis(rows){
   $("kTodayP").textContent = fmt(tPend.length);
   $("kTodayPSub").textContent = pct2(tPend.length, today.length) + " of today's cases";
   $("kTotal").textContent = fmt(rows.length);
-  $("kTotalSub").textContent = fmt(done.length) + " done · " + fmt(rows.filter(c => isConnected(c.outcome)).length) + " connected";
+  const apps = rows.filter(c => c.lp === "Yes").length;
+  $("kTotalSub").textContent = fmt(done.length) + " done · " + fmt(apps) + " LPUNEST paid (L→App " + pct2(apps, rows.length) + ")";
   $("kPending").textContent = fmt(pend.length);
   $("kPendingSub").textContent = pct2(pend.length, rows.length) + (pend.length ? " · oldest " + ageTxt(Math.max(...pend.map(c => c._age))) : "");
   $("kTatT").textContent = hms(avgTat(today));
@@ -1106,7 +1110,15 @@ function render(){
   renderCases(rows);
 }
 
-function statusCell(c){
+function lpTag(c){
+  if (c.lp === "Yes") return '<span class="lptag" title="' + esc(c.lpBasis || "") + '">LPUNEST paid ✓ ' + esc(fmtDay(c.lpDate)) + (c.lpBasis === "Approved Arrow claim" ? " · claim approved" : "") + '</span>';
+  if (/^Credited to/.test(c.lp || "")) return '<span class="lptag old">Paid ' + esc(fmtDay(c.lpDate)) + ' · ' + esc(c.lp) + '</span>';
+  if (c.lp === "Before case") return '<span class="lptag old">Paid before case (' + esc(fmtDay(c.lpDate)) + ')</span>';
+  return "";
+}
+const fmtDay = d => d ? new Date(d + "T00:00:00").toLocaleDateString("en-IN", {day:"2-digit", month:"short", year:"numeric"}) : "";
+function statusCell(c){ return statusCore(c) + lpTag(c); }
+function statusCore(c){
   if (c.status === "Done") return '<span class="tag ok">' + icon("hit") + 'Done</span><span class="reason">' + esc(c.outcome || "") + (c.fuRemarks ? " · " + esc(c.fuRemarks) : "") + '<br>' + when(c.doneAt) + '</span>';
   if (c.status === "Unassigned") return '<span class="tag bad">' + icon("miss") + 'Unassigned</span><span class="reason">' + esc(c.note || "") + '</span>';
   return '<span class="tag wait">' + icon("pending") + 'Pending</span><span class="age' + (c._age >= 24 ? " old" : "") + '">for ' + ageTxt(c._age) + '</span>';
@@ -1116,8 +1128,8 @@ function renderCases(rows){
   const cols = [["id","Case"],["at","Received"],["lang","Language"],["counselor","Counselor"],["coord","Coordinator"],["status","Status"],["act",""]];
   head(cols, sortL);
   $("viewCount").textContent = fmt(list.length) + " case" + (list.length === 1 ? "" : "s");
-  SHOWN = {cols: ["Case ID","Received","Language","Remarks","Requested by","Counselor","Coordinator","Status","Outcome","Follow-up remarks","Done at"],
-           rows: list.map(c => [c.id, when(c.at), c.lang, c.remarks, c.by, c.counselor, c.coord, c.status, c.outcome, c.fuRemarks, c.doneAt ? when(c.doneAt) : ""])};
+  SHOWN = {cols: ["Case ID","Received","Language","Remarks","Requested by","Counselor","Coordinator","Status","Outcome","Follow-up remarks","Done at","LPUNEST paid","LPUNEST date","Credit basis"],
+           rows: list.map(c => [c.id, when(c.at), c.lang, c.remarks, c.by, c.counselor, c.coord, c.status, c.outcome, c.fuRemarks, c.doneAt ? when(c.doneAt) : "", c.lp, c.lpDate, c.lpBasis])};
   const shown = page(list);
   $("tbody").innerHTML = shown.length ? shown.map(c => {
     const acts = [];
@@ -1154,30 +1166,32 @@ function renderSummary(rows){
   const stat = cs => {
     const td_ = cs.filter(c => c._day === t);
     return {tc: td_.length, tp: td_.filter(c => c.status === "Pending").length, all: cs.length,
-            ap: cs.filter(c => c.status === "Pending").length, tt: avgTat(td_), at: avgTat(cs)};
+            ap: cs.filter(c => c.status === "Pending").length, tt: avgTat(td_), at: avgTat(cs),
+            apps: cs.filter(c => c.lp === "Yes").length};
   };
   const list = [...groups.values()].map(g => Object.assign(g, stat(g.cases)));
-  list.forEach(g => { g.tpr = g.tc ? g.tp / g.tc : 0; g.apr = g.all ? g.ap / g.all : 0; g.ttv = g.tt ?? -1; g.atv = g.at ?? -1; });
+  list.forEach(g => { g.tpr = g.tc ? g.tp / g.tc : 0; g.apr = g.all ? g.ap / g.all : 0; g.ttv = g.tt ?? -1; g.atv = g.at ?? -1; g.l2a = g.all ? g.apps / g.all : -1; });
   list.sort((a, b) => cmp(a, b, sortS.key, sortS.dir) || String(a.lang || a.name).localeCompare(String(b.lang || b.name)) || String(a.name).localeCompare(String(b.name)));
   const tot = stat(rows);
   const isC = groupBy === "counselor";
   const cols = (isC ? [["name","Counselor"],["lang","Language"],["coord","Coordinator"]] : [["name", label]]).concat(
-    [["tc","Today cases"],["tp","Today pending"],["tpr","Today pendency %"],["all","Total cases"],["ap","Total pending"],["apr","Total pending %"],["ttv","Today's TAT"],["atv","Overall TAT"]]);
+    [["tc","Today cases"],["tp","Today pending"],["tpr","Today pendency %"],["all","Total cases"],["ap","Total pending"],["apr","Total pending %"],["ttv","Today's TAT"],["atv","Overall TAT"],["apps","LPUNEST paid"],["l2a","L → App %"]]);
   head(cols, sortS);
   $("viewCount").textContent = fmt(list.length) + " row" + (list.length === 1 ? "" : "s");
-  SHOWN = {cols: (isC ? ["UID","Name","Language","Email ID Counselor","Coordinator","Email ID Coordinator"] : [label]).concat(["Today Cases","Today's Pending","Today Pendency %","Total Cases","Total Pending","Total Pending %","Today's TAT","Overall TAT"]),
-    rows: [(isC ? ["","Total","","","",""] : ["Total"]).concat([tot.tc, tot.tp, pct2(tot.tp, tot.tc), tot.all, tot.ap, pct2(tot.ap, tot.all), hms(tot.tt), hms(tot.at)])]
-      .concat(list.map(g => (isC ? [g.uid, g.name, g.lang, g.email || "", g.coord, g.coordEmail || ""] : [g.name]).concat([g.tc, g.tp, pct2(g.tp, g.tc), g.all, g.ap, pct2(g.ap, g.all), hms(g.tt), hms(g.at)])))};
+  SHOWN = {cols: (isC ? ["UID","Name","Language","Email ID Counselor","Coordinator","Email ID Coordinator"] : [label]).concat(["Today Cases","Today's Pending","Today Pendency %","Total Cases","Total Pending","Total Pending %","Today's TAT","Overall TAT","LPUNEST Paid","L to App %"]),
+    rows: [(isC ? ["","Total","","","",""] : ["Total"]).concat([tot.tc, tot.tp, pct2(tot.tp, tot.tc), tot.all, tot.ap, pct2(tot.ap, tot.all), hms(tot.tt), hms(tot.at), tot.apps, pct2(tot.apps, tot.all)])]
+      .concat(list.map(g => (isC ? [g.uid, g.name, g.lang, g.email || "", g.coord, g.coordEmail || ""] : [g.name]).concat([g.tc, g.tp, pct2(g.tp, g.tc), g.all, g.ap, pct2(g.ap, g.all), hms(g.tt), hms(g.at), g.apps, pct2(g.apps, g.all)])))};
   const red = n => n > 0 ? ' class="num hot"' : ' class="num"';
   const cell = (lab, v, n) => '<td' + (n === undefined ? ' class="num"' : red(n)) + ' data-label="' + lab + '"><div>' + v + '</div></td>';
   const nums = g => cell("Today cases", fmt(g.tc)) + cell("Today pending", fmt(g.tp), g.tp) + cell("Today pendency %", pct2(g.tp, g.tc)) +
     cell("Total cases", fmt(g.all)) + cell("Total pending", fmt(g.ap), g.ap) + cell("Total pending %", pct2(g.ap, g.all)) +
-    cell("Today's TAT", hms(g.tt)) + cell("Overall TAT", hms(g.at));
+    cell("Today's TAT", hms(g.tt)) + cell("Overall TAT", hms(g.at)) +
+    '<td class="num good" data-label="LPUNEST paid"><div>' + fmt(g.apps) + '</div></td>' + '<td class="num good" data-label="L → App %"><div>' + pct2(g.apps, g.all) + '</div></td>';
   const totRow = '<tr class="totrow">' + (isC ? td("Counselor", "<b>Total</b>") + td("Language", "") + td("Coordinator", "") : td(label, "<b>Total</b>")) + nums(tot) + '</tr>';
   $("tbody").innerHTML = list.length ? totRow + page(list).map(g => '<tr class="click" data-g="' + esc(isC ? g.name : g.name) + '" data-l="' + esc(g.lang || "") + '">' +
     (isC ? td("Counselor", '<span class="who"><b>' + esc(g.name) + '</b><small>' + esc(g.uid) + (g.onLeave ? ' · <span class="lvtag">On leave</span>' : "") + '</small></span>') + td("Language", esc(g.lang)) + td("Coordinator", esc(g.coord))
          : td(label, '<b>' + esc(g.name) + '</b>')) + nums(g) + '</tr>').join("")
-    : '<tr><td colspan="11" class="empty">No data for these filters.</td></tr>';
+    : '<tr><td colspan="13" class="empty">No data for these filters.</td></tr>';
   $("tbody").querySelectorAll("tr[data-g]").forEach(tr => tr.addEventListener("click", () => {
     const v = tr.dataset.g, sel = {counselor: "fCoun", lang: "fLang", coord: "fCoord"}[groupBy];
     if (/^\(Unassigned\)$/.test(v)) $("fStatus").value = "Unassigned"; else $(sel).value = v;
