@@ -657,6 +657,13 @@ td{border-color:var(--line-2)}
   .funnelbar .fbtile,.fbnote,.leadnote{min-width:0;overflow-wrap:break-word}
 }
 /* ---- Language Follow-up page ---- */
+.dl{position:relative;display:inline-block}
+.dlpop{position:absolute;right:0;top:calc(100% + 6px);z-index:20;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(10,16,32,.18);padding:6px;min-width:250px;display:flex;flex-direction:column;gap:2px}
+.dlpop[hidden]{display:none}
+.dlpop button{border:none;background:none;text-align:left;padding:8px 10px;border-radius:8px;display:flex;flex-direction:column;gap:1px}
+.dlpop button:hover{background:var(--neutral-bg)}
+.dlpop small{font-weight:500;color:var(--faint);font-size:12px}
+
 /* Summary table: tidy, grouped */
 table.sumtable{min-width:0;table-layout:auto}
 table.sumtable th,table.sumtable td{padding:9px 8px}
@@ -862,7 +869,14 @@ dialog textarea{width:100%;min-height:64px;border:1px solid var(--line);border-r
       <button type="button" role="tab" data-view="team" aria-selected="false">Team &amp; leave</button>
     </div>
     <span class="viewright"><span class="resultbar" id="viewCount"></span>
-      <button type="button" class="csvbtn" id="csvBtn" title="Download what is shown as a CSV file">⬇ Download CSV</button></span>
+      <span class="dl">
+        <button type="button" class="csvbtn" id="dlBtn" aria-haspopup="true" aria-expanded="false">⬇ Download ▾</button>
+        <span class="dlpop" id="dlPop" hidden>
+          <button type="button" data-dl="xlsx"><b>Excel</b><small>formatted, colour-coded report</small></button>
+          <button type="button" data-dl="pdf"><b>PDF</b><small>ready to share on mail / WhatsApp</small></button>
+          <button type="button" id="csvBtn"><b>CSV</b><small>raw data only</small></button>
+        </span>
+      </span></span>
   </div>
   <div class="viewopts" id="summaryOnly">
     <label class="f inline">Group by
@@ -1206,9 +1220,11 @@ function renderSummary(rows){
   list.forEach(g => { g.tpr = g.tc ? g.tp / g.tc : -1; g.apr = g.all ? g.ap / g.all : -1; g.ttv = g.tt ?? -1; g.atv = g.at ?? -1; g.l2a = g.all ? g.apps / g.all : -1; });
   list.sort((a, b) => cmp(a, b, sortS.key, sortS.dir) || String(a.lang || a.name).localeCompare(String(b.lang || b.name)) || String(a.name).localeCompare(String(b.name)));
   const tot = stat(rows);
+  window.SUMDATA = {isC, label, tot, list: null};
   /* TAT benchmark = average of the rows' own TATs (each counselor counts once) */
   const mean = a => { const v = a.filter(x => x !== null && x !== undefined); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
   const avgT = tot.tt, avgA = tot.at;   // benchmark = the team average shown in the top row
+  Object.assign(window.SUMDATA, {list, avgT, avgA});
 
   /* Header: group row + column row */
   const grp = '<tr class="grp"><th class="lead"></th><th colspan="4" class="gs">Today</th><th colspan="4" class="gs">Overall</th><th colspan="2" class="gs">LPUNEST</th></tr>';
@@ -1354,6 +1370,166 @@ $("tbody").addEventListener("click", e => {
       "Re-assign", async () => { await api({what: "reassign", id: c.id, uid: $("dlgUid").value}); });
   }
 });
+
+
+/* ---------- Download menu: Excel (formatted) / PDF (shareable) / CSV ---------- */
+(function(){
+  const pop = $("dlPop"), btn = $("dlBtn");
+  const open = v => { pop.hidden = !v; btn.setAttribute("aria-expanded", v ? "true" : "false"); };
+  btn.addEventListener("click", e => { e.stopPropagation(); open(pop.hidden); });
+  document.addEventListener("click", e => { if (!pop.hidden && !e.target.closest(".dl")) open(false); });
+  pop.addEventListener("click", async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    open(false);
+    if (!b.dataset.dl) return;                      // CSV has its own handler
+    const old = btn.textContent; btn.disabled = true; btn.textContent = "Preparing…";
+    try{ if (b.dataset.dl === "xlsx") await downloadXlsx(); else await downloadPdf(); }
+    catch(err){ alertMsg("Couldn't create the file: " + err.message); }
+    finally{ btn.disabled = false; btn.textContent = old; }
+  });
+})();
+const loaded = {};
+function loadScript(src){
+  if (!loaded[src]) loaded[src] = new Promise((ok, bad) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => bad(new Error("couldn't load " + src.split("/").pop())); document.head.appendChild(s); });
+  return loaded[src];
+}
+function filterText(){
+  const parts = [];
+  [["fLang","Language"],["fCoord","Coordinator"],["fCoun","Counselor"]].forEach(([id, n]) => { if ($(id).value) parts.push(n + ": " + $(id).value); });
+  if ($("fStatus").value) parts.push("Status: " + ($("fStatus").value === "LP" ? "LPUNEST paid" : $("fStatus").value));
+  if ($("dFrom").value || $("dTo").value) parts.push("Received: " + ($("dFrom").value || "start") + " to " + ($("dTo").value || "today"));
+  if ($("q").value) parts.push('Search: "' + $("q").value + '"');
+  return parts.join(" · ");
+}
+const reportTitle = () => "Other Language Follow-up" + (view === "summary" ? " – Summary by " + window.SUMDATA.label : view === "cases" ? " – Cases" : " – Team & leave");
+const stamp = () => new Date().toLocaleString("en-IN", {day:"2-digit", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit", hour12:true});
+const fileBase = () => "language-followup-" + view + "-" + todayKey();
+/* Summary rows as plain values; TAT in ms (null when none) */
+function summaryMatrix(){
+  const d = window.SUMDATA, R = g => ({tc:g.tc, tp:g.tp, tpr:g.tc ? g.tp / g.tc : null, tt:g.tt, all:g.all, ap:g.ap, apr:g.all ? g.ap / g.all : null, at:g.at, apps:g.apps, l2a:g.all ? g.apps / g.all : null});
+  const lead = d.isC ? ["UID","Counselor","Language","Coordinator"] : [d.label];
+  const rows = [Object.assign({lead: d.isC ? ["", "All counselors (team average)", "", ""] : ["All " + d.label.toLowerCase() + "s (team average)"], total: true}, R(d.tot))]
+    .concat(d.list.map(g => Object.assign({lead: d.isC ? [g.uid, g.name + (g.onLeave ? " (on leave)" : ""), g.lang, g.coord] : [g.name]}, R(g))));
+  return {lead, rows, avgT: d.avgT, avgA: d.avgA};
+}
+const NUMCOLS = [["tc","Cases"],["tp","Pending"],["tpr","Pending %"],["tt","TAT"],["all","Cases"],["ap","Pending"],["apr","Pending %"],["at","TAT"],["apps","Paid"],["l2a","L to App %"]];
+
+async function downloadXlsx(){
+  await loadScript("https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js");
+  const wb = new ExcelJS.Workbook(); wb.creator = "Karmo Ka HisabKitab";
+  const ws = wb.addWorksheet(view === "summary" ? "Summary" : view === "cases" ? "Cases" : "Team");
+  const thin = {style:"thin", color:{argb:"FFBFC7D5"}}, border = {top:thin, left:thin, bottom:thin, right:thin};
+  const fill = c => ({type:"pattern", pattern:"solid", fgColor:{argb:c}});
+  const NAVY = "FF1B2545", RED = "FFFFC7CE", REDF = "FF9C0006", AMB = "FFFFE699", AMBF = "FF9C5700", GRN = "FFC6EFCE", GRNF = "FF006100";
+  let ncol;
+  if (view === "summary"){
+    const m = summaryMatrix(); ncol = m.lead.length + NUMCOLS.length;
+    ws.addRow([reportTitle()]); ws.addRow(["Generated " + stamp() + (filterText() ? " · " + filterText() : "")]);
+    ws.addRow(["Red = pending cases · Amber TAT = slower than the team average · Green = LPUNEST payments credited"]);
+    ws.addRow([]);
+    const g = ws.addRow(m.lead.map(() => "").concat(["Today","","","","Overall (till now)","","","","LPUNEST",""]));
+    const h = ws.addRow(m.lead.concat(NUMCOLS.map(c => c[1])));
+    const L = m.lead.length, gr = g.number;
+    ws.mergeCells(gr, L + 1, gr, L + 4); ws.mergeCells(gr, L + 5, gr, L + 8); ws.mergeCells(gr, L + 9, gr, L + 10);
+    const gc = ["FFE2F0D9","FFFBE4E4","FFDDEBF7"];
+    [[L + 1, 0],[L + 5, 1],[L + 9, 2]].forEach(([c, i]) => { const cell = g.getCell(c); cell.fill = fill(gc[i]); cell.font = {bold:true, color:{argb:NAVY}}; cell.alignment = {horizontal:"center"}; });
+    h.eachCell((c, i) => { c.fill = fill(NAVY); c.font = {bold:true, color:{argb:"FFFFFFFF"}}; c.alignment = {horizontal: i > L ? "center" : "left", vertical:"middle", wrapText:true}; c.border = border; });
+    h.height = 22;
+    m.rows.forEach(r => {
+      const vals = r.lead.concat(NUMCOLS.map(([k]) => { const v = r[k]; return (k === "tt" || k === "at") ? (v == null ? "-" : v / 864e5) : (v == null ? "-" : v); }));
+      const row = ws.addRow(vals);
+      row.eachCell({includeEmpty:true}, (c, i) => {
+        c.border = border; if (i <= L) return;
+        const k = NUMCOLS[i - L - 1][0];
+        c.alignment = {horizontal:"center"};
+        if (/pr$|l2a/.test(k) && typeof c.value === "number") c.numFmt = "0.00%";
+        if ((k === "tt" || k === "at") && typeof c.value === "number") c.numFmt = "[h]:mm:ss";
+        if ((k === "tp" || k === "ap") && r[k] > 0){ c.fill = fill(RED); c.font = {bold:true, color:{argb:REDF}}; }
+        const bench = k === "tt" ? m.avgT : k === "at" ? m.avgA : null;
+        if (!r.total && bench != null && r[k] != null && r[k] > bench){ c.fill = fill(AMB); c.font = {bold:true, color:{argb:AMBF}}; }
+        if ((k === "apps" || k === "l2a") && r.apps > 0){ c.fill = fill(GRN); c.font = {bold:true, color:{argb:GRNF}}; }
+      });
+      if (r.total) row.eachCell({includeEmpty:true}, c => { c.font = Object.assign({}, c.font || {}, {bold:true}); if (!c.fill || !c.fill.fgColor) c.fill = fill("FFF2F2F2"); });
+    });
+    ws.views = [{state:"frozen", xSplit: L, ySplit: h.number}];
+    ws.columns.forEach((col, i) => col.width = i < L ? ([8, 30, 12, 22][m.lead.length === 1 ? 1 : i] || 22) : 11);
+  } else {
+    ncol = SHOWN.cols.length;
+    ws.addRow([reportTitle()]); ws.addRow(["Generated " + stamp() + (filterText() ? " · " + filterText() : "")]); ws.addRow([]);
+    const h = ws.addRow(SHOWN.cols);
+    h.eachCell(c => { c.fill = fill(NAVY); c.font = {bold:true, color:{argb:"FFFFFFFF"}}; c.border = border; c.alignment = {wrapText:true, vertical:"middle"}; });
+    const iSt = SHOWN.cols.indexOf("Status");
+    SHOWN.rows.forEach(r => {
+      const row = ws.addRow(r);
+      row.eachCell({includeEmpty:true}, c => c.border = border);
+      if (iSt >= 0){ const c = row.getCell(iSt + 1), v = String(r[iSt]);
+        if (v === "Pending"){ c.fill = fill(AMB); c.font = {bold:true, color:{argb:AMBF}}; }
+        if (v === "Done"){ c.fill = fill(GRN); c.font = {color:{argb:GRNF}}; }
+        if (v === "Unassigned"){ c.fill = fill(RED); c.font = {color:{argb:REDF}}; } }
+    });
+    ws.views = [{state:"frozen", ySplit: h.number}];
+    ws.columns.forEach(col => col.width = 18);
+  }
+  ws.pageSetup = {orientation:"landscape", paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight:0, margins:{left:0.4, right:0.4, top:0.5, bottom:0.5, header:0.2, footer:0.2}};
+  ws.getCell("A1").font = {bold:true, size:14, color:{argb:NAVY}};
+  ws.getCell("A2").font = {italic:true, color:{argb:"FF5B6578"}}; ws.getCell("A3").font = {color:{argb:"FF5B6578"}, size:9};
+  const buf = await wb.xlsx.writeBuffer();
+  saveBlob(new Blob([buf], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}), fileBase() + ".xlsx");
+}
+
+async function downloadPdf(){
+  await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+  await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+  const doc = new window.jspdf.jsPDF({orientation:"landscape", unit:"pt", format:"a4"});
+  const W = doc.internal.pageSize.getWidth();
+  const clean = t => String(t ?? "").replace(/[–—]/g, "-").replace(/→/g, "to").replace(/[^\x20-\x7E]/g, "");
+  doc.setFillColor(27, 37, 69); doc.rect(0, 0, W, 58, "F");
+  doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(16);
+  doc.text(clean(reportTitle()), 32, 28);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
+  doc.text(clean(("Karmo Ka HisabKitab · Generated " + stamp() + (filterText() ? " · " + filterText() : "")).replace(/·/g, "|")), 32, 45);
+  doc.setTextColor(60, 70, 90); doc.setFontSize(8.5);
+  const legendY = 74;
+  [["Pending", [255,199,206]],["TAT slower than team average", [255,230,153]],["LPUNEST payment credited", [198,239,206]]].forEach(([t, c], i) => {
+    const x = 32 + i * 190; doc.setFillColor(...c); doc.rect(x, legendY - 8, 12, 10, "F"); doc.text(t, x + 17, legendY);
+  });
+  let opts;
+  if (view === "summary"){
+    const m = summaryMatrix(), L = m.lead.length;
+    const fmtV = (k, v) => v == null ? "-" : (k === "tt" || k === "at") ? hms(v) : /pr$|l2a/.test(k) ? (v * 100).toFixed(2) + "%" : String(v);
+    const head = [[{content:"", colSpan:L, styles:{fillColor:[255,255,255]}}, {content:"TODAY", colSpan:4, styles:{fillColor:[226,240,217], textColor:[27,37,69], halign:"center"}},
+                   {content:"OVERALL (TILL NOW)", colSpan:4, styles:{fillColor:[251,228,228], textColor:[27,37,69], halign:"center"}}, {content:"LPUNEST", colSpan:2, styles:{fillColor:[221,235,247], textColor:[27,37,69], halign:"center"}}],
+                  m.lead.concat(NUMCOLS.map(c => c[1]))];
+    const body = m.rows.map(r => r.lead.map(clean).concat(NUMCOLS.map(([k]) => fmtV(k, r[k]))));
+    opts = {head, body, didParseCell: h => {
+      if (h.section !== "body") return;
+      const r = m.rows[h.row.index], ci = h.column.index;
+      if (r.total){ h.cell.styles.fontStyle = "bold"; h.cell.styles.fillColor = [242, 242, 242]; }
+      if (ci < L) return;
+      h.cell.styles.halign = "center";
+      const k = NUMCOLS[ci - L][0];
+      if ((k === "tp" || k === "ap") && r[k] > 0){ h.cell.styles.fillColor = [255,199,206]; h.cell.styles.textColor = [156,0,6]; h.cell.styles.fontStyle = "bold"; }
+      const bench = k === "tt" ? m.avgT : k === "at" ? m.avgA : null;
+      if (!r.total && bench != null && r[k] != null && r[k] > bench){ h.cell.styles.fillColor = [255,230,153]; h.cell.styles.textColor = [156,87,0]; h.cell.styles.fontStyle = "bold"; }
+      if ((k === "apps" || k === "l2a") && r.apps > 0){ h.cell.styles.fillColor = [198,239,206]; h.cell.styles.textColor = [0,97,0]; h.cell.styles.fontStyle = "bold"; }
+    }};
+  } else {
+    const iSt = SHOWN.cols.indexOf("Status");
+    opts = {head: [SHOWN.cols.map(clean)], body: SHOWN.rows.map(r => r.map(clean)), didParseCell: h => {
+      if (h.section !== "body" || h.column.index !== iSt) return;
+      const v = h.cell.raw; if (v === "Pending"){ h.cell.styles.fillColor = [255,230,153]; } if (v === "Done"){ h.cell.styles.fillColor = [198,239,206]; } if (v === "Unassigned"){ h.cell.styles.fillColor = [255,199,206]; }
+    }};
+  }
+  doc.autoTable(Object.assign({
+    startY: 88, theme: "grid", margin: {left: 32, right: 32},
+    styles: {font: "helvetica", fontSize: view === "summary" ? 8.5 : 7.5, cellPadding: 4, lineColor: [205, 212, 224], lineWidth: 0.5, textColor: [26, 34, 51], overflow: "linebreak"},
+    headStyles: {fillColor: [27, 37, 69], textColor: [255, 255, 255], fontStyle: "bold", halign: "center", valign: "middle"},
+    didDrawPage: () => { const H = doc.internal.pageSize.getHeight(); doc.setFontSize(8); doc.setTextColor(120, 130, 150);
+      doc.text("For LPU internal use only. Page " + doc.internal.getNumberOfPages(), 32, H - 16); }
+  }, opts));
+  doc.save(fileBase() + ".pdf");
+}
+function saveBlob(blob, name){ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); }
 
 /* ---------- CSV (exactly what is shown, all pages) ---------- */
 $("csvBtn").addEventListener("click", () => {
