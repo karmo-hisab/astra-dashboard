@@ -1268,7 +1268,7 @@ function renderTeam(){
   head([["lang","Language"],["name","Counselor"],["coord","Coordinator"],["pend","Pending cases"],["lv","Leave"]], null);
   $("viewCount").textContent = fmt(list.length) + " counselor-language pairs";
   SHOWN = {cols: ["Language","Counselor","UID","Coordinator","Pending","On leave today"], rows: list.map(t => [t.lang, t.name, t.uid, t.coord, pend.get(t.uid + "|" + t.lang) || 0, t.onLeave ? "Yes" : "No"])};
-  const fmtD = s => s ? new Date(s + "T00:00:00").toLocaleDateString("en-IN", {day:"2-digit", month:"short"}) : "";
+  const fmtD = s => s ? new Date(s + "T00:00:00").toLocaleDateString("en-IN", {day:"2-digit", month:"short", year:"numeric"}) : "";
   $("tbody").innerHTML = list.length ? page(list).map(t => {
     const lv = (lvBy.get(t.uid) || []).map(l => '<div>' + (t.onLeave && l.from <= dKey(new Date().toISOString()) ? '<span class="lvtag">On leave</span> ' : "Planned ") +
       fmtD(l.from) + " – " + fmtD(l.to) + (l.reason ? ' <small>(' + esc(l.reason) + ')</small>' : "") +
