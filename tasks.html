@@ -747,6 +747,9 @@ pre.wa{margin:0 16px;padding:14px 16px;border-radius:8px;background:#E7F6E5;colo
 .mpanel > .tip{margin:8px 16px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .lchip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 11px;font-size:12.5px;font-weight:600;background:var(--card)}
+.lchip .dback{font-weight:500;color:var(--faint);margin-left:4px}
+.inrow .daysf{flex:0 0 auto;display:flex;align-items:center;gap:6px;white-space:nowrap;margin:0}
+.inrow .daysf input{width:64px}
 .lchip.off{opacity:.55;text-decoration:line-through}
 .lchip button{border:none;background:none;padding:0 6px;color:var(--accent);font-size:12px}
 .inrow{display:flex;gap:8px;max-width:520px}
@@ -1172,6 +1175,7 @@ function leadOptions(cur){
 }
 /* "Daily Signup" + data date 1 Dec + upload date 2 Dec → "Daily Signup_1 Dec_2 Dec" (the service builds the same name) */
 const dm = key => { const d = new Date(key + "T12:00:00Z"); return d.getUTCDate() + " " + d.toLocaleDateString("en-IN", {month: "short", timeZone: "UTC"}); };
+const back = type => (D.leadDays && type in D.leadDays) ? D.leadDays[type] : 1;
 function uploadDialog(t, u){
   const upDate = u ? u.date : D.date;
   const type0 = u ? u.type : (D.leadNames.length === 1 ? D.leadNames[0] : "");
@@ -1179,14 +1183,19 @@ function uploadDialog(t, u){
     extra: u ? '<button type="button" class="dangerbtn" id="delUp">Delete</button>' : "",
     body: '<label class="f">Lead type<select id="uLead">' + leadOptions(type0) + '</select></label>' +
           '<label class="f" id="uNewBox" hidden>New lead type<input id="uNew" type="text" maxlength="60" placeholder="e.g. Daily Signup"></label>' +
-          '<label class="f">Data date (date of the data)<input id="uData" type="date" max="' + upDate + '" value="' + ((u && u.dataDate) || addDays(upDate, -1)) + '"></label>' +
+          '<label class="f">Data date (date of the data)<input id="uData" type="date" max="' + upDate + '" value="' + ((u && u.dataDate) || addDays(upDate, -back(type0))) + '"></label>' +
           '<div class="namebox">Lead name: <b id="uName">–</b></div>' +
           '<label class="f">How many leads uploaded<input id="uCount" type="number" min="0" step="1" inputmode="numeric" value="' + (u ? u.uploaded : "") + '"></label>',
     after: () => {
       const typ = () => $("uLead").value === "__new" ? $("uNew").value.trim() : $("uLead").value;
       const show = () => { $("uName").textContent = typ() && $("uData").value ? typ() + "_" + dm($("uData").value) + "_" + dm(upDate) : "–"; };
-      $("uLead").addEventListener("change", () => { $("uNewBox").hidden = $("uLead").value !== "__new"; if (!$("uNewBox").hidden) $("uNew").focus(); show(); });
-      $("uNew").addEventListener("input", show); $("uData").addEventListener("input", show); show();
+      let touched = !!u;      // once the person picks a date themselves, don't change it for them
+      $("uLead").addEventListener("change", () => {
+        $("uNewBox").hidden = $("uLead").value !== "__new"; if (!$("uNewBox").hidden) $("uNew").focus();
+        if (!touched) $("uData").value = addDays(upDate, -back(typ()));
+        show();
+      });
+      $("uNew").addEventListener("input", show); $("uData").addEventListener("input", () => { touched = true; show(); }); show();
       if ($("delUp")) $("delUp").addEventListener("click", async () => {
         if (!confirm("Delete " + u.lead + " (" + u.uploaded + " leads)?")) return;
         try{ await api({what: "deleteUpload", batchId: u.id}); $("dlg").close(); REPORT = null; load(true); } catch(e){ $("dlgMsg").className = "formmsg err"; $("dlgMsg").textContent = e.message; }
@@ -1317,10 +1326,11 @@ function renderManage(){
 
   const ln = (D.allLeadNames || []).slice().sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name));
   h += '<section class="panel mpanel pad"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-tag"/></svg>Lead types</h2>' +
-    '<p class="tip">The list the team picks from when adding an upload (e.g. <b>Daily Signup</b>). The lead name is made automatically as <b>Type_data date_upload date</b>, e.g. Daily Signup_1 Dec_2 Dec. New types added by the team appear here. Remove a type to hide it from the list (past uploads stay).</p>' +
-    '<div class="chips">' + (ln.length ? ln.map(n => '<span class="lchip' + (n.active ? "" : " off") + '">' + esc(n.name) +
+    '<p class="tip">The list the team picks from when adding an upload (e.g. <b>Daily Signup</b>). The lead name is made automatically as <b>Type_data date_upload date</b>, e.g. Daily Signup_30 Nov_2 Dec. <b>Days back</b> sets the usual data date: 2 days back means an upload on 2 Dec is for 30 Nov (the team can still change it). New types added by the team appear here. Remove a type to hide it from the list (past uploads stay).</p>' +
+    '<div class="chips">' + (ln.length ? ln.map(n => '<span class="lchip' + (n.active ? "" : " off") + '">' + esc(n.name) + '<small class="dback">' + n.daysBack + (n.daysBack === 1 ? " day" : " days") + ' back</small>' +
+      (n.active ? '<button type="button" data-ldays="' + esc(n.name) + '" title="Change days back">✎</button>' : '') +
       '<button type="button" data-lname="' + esc(n.name) + '" data-lact="' + (n.active ? "0" : "1") + '" title="' + (n.active ? "Remove" : "Bring back") + '">' + (n.active ? "✕" : "↺") + '</button></span>').join("") : '<span class="tip">No lead types yet.</span>') + '</div>' +
-    '<div class="inrow"><input id="newLead" type="text" maxlength="100" placeholder="New lead type, e.g. Daily Signup"><button type="button" class="primary" id="addLead">Add</button></div></section>';
+    '<div class="inrow"><input id="newLead" type="text" maxlength="100" placeholder="New lead type, e.g. Daily Signup"><label class="f inline daysf">Days back<input id="newDays" type="number" min="0" max="30" step="1" value="1"></label><button type="button" class="primary" id="addLead">Add</button></div></section>';
 
   const s = D.settings || {};
   h += '<section class="panel mpanel pad"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-send"/></svg>Report settings</h2>' +
@@ -1336,7 +1346,7 @@ function renderManage(){
   $("addLead").addEventListener("click", async () => {
     const v = $("newLead").value.trim(); if (!v) return;
     $("addLead").disabled = true;
-    try{ await api({what: "saveLeadName", name: v, active: true}); await load(true); } catch(e){ alert(e.message); } finally{ if ($("addLead")) $("addLead").disabled = false; }
+    try{ await api({what: "saveLeadName", name: v, active: true, daysBack: $("newDays").value}); await load(true); } catch(e){ alert(e.message); } finally{ if ($("addLead")) $("addLead").disabled = false; }
   });
   $("saveSet").addEventListener("click", async () => {
     $("saveSet").disabled = true;
@@ -1350,6 +1360,12 @@ $("vManage").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.etask) taskDialog(D.tasks.find(t => t.id === b.dataset.etask));
   if (b.dataset.eperson) personDialog(D.people.find(p => p.email === b.dataset.eperson));
+  if (b.dataset.ldays){
+    const n = (D.allLeadNames || []).find(x => x.name === b.dataset.ldays);
+    return dialog({title: "Days back", sub: n.name + ": how many days before the upload date is the data usually from?", ok: "Save",
+      body: '<label class="f">Days back<input id="ldDays" type="number" min="0" max="30" step="1" value="' + n.daysBack + '"></label><p class="tip">Example: 2 means an upload on 2 Dec is for data of 30 Nov.</p>',
+      save: () => api({what: "saveLeadName", name: n.name, active: true, daysBack: $("ldDays").value})});
+  }
   if (b.dataset.lname){ b.disabled = true; try{ await api({what: "saveLeadName", name: b.dataset.lname, active: b.dataset.lact === "1"}); await load(true); } catch(err){ alert(err.message); } }
 });
 function taskDialog(t){
