@@ -1368,12 +1368,12 @@ function renderManage(){
   const ppl = D.people.slice().sort((a, b) => a.name.localeCompare(b.name));
   const nameOf = e => (ppl.find(p => p.email === e) || {}).name || e;
   const tasks = D.tasks.slice().sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name) || a.order - b.order);
-  let h = '<section class="panel table-panel mpanel"><div class="phead"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-check"/></svg>Daily tasks</h2><button type="button" class="primary sm" id="addTask">+ Add task</button></div>' +
-    '<p class="tip">Tasks repeat every day. <b>Tick</b> tasks just need “done” (e.g. report shared). <b>Lead upload</b> tasks ask for the lead name and how many were uploaded.</p>';
+  let h = '<section class="panel table-panel mpanel"><div class="phead"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-check"/></svg>Daily tasks</h2>' + (D.canEditTasks ? '<button type="button" class="primary sm" id="addTask">+ Add task</button>' : '<span class="pill">View only</span>') + '</div>' +
+    '<p class="tip">' + (D.canEditTasks ? '' : 'Only <b>' + esc(D.taskOwner) + '</b> can add or change tasks and their timings. ') + 'Tasks repeat every day. <b>Tick</b> tasks just need “done” (e.g. report shared). <b>Lead upload</b> tasks ask for the lead name and how many were uploaded.</p>';
   h += tasks.length ? '<div class="tablebox"><table><thead><tr><th>Task</th><th>Type</th><th>Assigned to</th><th>Due by</th><th>Order</th><th>Status</th><th></th></tr></thead><tbody>' +
     tasks.map(t => '<tr' + (t.active ? "" : ' class="off"') + '>' + td("Task", "<b>" + esc(t.task) + "</b>") + td("Type", esc(t.type)) + td("Assigned to", esc(nameOf(t.email))) +
       td("Due by", t.due ? esc(hm(t.due)) : "–", "num") + td("Order", t.order || "", "num") + td("Status", t.active ? '<span class="tag ok">Active</span>' : '<span class="tag neutral">Stopped</span>') +
-      td("", '<button type="button" class="sm" data-etask="' + esc(t.id) + '">Edit</button>') + '</tr>').join("") + '</tbody></table></div>' : '<div class="empty">No tasks yet. Add the first one.</div>';
+      td("", D.canEditTasks ? '<button type="button" class="sm" data-etask="' + esc(t.id) + '">Edit</button>' : '') + '</tr>').join("") + '</tbody></table></div>' : '<div class="empty">No tasks yet.' + (D.canEditTasks ? ' Add the first one.' : '') + '</div>';
   h += '</section>';
 
   h += '<section class="panel table-panel mpanel"><div class="phead"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-people"/></svg>Team</h2><button type="button" class="primary sm" id="addPerson">+ Add person</button></div>' +
@@ -1402,7 +1402,7 @@ function renderManage(){
     '<div><button type="button" class="primary" id="saveSet">Save settings</button></div><div class="formmsg" id="setMsg" role="status"></div></section>';
   $("vManage").innerHTML = h;
 
-  $("addTask").addEventListener("click", () => taskDialog(null));
+  if ($("addTask")) $("addTask").addEventListener("click", () => taskDialog(null));
   $("addPerson").addEventListener("click", () => personDialog(null));
   $("addLead").addEventListener("click", async () => {
     const v = $("newLead").value.trim(); if (!v) return;
