@@ -778,7 +778,12 @@ details.checks > summary::-webkit-details-marker{display:none}
 .ck small{font-size:10px;font-weight:600;margin-top:1px}
 .ck.ok{background:var(--ok-bg);color:var(--ok)} .ck.wait{background:var(--wait-bg);color:var(--wait);height:auto;padding:3px 6px}
 .ck.bad{background:var(--bad-bg);color:var(--bad)} .ck.neutral{background:var(--neutral-bg);color:var(--faint)} .ck.none{color:var(--faint);font-weight:400}
-.figs{white-space:nowrap;font-size:13px}
+.chktable th.fig,.chktable td.fig{text-align:right;white-space:nowrap}
+.chktable td.fig b{display:block;font-size:14px}
+.pcs{display:block;font-size:11px;color:var(--faint);font-weight:500;margin-top:1px}
+.slotmarks{display:flex;gap:8px;flex-wrap:nowrap}
+.slotmark{display:inline-flex;flex-direction:column;align-items:center;gap:2px;cursor:default}
+.slotmark small{font-size:10.5px;color:var(--muted);white-space:nowrap}
 .slottag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--neutral-bg);font-size:11.5px;font-weight:600;color:var(--muted)}
 .times{display:flex;flex-direction:column;gap:6px;margin:6px 0 4px}
 .timerow{display:flex;align-items:center;gap:8px}
@@ -1195,7 +1200,13 @@ function renderTasks(){
     h += '<section class="panel table-panel person"><div class="phead"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-user"/></svg>' + esc(arr[0].name) +
       '</h2><span class="pill ' + (done === arr.length ? "okp" : "waitp") + '">' + done + ' / ' + arr.length + ' done</span></div>' +
       '<div class="tablebox"><table class="ttable"><thead><tr><th>Task</th><th>Due by</th><th>Status</th><th>Details</th><th></th></tr></thead><tbody>';
+    const seen = {};
     arr.forEach(t => {
+      if (t.of > 1){                       // several times a day → one combined row
+        if (seen[t.base]) return; seen[t.base] = 1;
+        h += multiRow(arr.filter(x => x.base === t.base));
+        return;
+      }
       const [cls, label] = ST[t.st];
       let det = t.done && t.at ? "Done at " + esc(hm(t.at)) + (t.by && t.by !== t.name ? " by " + esc(t.by) : "") : "–";
       if (t.type === "Lead upload"){
@@ -1227,6 +1238,51 @@ function renderTasks(){
   if (det){ if (chkOpen !== null) det.open = chkOpen; det.addEventListener("toggle", () => { chkOpen = det.open; }); }
 }
 let chkOpen = null;    // remembers if the person opened or closed the checks section
+/* One row for a task done several times a day: a mark per time, all uploads together,
+   and the buttons act on the next time that is still open. */
+function multiRow(slots){
+  const t0 = slots[0], done = slots.filter(x => x.done).length;
+  const next = slots.find(x => !x.done), lastDone = [...slots].reverse().find(x => x.done);
+  const anyBad = slots.some(x => x.st === "Late" || x.st === "Not done");
+  const kind = x => x.done ? "ok" : (x.st === "Pending" ? "todo" : "miss");
+  const marks = '<div class="slotmarks">' + slots.map(x => {
+    const [cls, mark, word] = CHK[kind(x)];
+    const tip = hm(x.due) + ": " + word + (x.done && x.at ? " at " + hm(x.at) + (x.by && x.by !== x.name ? " by " + x.by : "") : "") +
+      (x.uploads.length ? " · " + x.uploads.map(u => u.lead + " (" + u.uploaded + ")").join(", ") : "") + (x.note ? " · " + x.note : "") + (!x.done && x.reminded ? " · reminder emailed " + hm(x.reminded) : "");
+    return '<span class="slotmark" title="' + esc(tip) + '"><span class="ck ' + cls + '">' + mark + '</span><small>' + esc(hm(x.due)) + '</small></span>';
+  }).join("") + '</div>';
+  const ups = [].concat(...slots.map(x => x.uploads));
+  let det = "";
+  if (t0.type === "Lead upload"){
+    det = ups.length ? '<ul class="ups">' + ups.map(u => '<li><b>' + esc(u.lead) + '</b> · ' + fmt(u.uploaded) + ' leads' +
+      (canEditUp(u) && canAct(t0) ? ' <button type="button" class="linkbtn" data-editup="' + esc(u.id) + '">Edit</button>' : '') + '</li>').join("") + '</ul>' +
+      (ups.length > 1 ? '<div class="tip">Total ' + fmt(ups.reduce((a, u) => a + u.uploaded, 0)) + ' leads</div>' : '') : "–";
+  } else {
+    det = done ? slots.filter(x => x.done).map(x => hm(x.due) + " done at " + esc(hm(x.at))).join(" · ") : "–";
+  }
+  const notes = slots.filter(x => x.note).map(x => hm(x.due) + ": " + x.note);
+  if (notes.length) det += '<span class="reason">' + esc(notes.join(" · ")) + '</span>';
+  let act = "";
+  if (canAct(t0)){
+    if (next){
+      const at = hm(next.due);
+      if (t0.type === "Lead upload"){
+        act = '<button type="button" class="primary sm" data-addup="' + esc(next.id) + '" title="Counts for ' + esc(at) + '">+ Add upload (' + esc(at) + ')</button>' +
+              '<button type="button" class="sm" data-noleads="' + esc(next.id) + '">No leads (' + esc(at) + ')</button>';
+      } else {
+        act = '<button type="button" class="primary sm" data-done="' + esc(next.id) + '">✓ Mark ' + esc(at) + ' done</button><button type="button" class="sm" data-donenote="' + esc(next.id) + '">Done + note</button>';
+      }
+    } else if (t0.type === "Lead upload"){
+      act = '<button type="button" class="primary sm" data-addup="' + esc(slots[slots.length - 1].id) + '">+ Add upload</button>';
+    }
+    if (lastDone && !(t0.type === "Lead upload" && lastDone.uploads.length)) act += '<button type="button" class="linkbtn" data-undo="' + esc(lastDone.id) + '">Undo ' + esc(hm(lastDone.due)) + '</button>';
+  }
+  const late = slots.find(x => x.st === "Late");
+  return '<tr class="' + (anyBad ? "row-bad" : done === slots.length ? "row-ok" : "") + '">' +
+    td("Task", '<b>' + esc(t0.task) + '</b><span class="typetag">' + (t0.type === "Lead upload" ? "Lead upload" : "Tick when done") + ' · ' + slots.length + ' times a day</span>') +
+    td("Due by", marks) + td("Status", '<span class="tag ' + (anyBad ? "bad" : done === slots.length ? "ok" : "wait") + '">' + done + ' of ' + slots.length + ' done</span>') +
+    td("Details", det) + td("", '<div class="acts">' + act + (late ? waBtn(late) : "") + '</div>') + '</tr>';
+}
 /* Dialling checks, compact: one row per upload, one column per check time.
    ✓ green = done on time · ✓ amber = done late · ✗ red = missed · ○ grey = not due yet */
 const CHK = {ok: ["ok", "✓", "Done"], late: ["wait", "✓", "Done late"], miss: ["bad", "✗", "Missed"], todo: ["neutral", "○", "Not due yet"]};
@@ -1249,7 +1305,7 @@ function checksPanel(){
     '<span class="chkopen"></span></span></summary>' +
     '<p class="tip chkkey"><span class="ck ok">✓</span> done on time <span class="ck wait">✓</span> done late <span class="ck bad">✗</span> missed <span class="ck neutral">○</span> not due yet · ' +
     'Update the figures by each time. Hover or tap a mark for details.</p>' +
-    '<div class="tablebox"><table class="ttable chktable"><thead><tr><th>Lead name</th><th>Checker</th>' + times.map(t => '<th class="ct">' + esc(hm(t)) + '</th>').join("") + '<th>Latest figures</th><th></th></tr></thead><tbody>';
+    '<div class="tablebox"><table class="ttable chktable"><thead><tr><th>Lead name</th><th>Checker</th>' + times.map(t => '<th class="ct">' + esc(hm(t)) + '</th>').join("") + '<th class="fig">Leads</th><th class="fig">Tried</th><th class="fig">Connected</th><th class="fig">Interested</th><th></th></tr></thead><tbody>';
   arr.forEach(r => {
     const c0 = r.c0, u = D.uploads.find(x => x.id === c0.batchId) || {};
     let wa = "";
@@ -1266,7 +1322,11 @@ function checksPanel(){
         const tip = word + " · by " + hm(t) + (c.done ? " · updated " + hm("x " + c.at) + (c.by ? " by " + c.by : "") : "") + (!c.done && c.reminded ? " · reminder emailed " + hm(c.reminded) : "");
         return td(hm(t), '<span class="ck ' + cls + '" title="' + esc(tip) + '">' + mark + (c.done && c.late ? '<small>' + esc(hm("x " + c.at)) + '</small>' : '') + '</span>', "ct");
       }).join("") +
-      td("Latest figures", u.id ? '<span class="figs">' + fmt(u.tried) + ' tried · ' + fmt(u.connected) + ' conn · ' + fmt(u.interested) + ' int</span>' : "–") +
+      (u.id ? td("Leads", '<b>' + fmt(u.uploaded) + '</b>', "fig") +
+        td("Tried", '<b>' + fmt(u.tried) + '</b><small class="pcs">' + pc(u.tried, u.uploaded) + ' of leads</small>', "fig") +
+        td("Connected", '<b>' + fmt(u.connected) + '</b><small class="pcs">' + pc(u.connected, u.tried) + ' of tried</small>', "fig") +
+        td("Interested", '<b>' + fmt(u.interested) + '</b><small class="pcs">' + pc(u.interested, u.connected) + ' of conn.</small>', "fig")
+       : td("Leads", "–", "fig") + td("Tried", "–", "fig") + td("Connected", "–", "fig") + td("Interested", "–", "fig")) +
       td("", '<div class="acts">' + (u.id && canFunnel(u) ? '<button type="button" class="primary sm" data-fun="' + esc(u.id) + '">Update</button>' : '') + wa + '</div>') + '</tr>';
   });
   return h + '</tbody></table></div></details>';
