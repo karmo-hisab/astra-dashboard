@@ -760,6 +760,9 @@ label.chk input{width:auto;height:auto}
 .daygroup .ltable{min-width:980px}
 th.pcth{color:var(--accent)}
 td.pctd .pcv{font-weight:700;color:var(--ink);background:var(--neutral-bg);border-radius:4px;padding:1px 6px}
+.wabtn{display:inline-flex;align-items:center;padding:4px 10px;border-radius:6px;background:#1FA855;color:#fff;font-size:12.5px;font-weight:600;text-decoration:none;white-space:nowrap}
+.wabtn:hover{filter:brightness(1.08)}
+.nomob{font-size:11.5px}
 .namebox{margin:-2px 0 10px;padding:8px 10px;border-radius:6px;background:var(--neutral-bg);font-size:13px}
 .dangerbtn{margin-right:auto;color:var(--bad);border-color:currentColor}
 @media (max-width: 720px){ .ttable,.ltable,.mpanel table{min-width:0} .grid2{grid-template-columns:1fr} .acts{justify-content:flex-start} .mailprev,pre.wa{margin:0 10px} .dayf{min-width:0} }
@@ -1066,7 +1069,7 @@ function dayTasks(){
     if (l.done) st = "Done";
     else if (D.date < D.today) st = "Not done";
     else if (t.due && nowHM() > t.due) st = "Late";
-    return Object.assign({}, t, {done: !!l.done, at: l.at || "", note: l.note || "", by: l.by || "", uploads: mine, uploaded: mine.reduce((s, u) => s + u.uploaded, 0), st: st});
+    return Object.assign({}, t, {done: !!l.done, at: l.at || "", note: l.note || "", by: l.by || "", reminded: l.reminded || "", uploads: mine, uploaded: mine.reduce((s, u) => s + u.uploaded, 0), st: st});
   }).sort((a, b) => a.name.localeCompare(b.name) || a.order - b.order);
 }
 const openFrom = () => addDays(D.today, -(D.openDays - 1));
@@ -1108,6 +1111,14 @@ function renderStats(){
   else { $("kPaidLbl").textContent = "Interested"; $("kPaid").textContent = fmt(s("interested")); $("kPaidSub").textContent = pc(s("interested"), s("connected")) + " of connected"; }
 }
 
+/* WhatsApp reminder for a task past its due time: opens WhatsApp with the message ready (admin presses Send) */
+function waBtn(t){
+  if (!isAdmin() || t.done || t.st === "Pending" || D.date !== D.today) return "";
+  const p = D.people.find(x => x.email === t.email);
+  if (!p || !p.mobile) return '<span class="tip nomob">Add mobile in Manage → Team for WhatsApp</span>';
+  const msg = "Hi " + p.name + ", the task \"" + t.task + "\" (due " + hm(t.due) + ") is still pending. Please complete it and mark it done on the dashboard. Thanks!";
+  return '<a class="wabtn" target="_blank" rel="noopener" href="https://wa.me/91' + esc(p.mobile) + '?text=' + encodeURIComponent(msg) + '">Remind on WhatsApp</a>';
+}
 const ST = {Done: ["ok", "Done"], Pending: ["wait", "Pending"], Late: ["bad", "Past due time"], "Not done": ["bad", "Not done"]};
 const ROW = {Done: "row-ok", Pending: "", Late: "row-bad", "Not done": "row-bad"};
 function renderTasks(){
@@ -1133,6 +1144,7 @@ function renderTasks(){
           (t.uploads.length > 1 ? '<div class="tip">Total ' + fmt(t.uploaded) + ' leads</div>' : '') : det;
       }
       if (t.note) det += '<span class="reason">' + esc(t.note) + '</span>';
+      if (!t.done && t.reminded) det += '<span class="reason">Reminder emailed at ' + esc(hm(t.reminded)) + '</span>';
       let act = "";
       if (canAct(t)){
         if (t.type === "Lead upload"){
@@ -1146,7 +1158,7 @@ function renderTasks(){
       }
       h += '<tr class="' + ROW[t.st] + '">' + td("Task", '<b>' + esc(t.task) + '</b><span class="typetag">' + (t.type === "Lead upload" ? "Lead upload" : "Tick when done") + '</span>') +
         td("Due by", t.due ? esc(hm(t.due)) : "–", "num") + td("Status", '<span class="tag ' + cls + '">' + label + '</span>') +
-        td("Details", det) + td("", '<div class="acts">' + act + '</div>') + '</tr>';
+        td("Details", det) + td("", '<div class="acts">' + act + waBtn(t) + '</div>') + '</tr>';
     });
     h += '</tbody></table></div></section>';
   });
@@ -1366,8 +1378,8 @@ function renderManage(){
 
   h += '<section class="panel table-panel mpanel"><div class="phead"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-people"/></svg>Team</h2><button type="button" class="primary sm" id="addPerson">+ Add person</button></div>' +
     '<p class="tip">Only <b>Admin</b>, <b>Member</b> and <b>Head</b> can open this tab. <b>Member</b>: sees and ticks all tasks. <b>Head</b>: view only. <b>No access</b>: can be given tasks but can’t open the tab (someone else ticks for them).</p>' +
-    '<div class="tablebox"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>' +
-    ppl.map(p => '<tr' + (p.active ? "" : ' class="off"') + '>' + td("Name", "<b>" + esc(p.name) + "</b>") + td("Email", esc(p.email)) + td("Role", esc(p.role)) +
+    '<div class="tablebox"><table><thead><tr><th>Name</th><th>Email</th><th>Mobile</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>' +
+    ppl.map(p => '<tr' + (p.active ? "" : ' class="off"') + '>' + td("Name", "<b>" + esc(p.name) + "</b>") + td("Email", esc(p.email)) + td("Mobile", p.mobile ? esc(p.mobile) : '<span class="tip">–</span>') + td("Role", esc(p.role)) +
       td("Status", p.active ? '<span class="tag ok">Active</span>' : '<span class="tag neutral">Removed</span>') + td("", '<button type="button" class="sm" data-eperson="' + esc(p.email) + '">Edit</button>') + '</tr>').join("") +
     '</tbody></table></div></section>';
 
@@ -1385,6 +1397,8 @@ function renderManage(){
     '<label class="f">CC (optional)<input id="sCc" type="text" value="' + esc(s.cc || "") + '"></label></div>' +
     '<label class="chk"><input type="checkbox" id="sAuto"' + (/^no$/i.test(s.auto || "") ? "" : " checked") + '> Email automatically every day around 7 PM</label>' +
     '<label class="chk"><input type="checkbox" id="sSun"' + (/^no$/i.test(s.sunday || "") ? "" : " checked") + '> Also send on Sundays</label>' +
+    '<label class="chk"><input type="checkbox" id="sRem"' + (/^no$/i.test(s.remind || "") ? "" : " checked") + '> Overdue reminders: when a task passes its <b>Due by</b> time and isn’t done, email the person (admins in CC, with a WhatsApp button). Checked every 15 minutes, once per task per day.</label>' +
+    '<label class="f">Dashboard link (used in reminder emails)<input id="sLink" type="url" value="' + esc(s.link || "") + '"></label>' +
     '<div><button type="button" class="primary" id="saveSet">Save settings</button></div><div class="formmsg" id="setMsg" role="status"></div></section>';
   $("vManage").innerHTML = h;
 
@@ -1397,7 +1411,7 @@ function renderManage(){
   });
   $("saveSet").addEventListener("click", async () => {
     $("saveSet").disabled = true;
-    try{ await api({what: "saveSettings", to: $("sTo").value, cc: $("sCc").value, auto: $("sAuto").checked, sunday: $("sSun").checked});
+    try{ await api({what: "saveSettings", to: $("sTo").value, cc: $("sCc").value, auto: $("sAuto").checked, sunday: $("sSun").checked, remind: $("sRem").checked, link: $("sLink").value});
          await load(true); $("setMsg").className = "formmsg ok"; $("setMsg").textContent = "Saved."; }
     catch(e){ $("setMsg").className = "formmsg err"; $("setMsg").textContent = e.message; }
     finally{ if ($("saveSet")) $("saveSet").disabled = false; }
@@ -1431,9 +1445,10 @@ function personDialog(p){
   dialog({title: p ? "Edit person" : "Add person", ok: p ? "Save" : "Add",
     body: '<label class="f">Name<input id="pName" type="text" maxlength="80" value="' + esc(p ? p.name : "") + '"></label>' +
       '<label class="f">LPU email<input id="pEmail" type="email" placeholder="name@lpu.co.in" value="' + esc(p ? p.email : "") + '"' + (p ? " readonly" : "") + '></label>' +
+      '<label class="f">Mobile (for WhatsApp reminders, optional)<input id="pMobile" type="tel" inputmode="numeric" maxlength="14" placeholder="9876543210" value="' + esc(p ? p.mobile : "") + '"></label>' +
       '<label class="f">Role<select id="pRole">' + ["Member", "No access", "Head", "Admin"].map(r => '<option' + ((p ? p.role : "Member") === r ? " selected" : "") + '>' + r + '</option>').join("") + '</select></label>' +
       (p ? '<label class="chk"><input type="checkbox" id="pActive"' + (p.active ? " checked" : "") + '> Active (untick to remove)</label>' : ""),
-    save: () => api({what: "savePerson", name: $("pName").value, email: $("pEmail").value, role: $("pRole").value, active: p ? $("pActive").checked : true})});
+    save: () => api({what: "savePerson", name: $("pName").value, email: $("pEmail").value, role: $("pRole").value, mobile: $("pMobile").value, active: p ? $("pActive").checked : true})});
 }
 
 /* ---------- Dialog ---------- */
