@@ -729,7 +729,7 @@ dialog textarea{width:100%;min-height:64px;border:1px solid var(--line);border-r
 .pill.okp{background:var(--ok-bg);color:var(--ok)} .pill.waitp{background:var(--wait-bg);color:var(--wait)}
 .ttable,.mpanel table{min-width:760px}
 .ltable{min-width:1200px}
-.ttable td:first-child b{display:block}
+.ttable td:first-child b,.ttable td:nth-child(2) b{display:block}
 .typetag{display:inline-block;margin-top:3px;font-size:11.5px;color:var(--faint);font-weight:600}
 .ups{margin:0;padding:0;list-style:none}
 .ups li{padding:1px 0}
@@ -763,6 +763,10 @@ td.pctd .pcv{font-weight:700;color:var(--ink);background:var(--neutral-bg);borde
 .wabtn{display:inline-flex;align-items:center;padding:4px 10px;border-radius:6px;background:#1FA855;color:#fff;font-size:12.5px;font-weight:600;text-decoration:none;white-space:nowrap}
 .wabtn:hover{filter:brightness(1.08)}
 .nomob{font-size:11.5px}
+.slottag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--neutral-bg);font-size:11.5px;font-weight:600;color:var(--muted)}
+.times{display:flex;flex-direction:column;gap:6px;margin:6px 0 4px}
+.timerow{display:flex;align-items:center;gap:8px}
+.timerow input{max-width:180px}
 .namebox{margin:-2px 0 10px;padding:8px 10px;border-radius:6px;background:var(--neutral-bg);font-size:13px}
 .dangerbtn{margin-right:auto;color:var(--bad);border-color:currentColor}
 @media (max-width: 720px){ .ttable,.ltable,.mpanel table{min-width:0} .grid2{grid-template-columns:1fr} .acts{justify-content:flex-start} .mailprev,pre.wa{margin:0 10px} .dayf{min-width:0} }
@@ -1059,10 +1063,20 @@ $("day").addEventListener("change", () => { REPORT = null; load(false); });
 $("todayBtn").addEventListener("click", () => { $("day").value = todayKey(); REPORT = null; load(false); });
 
 /* ---------- Day's task list ---------- */
+/* several "Due by" times = several slots, each ticked separately ("T5@12:30"); same rule as the service */
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const timesOf = v => [...new Set(String(v || "").split(/[,;\s]+/).filter(x => TIME_RE.test(x)))].sort();
+const timesLabel = v => timesOf(v).map(hm).join(", ");
+function slotsOf(t){
+  const ts = timesOf(t.due);
+  if (ts.length <= 1) return [Object.assign({}, t, {base: t.id, due: ts[0] || "", n: 1, of: 1})];
+  return ts.map((x, i) => Object.assign({}, t, {id: t.id + "@" + x, base: t.id, due: x, n: i + 1, of: ts.length}));
+}
+const inst = id => dayTasks().find(x => x.id === id) || D.tasks.find(x => x.id === String(id).split("@")[0]);
 function dayTasks(){
   const logs = {}; D.log.forEach(l => logs[l.taskId] = l);
   const ups = D.uploads.filter(u => u.date === D.date);
-  return D.tasks.filter(t => t.active || logs[t.id]).map(t => {
+  return [].concat(...D.tasks.map(slotsOf)).filter(t => t.active || logs[t.id]).map(t => {
     const l = logs[t.id] || {};
     const mine = ups.filter(u => u.taskId === t.id);
     let st = "Pending";
@@ -1070,7 +1084,7 @@ function dayTasks(){
     else if (D.date < D.today) st = "Not done";
     else if (t.due && nowHM() > t.due) st = "Late";
     return Object.assign({}, t, {done: !!l.done, at: l.at || "", note: l.note || "", by: l.by || "", reminded: l.reminded || "", uploads: mine, uploaded: mine.reduce((s, u) => s + u.uploaded, 0), st: st});
-  }).sort((a, b) => a.name.localeCompare(b.name) || a.order - b.order);
+  }).sort((a, b) => a.name.localeCompare(b.name) || a.order - b.order || a.n - b.n);
 }
 const openFrom = () => addDays(D.today, -(D.openDays - 1));
 const canAct = t => isAdmin() || (D.me.role === "Member" && D.date === D.today);
@@ -1099,7 +1113,8 @@ function renderStats(){
   $("kDone").textContent = done + " / " + list.length;
   $("kDoneBar").innerHTML = list.length ? '<span class="ok" style="width:' + (done * 100 / list.length) + '%"></span>' : "";
   $("kPend").textContent = list.length - done;
-  $("kPendSub").textContent = late ? late + (D.date < D.today ? " not done" : " past due time") : "all tasks";
+  const ch = D.checks || [], chDone = ch.filter(c => c.done).length;
+  $("kPendSub").textContent = (late ? late + (D.date < D.today ? " not done" : " past due time") : "all tasks") + (ch.length ? " · checks " + chDone + "/" + ch.length + " done" : "");
   const upDay = D.uploads.filter(u => u.date === D.date);
   $("kUp").textContent = fmt(upDay.reduce((s, u) => s + u.uploaded, 0));
   $("kUpSub").textContent = upDay.length + " upload" + (upDay.length === 1 ? "" : "s") + " on " + dShort(D.date);
@@ -1116,7 +1131,7 @@ function waBtn(t){
   if (!isAdmin() || t.done || t.st === "Pending" || D.date !== D.today) return "";
   const p = D.people.find(x => x.email === t.email);
   if (!p || !p.mobile) return '<span class="tip nomob">Add mobile in Manage → Team for WhatsApp</span>';
-  const msg = "Hi " + p.name + ", the task \"" + t.task + "\" (due " + hm(t.due) + ") is still pending. Please complete it and mark it done on the dashboard. Thanks!";
+  const msg = "Hi " + p.name + ", the task \"" + t.task + (t.of > 1 ? " (" + hm(t.due) + ")" : "") + "\" (due " + hm(t.due) + ") is still pending. Please complete it and mark it done on the dashboard. Thanks!";
   return '<a class="wabtn" target="_blank" rel="noopener" href="https://wa.me/91' + esc(p.mobile) + '?text=' + encodeURIComponent(msg) + '">Remind on WhatsApp</a>';
 }
 const ST = {Done: ["ok", "Done"], Pending: ["wait", "Pending"], Late: ["bad", "Past due time"], "Not done": ["bad", "Not done"]};
@@ -1156,13 +1171,45 @@ function renderTasks(){
                        : '<button type="button" class="primary sm" data-done="' + esc(t.id) + '">✓ Mark done</button><button type="button" class="sm" data-donenote="' + esc(t.id) + '">Done + note</button>';
         }
       }
-      h += '<tr class="' + ROW[t.st] + '">' + td("Task", '<b>' + esc(t.task) + '</b><span class="typetag">' + (t.type === "Lead upload" ? "Lead upload" : "Tick when done") + '</span>') +
+      h += '<tr class="' + ROW[t.st] + '">' + td("Task", '<b>' + esc(t.task) + '</b>' + (t.of > 1 ? '<span class="slottag">' + t.n + ' of ' + t.of + '</span>' : '') + '<span class="typetag">' + (t.type === "Lead upload" ? "Lead upload" : "Tick when done") + '</span>') +
         td("Due by", t.due ? esc(hm(t.due)) : "–", "num") + td("Status", '<span class="tag ' + cls + '">' + label + '</span>') +
         td("Details", det) + td("", '<div class="acts">' + act + waBtn(t) + '</div>') + '</tr>';
     });
     h += '</tbody></table></div></section>';
   });
-  box.innerHTML = h;
+  box.innerHTML = h + checksPanel();
+}
+/* Dialling checks: each open upload × its lead type's check times; done when figures are updated by that time */
+function checkSt(c){
+  if (c.done) return c.late ? ["wait", "Done late", "row-wait"] : ["ok", "Done", "row-ok"];
+  if (c.overdue) return ["bad", D.date < D.today ? "Not done" : "Past check time", "row-bad"];
+  return ["neutral", "Pending", ""];
+}
+function checksPanel(){
+  const list = D.checks || [];
+  if (!list.length) return "";
+  const done = list.filter(c => c.done).length;
+  let h = '<section class="panel table-panel person"><div class="phead"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-headset"/></svg>Dialling checks</h2>' +
+    '<span class="pill ' + (done === list.length ? "okp" : "waitp") + '">' + done + ' / ' + list.length + ' done</span></div>' +
+    '<p class="tip">Update each upload’s Tried / Connected / Interested figures by its check time. A check is done when the figures are updated after the previous check time.</p>' +
+    '<div class="tablebox"><table class="ttable"><thead><tr><th>Check by</th><th>Lead name</th><th>Checker</th><th>Status</th><th>Latest figures</th><th></th></tr></thead><tbody>';
+  list.forEach(c => {
+    const [cls, label, row] = checkSt(c), u = D.uploads.find(x => x.id === c.batchId) || {};
+    let det = c.done ? "Updated at " + esc(hm("x " + c.at)) + (c.by ? " by " + esc(c.by) : "") : "";
+    if (!c.done && c.reminded) det += '<span class="reason">Reminder emailed at ' + esc(hm(c.reminded)) + '</span>';
+    let wa = "";
+    if (isAdmin() && c.overdue && D.date === D.today){
+      const p = D.people.find(x => x.email === c.email);
+      const msg = p && "Hi " + p.name + ", the dialling check due by " + hm("x " + c.time) + " is still pending for " + c.lead + ". Please update the Tried / Connected / Interested figures on the dashboard. Thanks!";
+      wa = p && p.mobile ? '<a class="wabtn" target="_blank" rel="noopener" href="https://wa.me/91' + esc(p.mobile) + '?text=' + encodeURIComponent(msg) + '">Remind on WhatsApp</a>' : "";
+    }
+    h += '<tr class="' + row + '">' + td("Check by", '<b>' + esc(hm("x " + c.time)) + '</b>' + (c.of > 1 ? '<span class="slottag">' + c.n + ' of ' + c.of + '</span>' : ''), "num") +
+      td("Lead name", '<b>' + esc(c.lead) + '</b><span class="typetag">uploaded ' + esc(dShort(c.upDate)) + '</span>') + td("Checker", esc(c.name)) +
+      td("Status", '<span class="tag ' + cls + '">' + label + '</span>' + (det ? '<span class="reason">' + det + '</span>' : '')) +
+      td("Latest figures", u.id ? "Tried " + fmt(u.tried) + " · Conn " + fmt(u.connected) + " · Int " + fmt(u.interested) : "–") +
+      td("", '<div class="acts">' + (u.id && canFunnel(u) ? '<button type="button" class="primary sm" data-fun="' + esc(u.id) + '">Update</button>' : '') + wa + '</div>') + '</tr>';
+  });
+  return h + '</tbody></table></div></section>';
 }
 
 $("vTasks").addEventListener("click", async e => {
@@ -1171,13 +1218,14 @@ $("vTasks").addEventListener("click", async e => {
   if (b.dataset.undo){ if (confirm("Mark this task as not done?")) act(b, {what: "tick", taskId: b.dataset.undo, done: false, note: ""}); return; }
   if (b.dataset.noleads) return act(b, {what: "tick", taskId: b.dataset.noleads, done: true, note: "No leads today"});
   if (b.dataset.donenote){
-    const t = D.tasks.find(x => x.id === b.dataset.donenote);
-    return dialog({title: "Mark done", sub: t.task, ok: "Mark done",
+    const t = inst(b.dataset.donenote);
+    return dialog({title: "Mark done", sub: t.task + (t.of > 1 ? " · " + hm(t.due) : ""), ok: "Mark done",
       body: '<label class="f">Note (optional)<textarea id="nNote" maxlength="300" placeholder="e.g. shared on WhatsApp group"></textarea></label>',
       save: () => api({what: "tick", date: D.date, taskId: t.id, done: true, note: $("nNote").value})});
   }
-  if (b.dataset.addup) return uploadDialog(D.tasks.find(x => x.id === b.dataset.addup), null);
-  if (b.dataset.editup){ const u = D.uploads.find(x => x.id === b.dataset.editup); return uploadDialog(D.tasks.find(x => x.id === u.taskId), u); }
+  if (b.dataset.addup) return uploadDialog(inst(b.dataset.addup), null);
+  if (b.dataset.editup){ const u = D.uploads.find(x => x.id === b.dataset.editup); return uploadDialog(inst(u.taskId), u); }
+  if (b.dataset.fun) return funnelDialog(D.uploads.find(x => x.id === b.dataset.fun));
 });
 async function act(btn, body){
   btn.disabled = true;
@@ -1302,7 +1350,9 @@ function renderLeads(){
 function bindLeadSeg(){ $("vLeads").querySelectorAll("[data-all]").forEach(b => b.addEventListener("click", () => { showAll = b.dataset.all === "1"; renderLeads(); })); }
 $("vLeads").addEventListener("click", e => {
   const b = e.target.closest("[data-fun]"); if (!b) return;
-  const u = D.uploads.find(x => x.id === b.dataset.fun);
+  funnelDialog(D.uploads.find(x => x.id === b.dataset.fun));
+});
+function funnelDialog(u){
   const f = (id, label, v) => '<label class="f">' + label + '<input id="' + id + '" type="number" min="0" step="1" inputmode="numeric" value="' + v + '"></label>';
   dialog({title: "Update lead figures", sub: u.lead + " · uploaded " + dShort(u.date) + " · " + fmt(u.uploaded) + " leads. Enter totals so far (not just today's).",
     body: '<div class="grid2">' + f("fT", "Tried", u.tried) + f("fC", "Connected", u.connected) + f("fI", "Interested", u.interested) + (D.showApps ? f("fA", "Applications", u.applications) + f("fD", "Admissions", u.admissions) : '<input id="fA" type="hidden" value="' + u.applications + '"><input id="fD" type="hidden" value="' + u.admissions + '">') + '</div>',
@@ -1316,7 +1366,7 @@ $("vLeads").addEventListener("click", e => {
       if (v[4] > v[3]) throw new Error("Admissions can't be more than Applications.");
       return api({what: "funnel", batchId: u.id, tried: v[0], connected: v[1], interested: v[2], applications: v[3], admissions: v[4]});
     }});
-});
+}
 
 /* ---------- 7 PM report ---------- */
 async function loadReport(){
@@ -1372,7 +1422,7 @@ function renderManage(){
     '<p class="tip">' + (D.canEditTasks ? '' : 'Only <b>' + esc(D.taskOwner) + '</b> can add or change tasks and their timings. ') + 'Tasks repeat every day. <b>Tick</b> tasks just need “done” (e.g. report shared). <b>Lead upload</b> tasks ask for the lead name and how many were uploaded.</p>';
   h += tasks.length ? '<div class="tablebox"><table><thead><tr><th>Task</th><th>Type</th><th>Assigned to</th><th>Due by</th><th>Order</th><th>Status</th><th></th></tr></thead><tbody>' +
     tasks.map(t => '<tr' + (t.active ? "" : ' class="off"') + '>' + td("Task", "<b>" + esc(t.task) + "</b>") + td("Type", esc(t.type)) + td("Assigned to", esc(nameOf(t.email))) +
-      td("Due by", t.due ? esc(hm(t.due)) : "–", "num") + td("Order", t.order || "", "num") + td("Status", t.active ? '<span class="tag ok">Active</span>' : '<span class="tag neutral">Stopped</span>') +
+      td("Due by", t.due ? esc(timesLabel(t.due)) : "–", "num") + td("Order", t.order || "", "num") + td("Status", t.active ? '<span class="tag ok">Active</span>' : '<span class="tag neutral">Stopped</span>') +
       td("", D.canEditTasks ? '<button type="button" class="sm" data-etask="' + esc(t.id) + '">Edit</button>' : '') + '</tr>').join("") + '</tbody></table></div>' : '<div class="empty">No tasks yet.' + (D.canEditTasks ? ' Add the first one.' : '') + '</div>';
   h += '</section>';
 
@@ -1385,9 +1435,10 @@ function renderManage(){
 
   const ln = (D.allLeadNames || []).slice().sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name));
   h += '<section class="panel mpanel pad"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-tag"/></svg>Lead types</h2>' +
-    '<p class="tip">The list the team picks from when adding an upload (e.g. <b>Daily Signup</b>). The lead name is made automatically as <b>Type_data date_upload date</b>, e.g. Daily Signup_30 Nov_2 Dec, or Daily Signup_27_28 Nov_30 Nov for two days of data. <b>Days back</b> sets the usual data date: 2 days back means an upload on 2 Dec is for 30 Nov (the team can still change it). New types added by the team appear here. Remove a type to hide it from the list (past uploads stay).</p>' +
-    '<div class="chips">' + (ln.length ? ln.map(n => '<span class="lchip' + (n.active ? "" : " off") + '">' + esc(n.name) + '<small class="dback">' + n.daysBack + (n.daysBack === 1 ? " day" : " days") + ' back</small>' +
-      (n.active ? '<button type="button" data-ldays="' + esc(n.name) + '" title="Change days back">✎</button>' : '') +
+    '<p class="tip">The list the team picks from when adding an upload (e.g. <b>Daily Signup</b>). The lead name is made automatically as <b>Type_data date_upload date</b>, e.g. Daily Signup_30 Nov_2 Dec, or Daily Signup_27_28 Nov_30 Nov for two days of data. <b>Days back</b> sets the usual data date: 2 days back means an upload on 2 Dec is for 30 Nov (the team can still change it). Click <b>✎</b> to set its <b>dialling check times</b> and who checks. New types added by the team appear here. Remove a type to hide it from the list (past uploads stay).</p>' +
+    '<div class="chips">' + (ln.length ? ln.map(n => '<span class="lchip' + (n.active ? "" : " off") + '">' + esc(n.name) + '<small class="dback">' + n.daysBack + (n.daysBack === 1 ? " day" : " days") + ' back' +
+      (n.checks && n.checks.length ? ' · checks ' + esc(n.checks.map(hm).join(", ")) + ' · ' + esc(n.checker ? ((D.people.find(p => p.email === n.checker) || {}).name || n.checker) : "uploader") : ' · no checks') + '</small>' +
+      (n.active ? '<button type="button" data-ldays="' + esc(n.name) + '" title="Days back, check times, checker">✎</button>' : '') +
       '<button type="button" data-lname="' + esc(n.name) + '" data-lact="' + (n.active ? "0" : "1") + '" title="' + (n.active ? "Remove" : "Bring back") + '">' + (n.active ? "✕" : "↺") + '</button></span>').join("") : '<span class="tip">No lead types yet.</span>') + '</div>' +
     '<div class="inrow"><input id="newLead" type="text" maxlength="100" placeholder="New lead type, e.g. Daily Signup"><label class="f inline daysf">Days back<input id="newDays" type="number" min="0" max="30" step="1" value="1"></label><button type="button" class="primary" id="addLead">Add</button></div></section>';
 
@@ -1423,9 +1474,14 @@ $("vManage").addEventListener("click", async e => {
   if (b.dataset.eperson) personDialog(D.people.find(p => p.email === b.dataset.eperson));
   if (b.dataset.ldays){
     const n = (D.allLeadNames || []).find(x => x.name === b.dataset.ldays);
-    return dialog({title: "Days back", sub: n.name + ": how many days before the upload date is the data usually from?", ok: "Save",
-      body: '<label class="f">Days back<input id="ldDays" type="number" min="0" max="30" step="1" value="' + n.daysBack + '"></label><p class="tip">Example: 2 means an upload on 2 Dec is for data of 30 Nov.</p>',
-      save: () => api({what: "saveLeadName", name: n.name, active: true, daysBack: $("ldDays").value})});
+    const who = D.people.filter(p => p.active && p.role !== "Head").sort((a, b) => a.name.localeCompare(b.name));
+    return dialog({title: "Lead type settings", sub: n.name, ok: "Save",
+      body: '<label class="f">Days back<input id="ldDays" type="number" min="0" max="30" step="1" value="' + n.daysBack + '"></label><p class="tip">2 means an upload on 2 Dec is for data of 30 Nov.</p>' +
+        '<div class="f">Dialling checks: update the figures by these times each day, for ' + D.openDays + ' days after upload (leave empty for no checks)<div id="ldTimes" class="times"></div>' +
+        '<button type="button" class="linkbtn" id="ldAddTime">+ Add check time</button></div>' +
+        '<label class="f">Checked by<select id="ldWho"><option value="">Person who uploaded</option>' + who.map(p => '<option value="' + esc(p.email) + '"' + (n.checker === p.email ? " selected" : "") + '>' + esc(p.name) + '</option>').join("") + '</select></label>',
+      after: () => timesEditor("ldTimes", "ldAddTime", n.checks.length ? n.checks : []),
+      save: () => api({what: "saveLeadName", name: n.name, active: true, daysBack: $("ldDays").value, checks: readTimes("ldTimes").join(","), checker: $("ldWho").value})});
   }
   if (b.dataset.lname){ b.disabled = true; try{ await api({what: "saveLeadName", name: b.dataset.lname, active: b.dataset.lact === "1"}); await load(true); } catch(err){ alert(err.message); } }
 });
@@ -1435,12 +1491,27 @@ function taskDialog(t){
     body: '<label class="f">Task name<input id="tName" type="text" maxlength="120" placeholder="e.g. Share telephonic report" value="' + esc(t ? t.task : "") + '"></label>' +
       '<label class="f">Type<select id="tType"><option value="Tick"' + (t && t.type === "Lead upload" ? "" : " selected") + '>Tick when done</option><option value="Lead upload"' + (t && t.type === "Lead upload" ? " selected" : "") + '>Lead upload (name + count)</option></select></label>' +
       '<label class="f">Assigned to<select id="tWho"><option value="">Choose…</option>' + who.map(p => '<option value="' + esc(p.email) + '"' + (t && t.email === p.email ? " selected" : "") + '>' + esc(p.name) + '</option>').join("") + '</select></label>' +
-      '<div class="grid2"><label class="f">Due by (optional)<input id="tDue" type="time" value="' + esc(t ? t.due : "") + '"></label>' +
-      '<label class="f">Order in list<input id="tOrder" type="number" min="0" step="1" value="' + (t ? t.order : "") + '"></label></div>' +
+      '<div class="f">Due by (optional) – add more times if it is done several times a day<div id="tTimes" class="times"></div>' +
+      '<button type="button" class="linkbtn" id="tAddTime">+ Add time</button></div>' +
+      '<label class="f">Order in list<input id="tOrder" type="number" min="0" step="1" value="' + (t ? t.order : "") + '"></label>' +
       (t ? '<label class="chk"><input type="checkbox" id="tActive"' + (t.active ? " checked" : "") + '> Active (untick to stop this task from tomorrow)</label>' : ""),
+    after: () => timesEditor("tTimes", "tAddTime", t ? timesOf(t.due) : [""]),
     save: () => api({what: "saveTask", id: t ? t.id : undefined, task: $("tName").value, type: $("tType").value, email: $("tWho").value,
-      due: $("tDue").value, order: $("tOrder").value, active: t ? $("tActive").checked : true})});
+      due: readTimes("tTimes").join(","), order: $("tOrder").value, active: t ? $("tActive").checked : true})});
 }
+/* a list of time boxes with "remove" and "+ Add time" */
+function timesEditor(boxId, addId, list){
+  const box = $(boxId);
+  const add = v => {
+    const row = document.createElement("div"); row.className = "timerow";
+    row.innerHTML = '<input type="time" value="' + esc(v || "") + '"><button type="button" class="linkbtn" title="Remove">✕</button>';
+    row.querySelector("button").addEventListener("click", () => { row.remove(); if (!box.children.length) add(""); });
+    box.appendChild(row);
+  };
+  (list.length ? list : [""]).forEach(add);
+  $(addId).addEventListener("click", () => { add(""); box.lastChild.querySelector("input").focus(); });
+}
+const readTimes = boxId => [...$(boxId).querySelectorAll("input")].map(i => i.value).filter(Boolean);
 function personDialog(p){
   dialog({title: p ? "Edit person" : "Add person", ok: p ? "Save" : "Add",
     body: '<label class="f">Name<input id="pName" type="text" maxlength="80" value="' + esc(p ? p.name : "") + '"></label>' +
