@@ -763,6 +763,21 @@ td.pctd .pcv{font-weight:700;color:var(--ink);background:var(--neutral-bg);borde
 .wabtn{display:inline-flex;align-items:center;padding:4px 10px;border-radius:6px;background:#1FA855;color:#fff;font-size:12.5px;font-weight:600;text-decoration:none;white-space:nowrap}
 .wabtn:hover{filter:brightness(1.08)}
 .nomob{font-size:11.5px}
+details.checks > summary{cursor:pointer;list-style:none}
+details.checks > summary::-webkit-details-marker{display:none}
+.chksum{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pill.badp{background:var(--bad-bg);color:var(--bad)}
+.chkopen{font-size:12.5px;font-weight:600;color:var(--accent);margin-left:6px}
+.chkopen::after{content:"Show ▼"} details.checks[open] .chkopen::after{content:"Hide ▲"}
+.chkkey{margin:8px 16px}
+.chkkey .ck{margin:0 2px 0 8px}
+.chktable{min-width:0}
+.chktable th.ct,.chktable td.ct{text-align:center;width:78px}
+.ck{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:28px;height:26px;padding:0 6px;border-radius:6px;font-weight:800;font-size:14px;line-height:1;cursor:default}
+.ck small{font-size:10px;font-weight:600;margin-top:1px}
+.ck.ok{background:var(--ok-bg);color:var(--ok)} .ck.wait{background:var(--wait-bg);color:var(--wait);height:auto;padding:3px 6px}
+.ck.bad{background:var(--bad-bg);color:var(--bad)} .ck.neutral{background:var(--neutral-bg);color:var(--faint)} .ck.none{color:var(--faint);font-weight:400}
+.figs{white-space:nowrap;font-size:13px}
 .slottag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--neutral-bg);font-size:11.5px;font-weight:600;color:var(--muted)}
 .times{display:flex;flex-direction:column;gap:6px;margin:6px 0 4px}
 .timerow{display:flex;align-items:center;gap:8px}
@@ -1190,37 +1205,46 @@ function renderTasks(){
   });
   box.innerHTML = h + checksPanel();
 }
-/* Dialling checks: each open upload × its lead type's check times; done when figures are updated by that time */
-function checkSt(c){
-  if (c.done) return c.late ? ["wait", "Done late", "row-wait"] : ["ok", "Done", "row-ok"];
-  if (c.overdue) return ["bad", D.date < D.today ? "Not done" : "Past check time", "row-bad"];
-  return ["neutral", "Pending", ""];
-}
+/* Dialling checks, compact: one row per upload, one column per check time.
+   ✓ green = done on time · ✓ amber = done late · ✗ red = missed · ○ grey = not due yet */
+const CHK = {ok: ["ok", "✓", "Done"], late: ["wait", "✓", "Done late"], miss: ["bad", "✗", "Missed"], todo: ["neutral", "○", "Not due yet"]};
+const chkKind = c => c.done ? (c.late ? "late" : "ok") : (c.overdue ? "miss" : "todo");
 function checksPanel(){
   const list = D.checks || [];
   if (!list.length) return "";
-  const done = list.filter(c => c.done).length;
-  let h = '<section class="panel table-panel person"><div class="phead"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-headset"/></svg>Dialling checks</h2>' +
-    '<span class="pill ' + (done === list.length ? "okp" : "waitp") + '">' + done + ' / ' + list.length + ' done</span></div>' +
-    '<p class="tip">Update each upload’s Tried / Connected / Interested figures by its check time. A check is done when the figures are updated after the previous check time.</p>' +
-    '<div class="tablebox"><table class="ttable"><thead><tr><th>Check by</th><th>Lead name</th><th>Checker</th><th>Status</th><th>Latest figures</th><th></th></tr></thead><tbody>';
-  list.forEach(c => {
-    const [cls, label, row] = checkSt(c), u = D.uploads.find(x => x.id === c.batchId) || {};
-    let det = c.done ? "Updated at " + esc(hm("x " + c.at)) + (c.by ? " by " + esc(c.by) : "") : "";
-    if (!c.done && c.reminded) det += '<span class="reason">Reminder emailed at ' + esc(hm(c.reminded)) + '</span>';
+  const times = [...new Set(list.map(c => c.time))].sort();
+  const rows = new Map();
+  list.forEach(c => { if (!rows.has(c.batchId)) rows.set(c.batchId, {c0: c, cells: {}}); rows.get(c.batchId).cells[c.time] = c; });
+  const arr = [...rows.values()].map(r => Object.assign(r, {miss: Object.values(r.cells).filter(c => chkKind(c) === "miss").length}))
+    .sort((a, b) => b.miss - a.miss || b.c0.upDate.localeCompare(a.c0.upDate) || a.c0.lead.localeCompare(b.c0.lead));
+  const done = list.filter(c => c.done).length, miss = list.filter(c => chkKind(c) === "miss").length, late = list.filter(c => chkKind(c) === "late").length;
+  let h = '<details class="panel table-panel person checks"' + (miss ? " open" : "") + '><summary class="phead"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-headset"/></svg>Dialling checks</h2>' +
+    '<span class="chksum"><span class="pill ' + (done === list.length ? "okp" : "waitp") + '">' + done + ' of ' + list.length + ' done</span>' +
+    (miss ? '<span class="pill badp">' + miss + ' missed</span>' : '') + (late ? '<span class="pill waitp">' + late + ' late</span>' : '') +
+    '<span class="chkopen"></span></span></summary>' +
+    '<p class="tip chkkey"><span class="ck ok">✓</span> done on time <span class="ck wait">✓</span> done late <span class="ck bad">✗</span> missed <span class="ck neutral">○</span> not due yet · ' +
+    'Update the figures by each time. Hover or tap a mark for details.</p>' +
+    '<div class="tablebox"><table class="ttable chktable"><thead><tr><th>Lead name</th><th>Checker</th>' + times.map(t => '<th class="ct">' + esc(hm(t)) + '</th>').join("") + '<th>Latest figures</th><th></th></tr></thead><tbody>';
+  arr.forEach(r => {
+    const c0 = r.c0, u = D.uploads.find(x => x.id === c0.batchId) || {};
     let wa = "";
-    if (isAdmin() && c.overdue && D.date === D.today){
-      const p = D.people.find(x => x.email === c.email);
-      const msg = p && "Hi " + p.name + ", the dialling check due by " + hm("x " + c.time) + " is still pending for " + c.lead + ". Please update the Tried / Connected / Interested figures on the dashboard. Thanks!";
-      wa = p && p.mobile ? '<a class="wabtn" target="_blank" rel="noopener" href="https://wa.me/91' + esc(p.mobile) + '?text=' + encodeURIComponent(msg) + '">Remind on WhatsApp</a>' : "";
+    if (isAdmin() && r.miss && D.date === D.today){
+      const p = D.people.find(x => x.email === c0.email);
+      const msg = p && "Hi " + p.name + ", the dialling check is pending for " + c0.lead + ". Please update the Tried / Connected / Interested figures on the dashboard. Thanks!";
+      wa = p && p.mobile ? '<a class="wabtn" target="_blank" rel="noopener" href="https://wa.me/91' + esc(p.mobile) + '?text=' + encodeURIComponent(msg) + '">WhatsApp</a>' : "";
     }
-    h += '<tr class="' + row + '">' + td("Check by", '<b>' + esc(hm("x " + c.time)) + '</b>' + (c.of > 1 ? '<span class="slottag">' + c.n + ' of ' + c.of + '</span>' : ''), "num") +
-      td("Lead name", '<b>' + esc(c.lead) + '</b><span class="typetag">uploaded ' + esc(dShort(c.upDate)) + '</span>') + td("Checker", esc(c.name)) +
-      td("Status", '<span class="tag ' + cls + '">' + label + '</span>' + (det ? '<span class="reason">' + det + '</span>' : '')) +
-      td("Latest figures", u.id ? "Tried " + fmt(u.tried) + " · Conn " + fmt(u.connected) + " · Int " + fmt(u.interested) : "–") +
+    h += '<tr class="' + (r.miss ? "row-bad" : "") + '">' + td("Lead name", '<b>' + esc(c0.lead) + '</b><span class="typetag">uploaded ' + esc(dShort(c0.upDate)) + '</span>') + td("Checker", esc(c0.name)) +
+      times.map(t => {
+        const c = r.cells[t];
+        if (!c) return td(hm(t), '<span class="ck none" title="No check at this time">–</span>', "ct");
+        const [cls, mark, word] = CHK[chkKind(c)];
+        const tip = word + " · by " + hm(t) + (c.done ? " · updated " + hm("x " + c.at) + (c.by ? " by " + c.by : "") : "") + (!c.done && c.reminded ? " · reminder emailed " + hm(c.reminded) : "");
+        return td(hm(t), '<span class="ck ' + cls + '" title="' + esc(tip) + '">' + mark + (c.done && c.late ? '<small>' + esc(hm("x " + c.at)) + '</small>' : '') + '</span>', "ct");
+      }).join("") +
+      td("Latest figures", u.id ? '<span class="figs">' + fmt(u.tried) + ' tried · ' + fmt(u.connected) + ' conn · ' + fmt(u.interested) + ' int</span>' : "–") +
       td("", '<div class="acts">' + (u.id && canFunnel(u) ? '<button type="button" class="primary sm" data-fun="' + esc(u.id) + '">Update</button>' : '') + wa + '</div>') + '</tr>';
   });
-  return h + '</tbody></table></div></section>';
+  return h + '</tbody></table></div></details>';
 }
 
 $("vTasks").addEventListener("click", async e => {
