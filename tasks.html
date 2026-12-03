@@ -1174,21 +1174,47 @@ function leadOptions(cur){
   return '<option value="">Choose…</option>' + names.map(n => '<option' + (n === cur ? " selected" : "") + '>' + esc(n) + '</option>').join("") + '<option value="__new">+ New lead type…</option>';
 }
 /* "Daily Signup" + data date 1 Dec + upload date 2 Dec → "Daily Signup_1 Dec_2 Dec" (the service builds the same name) */
-const dm = key => { const d = new Date(key + "T12:00:00Z"); return d.getUTCDate() + " " + d.toLocaleDateString("en-IN", {month: "short", timeZone: "UTC"}); };
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dm = key => { const d = new Date(key + "T12:00:00Z"); return d.getUTCDate() + " " + MON[d.getUTCMonth()]; };
+/* same rule as the service: 27–28 Nov uploaded 30 Nov → "Type_27_28 Nov_30 Nov"; 30 Nov–1 Dec → "Type_30 Nov_1 Dec_2 Dec" */
+function leadName(type, from, to, up){
+  const segs = [];
+  for (let k = from; k <= (to || from); k = addDays(k, 1)){
+    const d = new Date(k + "T12:00:00Z"), mon = MON[d.getUTCMonth()], last = segs[segs.length - 1];
+    if (last && last.mon === mon) last.days.push(d.getUTCDate()); else segs.push({mon: mon, days: [d.getUTCDate()]});
+  }
+  return type + "_" + segs.map(x => x.days.join("_") + " " + x.mon).join("_") + "_" + dm(up);
+}
 const back = type => (D.leadDays && type in D.leadDays) ? D.leadDays[type] : 1;
 function uploadDialog(t, u){
   const upDate = u ? u.date : D.date;
   const type0 = u ? u.type : (D.leadNames.length === 1 ? D.leadNames[0] : "");
+  const multi0 = !!(u && u.dataTo && u.dataTo !== u.dataDate);
   dialog({title: u ? "Edit upload" : "Add lead upload", sub: t.task + " · uploaded " + dLong(upDate), ok: u ? "Save" : "Add upload",
     extra: u ? '<button type="button" class="dangerbtn" id="delUp">Delete</button>' : "",
     body: '<label class="f">Lead type<select id="uLead">' + leadOptions(type0) + '</select></label>' +
           '<label class="f" id="uNewBox" hidden>New lead type<input id="uNew" type="text" maxlength="60" placeholder="e.g. Daily Signup"></label>' +
-          '<label class="f">Data date (date of the data)<input id="uData" type="date" max="' + upDate + '" value="' + ((u && u.dataDate) || addDays(upDate, -back(type0))) + '"></label>' +
+          '<label class="f"><span id="uDataLbl">Data date (date of the data)</span><input id="uData" type="date" max="' + upDate + '" value="' + ((u && u.dataDate) || addDays(upDate, -back(type0))) + '"></label>' +
+          '<label class="chk"><input type="checkbox" id="uMulti"' + (multi0 ? " checked" : "") + '> Data of more than one day (e.g. after Sunday or a holiday)</label>' +
+          '<label class="f" id="uToBox"' + (multi0 ? "" : " hidden") + '>Data date to<input id="uTo" type="date" max="' + upDate + '" value="' + (multi0 ? u.dataTo : "") + '"></label>' +
           '<div class="namebox">Lead name: <b id="uName">–</b></div>' +
           '<label class="f">How many leads uploaded<input id="uCount" type="number" min="0" step="1" inputmode="numeric" value="' + (u ? u.uploaded : "") + '"></label>',
     after: () => {
       const typ = () => $("uLead").value === "__new" ? $("uNew").value.trim() : $("uLead").value;
-      const show = () => { $("uName").textContent = typ() && $("uData").value ? typ() + "_" + dm($("uData").value) + "_" + dm(upDate) : "–"; };
+      const toVal = () => $("uMulti").checked && $("uTo").value > $("uData").value ? $("uTo").value : $("uData").value;
+      const show = () => {
+        $("uDataLbl").textContent = $("uMulti").checked ? "Data date from" : "Data date (date of the data)";
+        $("uName").textContent = typ() && $("uData").value ? leadName(typ(), $("uData").value, toVal(), upDate) : "–";
+      };
+      $("uMulti").addEventListener("change", () => {
+        $("uToBox").hidden = !$("uMulti").checked;
+        if ($("uMulti").checked && !$("uTo").value && $("uData").value){
+          // e.g. Daily Signup, 2 days back on Mon 30 Nov → from Thu 27 to Fri 28 Nov: move "from" one day earlier, "to" keeps the usual date
+          $("uTo").value = $("uData").value; $("uData").value = addDays($("uData").value, -1);
+        }
+        show();
+      });
+      $("uTo").addEventListener("input", () => { touched = true; show(); });
       let touched = !!u;      // once the person picks a date themselves, don't change it for them
       $("uLead").addEventListener("change", () => {
         $("uNewBox").hidden = $("uLead").value !== "__new"; if (!$("uNewBox").hidden) $("uNew").focus();
@@ -1206,9 +1232,14 @@ function uploadDialog(t, u){
       if (!type) throw new Error("Please choose the lead type.");
       if (!$("uData").value) throw new Error("Please choose the data date.");
       if ($("uData").value > upDate) throw new Error("The data date can't be after the upload date.");
+      const multi = $("uMulti").checked, to = multi ? $("uTo").value : "";
+      if (multi && !to) throw new Error("Please choose the 'to' date, or untick 'more than one day'.");
+      if (multi && to <= $("uData").value) throw new Error("The 'to' date should be after the 'from' date.");
+      if (multi && to > upDate) throw new Error("The 'to' date can't be after the upload date.");
+      if (multi && to > addDays($("uData").value, 6)) throw new Error("Up to 7 days of data can be combined in one upload.");
       if ($("uCount").value === "") throw new Error("Please enter how many leads were uploaded.");
-      return api(u ? {what: "editUpload", batchId: u.id, leadType: type, dataDate: $("uData").value, count: $("uCount").value}
-                   : {what: "addUpload", date: D.date, taskId: t.id, leadType: type, dataDate: $("uData").value, count: $("uCount").value});
+      return api(u ? {what: "editUpload", batchId: u.id, leadType: type, dataDate: $("uData").value, dataDateTo: to, count: $("uCount").value}
+                   : {what: "addUpload", date: D.date, taskId: t.id, leadType: type, dataDate: $("uData").value, dataDateTo: to, count: $("uCount").value});
     }});
 }
 
@@ -1326,7 +1357,7 @@ function renderManage(){
 
   const ln = (D.allLeadNames || []).slice().sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name));
   h += '<section class="panel mpanel pad"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-tag"/></svg>Lead types</h2>' +
-    '<p class="tip">The list the team picks from when adding an upload (e.g. <b>Daily Signup</b>). The lead name is made automatically as <b>Type_data date_upload date</b>, e.g. Daily Signup_30 Nov_2 Dec. <b>Days back</b> sets the usual data date: 2 days back means an upload on 2 Dec is for 30 Nov (the team can still change it). New types added by the team appear here. Remove a type to hide it from the list (past uploads stay).</p>' +
+    '<p class="tip">The list the team picks from when adding an upload (e.g. <b>Daily Signup</b>). The lead name is made automatically as <b>Type_data date_upload date</b>, e.g. Daily Signup_30 Nov_2 Dec, or Daily Signup_27_28 Nov_30 Nov for two days of data. <b>Days back</b> sets the usual data date: 2 days back means an upload on 2 Dec is for 30 Nov (the team can still change it). New types added by the team appear here. Remove a type to hide it from the list (past uploads stay).</p>' +
     '<div class="chips">' + (ln.length ? ln.map(n => '<span class="lchip' + (n.active ? "" : " off") + '">' + esc(n.name) + '<small class="dback">' + n.daysBack + (n.daysBack === 1 ? " day" : " days") + ' back</small>' +
       (n.active ? '<button type="button" data-ldays="' + esc(n.name) + '" title="Change days back">✎</button>' : '') +
       '<button type="button" data-lname="' + esc(n.name) + '" data-lact="' + (n.active ? "0" : "1") + '" title="' + (n.active ? "Remove" : "Bring back") + '">' + (n.active ? "✕" : "↺") + '</button></span>').join("") : '<span class="tip">No lead types yet.</span>') + '</div>' +
