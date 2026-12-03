@@ -781,6 +781,8 @@ details.checks > summary::-webkit-details-marker{display:none}
 .chktable th.fig,.chktable td.fig{text-align:right;white-space:nowrap}
 .chktable td.fig b{display:block;font-size:14px}
 .pcs{display:block;font-size:11px;color:var(--faint);font-weight:500;margin-top:1px}
+.mergebox{margin:-4px 0 10px;padding:8px 10px;border-radius:6px;background:var(--wait-bg);color:var(--ink);font-size:12.5px}
+.parts{font-size:11.5px;color:var(--faint)}
 .slotmarks{display:flex;gap:8px;flex-wrap:nowrap}
 .slotmark{display:inline-flex;flex-direction:column;align-items:center;gap:2px;cursor:default}
 .slotmark small{font-size:10.5px;color:var(--muted);white-space:nowrap}
@@ -1210,7 +1212,7 @@ function renderTasks(){
       const [cls, label] = ST[t.st];
       let det = t.done && t.at ? "Done at " + esc(hm(t.at)) + (t.by && t.by !== t.name ? " by " + esc(t.by) : "") : "–";
       if (t.type === "Lead upload"){
-        det = t.uploads.length ? '<ul class="ups">' + t.uploads.map(u => '<li><b>' + esc(u.lead) + '</b> · ' + fmt(u.uploaded) + ' leads' +
+        det = t.uploads.length ? '<ul class="ups">' + t.uploads.map(u => '<li><b>' + esc(u.lead) + '</b> · ' + fmt(u.uploaded) + ' leads' + partsTxt(u) +
           (canEditUp(u) && canAct(t) ? ' <button type="button" class="linkbtn" data-editup="' + esc(u.id) + '">Edit</button>' : '') + '</li>').join("") + '</ul>' +
           (t.uploads.length > 1 ? '<div class="tip">Total ' + fmt(t.uploaded) + ' leads</div>' : '') : det;
       }
@@ -1240,6 +1242,7 @@ function renderTasks(){
 let chkOpen = null;    // remembers if the person opened or closed the checks section
 /* One row for a task done several times a day: a mark per time, all uploads together,
    and the buttons act on the next time that is still open. */
+const partsTxt = u => u.parts ? ' <span class="parts">(' + esc(u.parts) + ')</span>' : "";
 function multiRow(slots){
   const t0 = slots[0], done = slots.filter(x => x.done).length;
   const next = slots.find(x => !x.done), lastDone = [...slots].reverse().find(x => x.done);
@@ -1251,10 +1254,10 @@ function multiRow(slots){
       (x.uploads.length ? " · " + x.uploads.map(u => u.lead + " (" + u.uploaded + ")").join(", ") : "") + (x.note ? " · " + x.note : "") + (!x.done && x.reminded ? " · reminder emailed " + hm(x.reminded) : "");
     return '<span class="slotmark" title="' + esc(tip) + '"><span class="ck ' + cls + '">' + mark + '</span><small>' + esc(hm(x.due)) + '</small></span>';
   }).join("") + '</div>';
-  const ups = [].concat(...slots.map(x => x.uploads));
+  const ups = [].concat(...slots.map(x => x.uploads)).filter((u, i, a) => a.findIndex(y => y.id === u.id) === i);
   let det = "";
   if (t0.type === "Lead upload"){
-    det = ups.length ? '<ul class="ups">' + ups.map(u => '<li><b>' + esc(u.lead) + '</b> · ' + fmt(u.uploaded) + ' leads' +
+    det = ups.length ? '<ul class="ups">' + ups.map(u => '<li><b>' + esc(u.lead) + '</b> · ' + fmt(u.uploaded) + ' leads' + partsTxt(u) +
       (canEditUp(u) && canAct(t0) ? ' <button type="button" class="linkbtn" data-editup="' + esc(u.id) + '">Edit</button>' : '') + '</li>').join("") + '</ul>' +
       (ups.length > 1 ? '<div class="tip">Total ' + fmt(ups.reduce((a, u) => a + u.uploaded, 0)) + ' leads</div>' : '') : "–";
   } else {
@@ -1382,14 +1385,19 @@ function uploadDialog(t, u){
           '<label class="f"><span id="uDataLbl">Data date (date of the data)</span><input id="uData" type="date" max="' + upDate + '" value="' + ((u && u.dataDate) || addDays(upDate, -back(type0))) + '"></label>' +
           '<label class="chk"><input type="checkbox" id="uMulti"' + (multi0 ? " checked" : "") + '> Data of more than one day (e.g. after Sunday or a holiday)</label>' +
           '<label class="f" id="uToBox"' + (multi0 ? "" : " hidden") + '>Data date to<input id="uTo" type="date" max="' + upDate + '" value="' + (multi0 ? u.dataTo : "") + '"></label>' +
-          '<div class="namebox">Lead name: <b id="uName">–</b></div>' +
+          '<div class="namebox">Lead name: <b id="uName">–</b></div><div class="mergebox" id="uMerge" hidden></div>' +
           '<label class="f">How many leads uploaded<input id="uCount" type="number" min="0" step="1" inputmode="numeric" value="' + (u ? u.uploaded : "") + '"></label>',
     after: () => {
       const typ = () => $("uLead").value === "__new" ? $("uNew").value.trim() : $("uLead").value;
       const toVal = () => $("uMulti").checked && $("uTo").value > $("uData").value ? $("uTo").value : $("uData").value;
       const show = () => {
         $("uDataLbl").textContent = $("uMulti").checked ? "Data date from" : "Data date (date of the data)";
-        $("uName").textContent = typ() && $("uData").value ? leadName(typ(), $("uData").value, toVal(), upDate) : "–";
+        const nm = typ() && $("uData").value ? leadName(typ(), $("uData").value, toVal(), upDate) : "";
+        $("uName").textContent = nm || "–";
+        const same = !u && nm && D.uploads.find(x => x.lead.toLowerCase() === nm.toLowerCase() && x.date === upDate);
+        const add = Number($("uCount").value) || 0;
+        $("uMerge").hidden = !same;
+        if (same) $("uMerge").innerHTML = "Already uploaded today: <b>" + fmt(same.uploaded) + "</b> leads. This will be <b>added to the same row</b>" + (add ? " → new total <b>" + fmt(same.uploaded + add) + "</b>." : ".");
       };
       $("uMulti").addEventListener("change", () => {
         $("uToBox").hidden = !$("uMulti").checked;
@@ -1406,7 +1414,7 @@ function uploadDialog(t, u){
         if (!touched) $("uData").value = addDays(upDate, -back(typ()));
         show();
       });
-      $("uNew").addEventListener("input", show); $("uData").addEventListener("input", () => { touched = true; show(); }); show();
+      $("uNew").addEventListener("input", show); $("uData").addEventListener("input", () => { touched = true; show(); }); $("uCount").addEventListener("input", show); show();
       if ($("delUp")) $("delUp").addEventListener("click", async () => {
         if (!confirm("Delete " + u.lead + " (" + u.uploaded + " leads)?")) return;
         try{ await api({what: "deleteUpload", batchId: u.id}); $("dlg").close(); REPORT = null; load(true); } catch(e){ $("dlgMsg").className = "formmsg err"; $("dlgMsg").textContent = e.message; }
