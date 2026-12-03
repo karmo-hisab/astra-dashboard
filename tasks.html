@@ -767,6 +767,15 @@ td.pctd .pcv{font-weight:700;color:var(--ink);background:var(--neutral-bg);borde
 .times{display:flex;flex-direction:column;gap:6px;margin:6px 0 4px}
 .timerow{display:flex;align-items:center;gap:8px}
 .timerow input{max-width:180px}
+.alertbtn{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--muted);align-self:flex-end}
+.alertbtn.on{color:var(--ok);border-color:currentColor;background:var(--ok-bg)}
+#toasts{position:fixed;right:16px;bottom:16px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:360px}
+.toast{position:relative;display:flex;flex-direction:column;gap:3px;padding:12px 36px 12px 14px;border-radius:10px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:5px solid var(--wait);box-shadow:0 8px 24px rgba(0,0,0,.18);font-size:13px;animation:tin .25s ease-out}
+.toast.strong{border-left-color:var(--bad)}
+.toast b{font-size:13.5px}
+.toast button{position:absolute;top:6px;right:6px;border:none;background:none;color:var(--faint);font-size:13px;padding:4px}
+@keyframes tin{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+@media (max-width: 720px){ #toasts{left:10px;right:10px;bottom:76px;max-width:none} }
 .namebox{margin:-2px 0 10px;padding:8px 10px;border-radius:6px;background:var(--neutral-bg);font-size:13px}
 .dangerbtn{margin-right:auto;color:var(--bad);border-color:currentColor}
 @media (max-width: 720px){ .ttable,.ltable,.mpanel table{min-width:0} .grid2{grid-template-columns:1fr} .acts{justify-content:flex-start} .mailprev,pre.wa{margin:0 10px} .dayf{min-width:0} }
@@ -895,6 +904,7 @@ td.pctd .pcv{font-weight:700;color:var(--ink);background:var(--neutral-bg);borde
       <button type="button" role="tab" data-view="manage" aria-selected="false" hidden id="tabManage">Manage</button>
     </div>
     <span class="viewright">
+      <button type="button" class="alertbtn" id="alertBtn" hidden title="Beep and notification when your task is due">🔔 Alerts off</button>
       <label class="f inline dayf">Day<input id="day" type="date"></label>
       <button type="button" class="linkbtn" id="todayBtn" hidden>Back to today</button>
     </span>
@@ -1050,6 +1060,7 @@ async function load(isBackground){
     }[j.me.role] || "You can tick any of today’s tasks for the team. Lead figures can be updated for " + j.openDays + " days after upload.") + '</div>';
     showNotice("", "");
     renderAll();
+    showAlertBtn(); setTimeout(checkAlerts, 500);
     if (view === "report") loadReport();
     setUpdated("Data as of " + hm(j.updated), false);
   }catch(e){
@@ -1521,6 +1532,106 @@ function personDialog(p){
       (p ? '<label class="chk"><input type="checkbox" id="pActive"' + (p.active ? " checked" : "") + '> Active (untick to remove)</label>' : ""),
     save: () => api({what: "savePerson", name: $("pName").value, email: $("pEmail").value, role: $("pRole").value, mobile: $("pMobile").value, active: p ? $("pActive").checked : true})});
 }
+
+/* ---------- Alerts for the signed-in person's own tasks and dialling checks ----------
+   10 min before the time: beep + pop-up + desktop notification. At the time, if not done: stronger beep,
+   then again every 15 minutes until it is done. Works while this tab is open (it can be in the background). */
+const ALERT_KEY = "hk_task_alerts", SOON_MIN = 10, AGAIN_MIN = 15;
+let alertsOn = false, audioCtx = null;
+try{ alertsOn = localStorage.getItem(ALERT_KEY) === "on"; }catch(_){}
+function showAlertBtn(){
+  const b = $("alertBtn"); if (!b || !D) return;
+  b.hidden = D.me.role === "Head";
+  b.textContent = alertsOn ? "🔔 Alerts on" : "🔕 Alerts off";
+  b.classList.toggle("on", alertsOn);
+}
+function unlockAudio(){
+  try{ audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume(); }catch(_){}
+}
+/* soft = two short beeps (due soon); strong = three louder, higher beeps (overdue) */
+function beep(strong){
+  if (!audioCtx) return;
+  const n = strong ? 3 : 2, t0 = audioCtx.currentTime + 0.05;
+  for (let i = 0; i < n; i++){
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), at = t0 + i * 0.32;
+    o.type = "sine"; o.frequency.value = strong ? 1046 : 784;
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(strong ? 0.5 : 0.3, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
+    o.connect(g); g.connect(audioCtx.destination); o.start(at); o.stop(at + 0.25);
+  }
+}
+$("alertBtn").addEventListener("click", async () => {
+  alertsOn = !alertsOn;
+  try{ localStorage.setItem(ALERT_KEY, alertsOn ? "on" : "off"); }catch(_){}
+  showAlertBtn();
+  if (alertsOn){
+    unlockAudio(); beep(false);
+    toast("Alerts are on", "You’ll hear a beep " + SOON_MIN + " min before your tasks are due, and again if they’re late. Keep this tab open.", false);
+    setTimeout(checkAlerts, 1500);
+    if ("Notification" in window && Notification.permission === "default"){ try{ await Notification.requestPermission(); }catch(_){} }
+  }
+});
+document.addEventListener("click", () => { if (alertsOn) unlockAudio(); }, {capture: true});
+
+function toast(title, text, strong){
+  let box = document.getElementById("toasts");
+  if (!box){ box = document.createElement("div"); box.id = "toasts"; box.setAttribute("aria-live", "assertive"); document.body.appendChild(box); }
+  const t = document.createElement("div");
+  t.className = "toast" + (strong ? " strong" : "");
+  t.innerHTML = '<b>' + esc(title) + '</b><span>' + esc(text) + '</span><button type="button" aria-label="Close">✕</button>';
+  t.querySelector("button").addEventListener("click", () => t.remove());
+  box.appendChild(t);
+  setTimeout(() => t.remove(), strong ? 120000 : 30000);
+}
+let baseTitle = document.title, flashTimer = null;
+function flashTitle(msg){
+  clearInterval(flashTimer); let on = false;
+  flashTimer = setInterval(() => { document.title = (on = !on) ? msg : baseTitle; }, 1000);
+  const stop = () => { if (!document.hidden){ clearInterval(flashTimer); document.title = baseTitle; document.removeEventListener("visibilitychange", stop); } };
+  document.addEventListener("visibilitychange", stop); setTimeout(stop, 500);
+}
+function notify(title, text, strong){
+  beep(strong);
+  toast(title, text, strong);
+  if (document.hidden) flashTitle("🔔 " + title);
+  try{
+    if ("Notification" in window && Notification.permission === "granted"){
+      const n = new Notification(title, {body: text, icon: "icon-192.png", tag: title + text, requireInteraction: strong});
+      n.onclick = () => { window.focus(); n.close(); };
+    }
+  }catch(_){}
+}
+const minOf = hhmm => +hhmm.slice(0, 2) * 60 + +hhmm.slice(3, 5);
+function myAlertItems(){
+  if (!D || D.date !== D.today) return [];
+  const me = D.me.email, items = [];
+  dayTasks().filter(t => t.email === me && t.due && !t.done).forEach(t =>
+    items.push({key: "t:" + t.id, due: t.due, title: t.task + (t.of > 1 ? " (" + hm(t.due) + ")" : ""), what: t.type === "Lead upload" ? "lead upload" : "task"}));
+  (D.checks || []).filter(c => c.email === me && !c.done).forEach(c =>
+    items.push({key: "c:" + c.id, due: c.time, title: "Dialling check: " + c.lead, what: "dialling check"}));
+  return items;
+}
+function checkAlerts(){
+  if (!alertsOn || !D) return;
+  let fired = {};
+  try{ fired = JSON.parse(localStorage.getItem("hk_alert_fired") || "{}"); if (fired.day !== D.today) fired = {day: D.today}; }catch(_){ fired = {day: D.today}; }
+  const now = minOf(nowHM());
+  myAlertItems().forEach(it => {
+    const due = minOf(it.due), left = due - now, k = it.key;
+    if (left > 0 && left <= SOON_MIN && !fired[k + ":soon"]){
+      fired[k + ":soon"] = 1;
+      notify("Due in " + left + " min: " + it.title, "Your " + it.what + " is due at " + hm(it.due) + ".", false);
+    } else if (left <= 0 && left > -12 * 60){
+      const last = fired[k + ":late"] || 0;
+      if (!last || now - last >= AGAIN_MIN){
+        fired[k + ":late"] = now || 1;
+        notify((last ? "Still pending: " : "Now due: ") + it.title, "Your " + it.what + " was due at " + hm(it.due) + ". Please complete it and mark it done.", true);
+      }
+    }
+  });
+  try{ localStorage.setItem("hk_alert_fired", JSON.stringify(fired)); }catch(_){}
+}
+setInterval(checkAlerts, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && idToken && D) load(true); });
 
 /* ---------- Dialog ---------- */
 let DLG = null;
