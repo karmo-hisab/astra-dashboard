@@ -799,6 +799,15 @@ details.checks > summary::-webkit-details-marker{display:none}
 .toast button{position:absolute;top:6px;right:6px;border:none;background:none;color:var(--faint);font-size:13px;padding:4px}
 @keyframes tin{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
 @media (max-width: 720px){ #toasts{left:10px;right:10px;bottom:76px;max-width:none} }
+.duebar{position:sticky;top:0;z-index:50;display:flex;gap:12px;align-items:flex-start;margin:0 0 14px;padding:12px 16px;border-radius:10px;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.18);animation:tin .25s ease-out}
+.duebar.soon{background:#FFF4D6;color:#5A3D00;border:2px solid #E0A800}
+.duebar.late{background:#FDE4E1;color:#7A1A12;border:2px solid #C8372B;animation:tin .25s ease-out, pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 6px 18px rgba(200,55,43,.15)}50%{box-shadow:0 0 0 6px rgba(200,55,43,.35)}}
+.dueicon{font-size:20px;line-height:1.2}
+.duelist{display:flex;flex-direction:column;gap:6px;flex:1}
+.dueitem{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.duetime{opacity:.8}
+.dueok{margin-left:auto;border:none;border-radius:6px;padding:5px 12px;font-weight:700;font-size:12.5px;background:#1A2233;color:#fff;cursor:pointer}
 .namebox{margin:-2px 0 10px;padding:8px 10px;border-radius:6px;background:var(--neutral-bg);font-size:13px}
 .dangerbtn{margin-right:auto;color:var(--bad);border-color:currentColor}
 @media (max-width: 720px){ .ttable,.ltable,.mpanel table{min-width:0} .grid2{grid-template-columns:1fr} .acts{justify-content:flex-start} .mailprev,pre.wa{margin:0 10px} .dayf{min-width:0} }
@@ -906,6 +915,7 @@ details.checks > summary::-webkit-details-marker{display:none}
   </div>
 </div>
 <div class="wrap">
+  <div id="dueBar" class="duebar" hidden role="alert"></div>
   <div id="installHelp" class="panel help" hidden></div>
   <div id="notice"></div>
   <div id="accessNote"></div>
@@ -1576,6 +1586,7 @@ function renderManage(){
     '<label class="f">CC (optional)<input id="sCc" type="text" value="' + esc(s.cc || "") + '"></label></div>' +
     '<label class="chk"><input type="checkbox" id="sAuto"' + (/^no$/i.test(s.auto || "") ? "" : " checked") + '> Email automatically every day around 7 PM</label>' +
     '<label class="chk"><input type="checkbox" id="sSun"' + (/^no$/i.test(s.sunday || "") ? "" : " checked") + '> Also send on Sundays</label>' +
+    '<label class="chk"><input type="checkbox" id="sCal"' + (/^no$/i.test(s.calendar || "") ? "" : " checked") + '> Google Calendar reminders: each person gets a daily repeating calendar event for their task times and dialling check times (checks only for lead types with a named checker), so their phone and computer notify them even when the dashboard is closed.</label>' +
     '<label class="chk"><input type="checkbox" id="sRem"' + (/^no$/i.test(s.remind || "") ? "" : " checked") + '> Overdue reminders: when a task passes its <b>Due by</b> time and isn’t done, email the person (admins in CC, with a WhatsApp button). Checked every 15 minutes, once per task per day.</label>' +
     '<label class="f">Dashboard link (used in reminder emails)<input id="sLink" type="url" value="' + esc(s.link || "") + '"></label>' +
     '<div><button type="button" class="primary" id="saveSet">Save settings</button></div><div class="formmsg" id="setMsg" role="status"></div></section>';
@@ -1590,7 +1601,7 @@ function renderManage(){
   });
   $("saveSet").addEventListener("click", async () => {
     $("saveSet").disabled = true;
-    try{ await api({what: "saveSettings", to: $("sTo").value, cc: $("sCc").value, auto: $("sAuto").checked, sunday: $("sSun").checked, remind: $("sRem").checked, link: $("sLink").value});
+    try{ await api({what: "saveSettings", to: $("sTo").value, cc: $("sCc").value, auto: $("sAuto").checked, sunday: $("sSun").checked, remind: $("sRem").checked, calendar: $("sCal").checked, link: $("sLink").value});
          await load(true); $("setMsg").className = "formmsg ok"; $("setMsg").textContent = "Saved."; }
     catch(e){ $("setMsg").className = "formmsg err"; $("setMsg").textContent = e.message; }
     finally{ if ($("saveSet")) $("saveSet").disabled = false; }
@@ -1727,7 +1738,34 @@ function myAlertItems(){
     items.push({key: "c:" + c.id, due: c.time, title: "Dialling check: " + c.lead, what: "dialling check"}));
   return items;
 }
+/* On-screen bar for the signed-in person's own tasks and checks: amber when due within 10 min, red when overdue.
+   Stays until "OK, doing it" (hides that item for 15 min; it comes back if still not done). No sound needed. */
+function renderDueBar(){
+  const bar = $("dueBar"); if (!bar || !D) return;
+  let snooze = {};
+  try{ snooze = JSON.parse(localStorage.getItem("hk_bar_snooze") || "{}"); }catch(_){}
+  const now = minOf(nowHM());
+  const items = myAlertItems().map(it => Object.assign(it, {left: minOf(it.due) - now}))
+    .filter(it => it.left <= SOON_MIN && !(snooze[D.today + it.key] > Date.now())).sort((a, b) => a.left - b.left);
+  bar.hidden = !items.length;
+  if (!items.length){ bar.innerHTML = ""; return; }
+  const late = items.some(it => it.left <= 0);
+  bar.className = "duebar " + (late ? "late" : "soon");
+  bar.innerHTML = '<span class="dueicon">' + (late ? "⚠️" : "⏰") + '</span><div class="duelist">' + items.map(it =>
+    '<div class="dueitem"><b>' + (it.left <= 0 ? "Due now" : "Due in " + it.left + " min") + ':</b> ' + esc(it.title) + (it.title.includes(hm(it.due)) ? '' : ' <span class="duetime">(' + esc(hm(it.due)) + ')</span>') +
+    '<button type="button" class="dueok" data-snooze="' + esc(it.key) + '">OK, doing it</button></div>').join("") + '</div>';
+}
+$("dueBar").addEventListener("click", e => {
+  const b = e.target.closest("[data-snooze]"); if (!b) return;
+  let snooze = {};
+  try{ snooze = JSON.parse(localStorage.getItem("hk_bar_snooze") || "{}"); }catch(_){}
+  Object.keys(snooze).forEach(k => { if (snooze[k] < Date.now()) delete snooze[k]; });
+  snooze[D.today + b.dataset.snooze] = Date.now() + AGAIN_MIN * 60000;
+  try{ localStorage.setItem("hk_bar_snooze", JSON.stringify(snooze)); }catch(_){}
+  renderDueBar();
+});
 function checkAlerts(){
+  renderDueBar();
   if (!alertsOn || !D) return;
   let fired = {};
   try{ fired = JSON.parse(localStorage.getItem("hk_alert_fired") || "{}"); if (fired.day !== D.today) fired = {day: D.today}; }catch(_){ fired = {day: D.today}; }
