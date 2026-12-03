@@ -770,6 +770,7 @@ details.checks > summary::-webkit-details-marker{display:none}
 .chkopen{font-size:12.5px;font-weight:600;color:var(--accent);margin-left:6px}
 .chkopen::after{content:"Show ▼"} details.checks[open] .chkopen::after{content:"Hide ▲"}
 .chkkey{margin:8px 16px}
+.chkfilter{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 16px 0}
 .chkkey .ck{margin:0 2px 0 8px}
 .chktable{min-width:0}
 .chktable th.ct,.chktable td.ct{text-align:center;width:78px}
@@ -1204,14 +1205,21 @@ function renderTasks(){
     h += '</tbody></table></div></section>';
   });
   box.innerHTML = h + checksPanel();
+  const det = box.querySelector("details.checks");
+  if (det){ if (chkOpen !== null) det.open = chkOpen; det.addEventListener("toggle", () => { chkOpen = det.open; }); }
 }
+let chkOpen = null;    // remembers if the person opened or closed the checks section
 /* Dialling checks, compact: one row per upload, one column per check time.
    ✓ green = done on time · ✓ amber = done late · ✗ red = missed · ○ grey = not due yet */
 const CHK = {ok: ["ok", "✓", "Done"], late: ["wait", "✓", "Done late"], miss: ["bad", "✗", "Missed"], todo: ["neutral", "○", "Not due yet"]};
 const chkKind = c => c.done ? (c.late ? "late" : "ok") : (c.overdue ? "miss" : "todo");
+let chkDate = "";     // filter: upload date ("" = all)
 function checksPanel(){
-  const list = D.checks || [];
-  if (!list.length) return "";
+  const all = D.checks || [];
+  if (!all.length) return "";
+  const dates = [...new Set(all.map(c => c.upDate))].sort().reverse();
+  if (chkDate && !dates.includes(chkDate)) chkDate = "";
+  const list = chkDate ? all.filter(c => c.upDate === chkDate) : all;
   const times = [...new Set(list.map(c => c.time))].sort();
   const rows = new Map();
   list.forEach(c => { if (!rows.has(c.batchId)) rows.set(c.batchId, {c0: c, cells: {}}); rows.get(c.batchId).cells[c.time] = c; });
@@ -1222,6 +1230,10 @@ function checksPanel(){
     '<span class="chksum"><span class="pill ' + (done === list.length ? "okp" : "waitp") + '">' + done + ' of ' + list.length + ' done</span>' +
     (miss ? '<span class="pill badp">' + miss + ' missed</span>' : '') + (late ? '<span class="pill waitp">' + late + ' late</span>' : '') +
     '<span class="chkopen"></span></span></summary>' +
+    '<div class="chkfilter"><span class="tip">Uploaded on:</span><div class="seg small" role="group" aria-label="Filter by upload date">' +
+      '<button type="button" data-chkdate="" aria-selected="' + !chkDate + '">All (' + new Set(all.map(c => c.batchId)).size + ')</button>' +
+      dates.map(d => '<button type="button" data-chkdate="' + d + '" aria-selected="' + (chkDate === d) + '">' + esc(dShort(d)) + (d === D.today ? " (today)" : "") +
+        ' (' + new Set(all.filter(c => c.upDate === d).map(c => c.batchId)).size + ')</button>').join("") + '</div></div>' +
     '<p class="tip chkkey"><span class="ck ok">✓</span> done on time <span class="ck wait">✓</span> done late <span class="ck bad">✗</span> missed <span class="ck neutral">○</span> not due yet · ' +
     'Update the figures by each time. Hover or tap a mark for details.</p>' +
     '<div class="tablebox"><table class="ttable chktable"><thead><tr><th>Lead name</th><th>Checker</th>' + times.map(t => '<th class="ct">' + esc(hm(t)) + '</th>').join("") + '<th>Latest figures</th><th></th></tr></thead><tbody>';
@@ -1261,6 +1273,7 @@ $("vTasks").addEventListener("click", async e => {
   if (b.dataset.addup) return uploadDialog(inst(b.dataset.addup), null);
   if (b.dataset.editup){ const u = D.uploads.find(x => x.id === b.dataset.editup); return uploadDialog(inst(u.taskId), u); }
   if (b.dataset.fun) return funnelDialog(D.uploads.find(x => x.id === b.dataset.fun));
+  if (b.dataset.chkdate !== undefined){ chkDate = b.dataset.chkdate; chkOpen = true; renderTasks(); return; }
 });
 async function act(btn, body){
   btn.disabled = true;
