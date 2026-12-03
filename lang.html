@@ -1021,7 +1021,7 @@ const tatMs = c => { const a = new Date(c.assignedAt || c.at).getTime(), d = new
 function avgTat(list){ const v = list.filter(c => c.status === "Done").map(tatMs).filter(x => x !== null); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; }
 function hms(ms){ if (ms === null || ms === undefined) return "–"; const t = Math.round(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = t % 60; return h + ":" + String(m).padStart(2, "0") + ":" + String(x).padStart(2, "0"); }
 const pct2 = (a, b) => b ? (a * 100 / b).toFixed(2) + "%" : "0.00%";
-let VIEW_AS = "";
+let VIEW_AS = "", PREVIEW_EXTRA = [];
 
 /* ---------- Data ---------- */
 async function api(body){
@@ -1041,7 +1041,7 @@ async function load(isBackground){
   $("refreshBtn").hidden = false; $("refreshBtn").disabled = true;
   try{
     const j = await api({what: "list", viewAs: VIEW_AS || undefined});
-    ME = j.me || {role: ""}; TEAM = j.team || []; LEAVE = j.leave || []; OUTCOMES = j.outcomes || [];
+    ME = j.me || {role: ""}; TEAM = j.team || []; if (j.previewExtra) PREVIEW_EXTRA = j.previewExtra; LEAVE = j.leave || []; OUTCOMES = j.outcomes || [];
     const now = Date.now();
     CASES = (j.cases || []).filter(c => !/^(deleted|test)$/i.test(c.status)).map(c => {
       c._at = c.at ? new Date(c.at).getTime() : 0;
@@ -1321,6 +1321,7 @@ function fillPreview(){
   const coords = new Map(), couns = new Map();
   TEAM.forEach(m => { if (m.coordEmail) coords.set(m.coordEmail, m.coord); if (m.email) couns.set(m.email, m.name); });
   const opt = m => [...m.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([e, n]) => '<option value="' + esc(e) + '">' + esc(n) + '</option>').join("");
+  PREVIEW_EXTRA.forEach(x => coords.set(x.email, x.name + " (all teams)"));
   el.innerHTML = '<option value="">Myself (Admin)</option><optgroup label="Coordinators">' + opt(coords) + '</optgroup><optgroup label="Counselors">' + opt(couns) + '</optgroup>';
   el.value = cur;
 }
