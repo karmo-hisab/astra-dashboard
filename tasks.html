@@ -757,6 +757,9 @@ pre.wa{margin:0 16px;padding:14px 16px;border-radius:8px;background:#E7F6E5;colo
 dialog label.f{margin-bottom:10px}
 label.chk{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;margin:8px 0}
 label.chk input{width:auto;height:auto}
+.daygroup .ltable{min-width:980px}
+th.pcth{color:var(--accent)}
+td.pctd .pcv{font-weight:700;color:var(--ink);background:var(--neutral-bg);border-radius:4px;padding:1px 6px}
 .namebox{margin:-2px 0 10px;padding:8px 10px;border-radius:6px;background:var(--neutral-bg);font-size:13px}
 .dangerbtn{margin-right:auto;color:var(--bad);border-color:currentColor}
 @media (max-width: 720px){ .ttable,.ltable,.mpanel table{min-width:0} .grid2{grid-template-columns:1fr} .acts{justify-content:flex-start} .mailprev,pre.wa{margin:0 10px} .dayf{min-width:0} }
@@ -802,6 +805,7 @@ label.chk input{width:auto;height:auto}
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
     <symbol id="i-lang" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.6 3.4 2.8 6 6 7.5M11 5c-.8 3.6-3.4 6.7-7 8.5"/><path d="M12.5 21l4-10 4 10M14 17.5h5"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12.5l2.8 2.8L16.5 9"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
   </defs>
 </svg>
 <!--PREVIEW_BANNER-->
@@ -873,7 +877,7 @@ label.chk input{width:auto;height:auto}
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg>Leads uploaded</h2><div class="big" id="kUp">–</div><div class="sub" id="kUpSub">&nbsp;</div></div>
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg>Tried</h2><div class="big" id="kTried">–</div><div class="sub" id="kTriedSub">&nbsp;</div></div>
     <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg>Connected</h2><div class="big" id="kConn">–</div><div class="sub" id="kConnSub">&nbsp;</div></div>
-    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-hit"/></svg>Applications</h2><div class="big" id="kPaid">–</div><div class="sub" id="kPaidSub">&nbsp;</div></div>
+    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-hit"/></svg><span id="kPaidLbl">Interested</span></h2><div class="big" id="kPaid">–</div><div class="sub" id="kPaidSub">&nbsp;</div></div>
   </section>
 
   <div class="viewbar">
@@ -1098,9 +1102,10 @@ function renderStats(){
   $("kUpSub").textContent = upDay.length + " upload" + (upDay.length === 1 ? "" : "s") + " on " + dShort(D.date);
   const win = D.uploads.filter(u => u.date <= D.date && u.date >= addDays(D.date, -(D.openDays - 1)));
   const s = k => win.reduce((a, u) => a + u[k], 0), up = s("uploaded");
-  $("kTried").textContent = fmt(s("tried")); $("kTriedSub").textContent = pct(s("tried"), up) + " of " + fmt(up) + " (last " + D.openDays + " days)";
-  $("kConn").textContent = fmt(s("connected")); $("kConnSub").textContent = pct(s("connected"), s("tried")) + " of tried";
-  $("kPaid").textContent = fmt(s("applications")); $("kPaidSub").textContent = fmt(s("admissions")) + " admissions · " + fmt(s("interested")) + " interested";
+  $("kTried").textContent = fmt(s("tried")); $("kTriedSub").textContent = pc(s("tried"), up) + " of " + fmt(up) + " leads (last " + D.openDays + " days)";
+  $("kConn").textContent = fmt(s("connected")); $("kConnSub").textContent = pc(s("connected"), s("tried")) + " of tried";
+  if (D.showApps){ $("kPaidLbl").textContent = "Applications"; $("kPaid").textContent = fmt(s("applications")); $("kPaidSub").textContent = fmt(s("admissions")) + " admissions · " + fmt(s("interested")) + " interested"; }
+  else { $("kPaidLbl").textContent = "Interested"; $("kPaid").textContent = fmt(s("interested")); $("kPaidSub").textContent = pc(s("interested"), s("connected")) + " of connected"; }
 }
 
 const ST = {Done: ["ok", "Done"], Pending: ["wait", "Pending"], Late: ["bad", "Past due time"], "Not done": ["bad", "Not done"]};
@@ -1244,30 +1249,41 @@ function uploadDialog(t, u){
 }
 
 /* ---------- Lead follow-up ---------- */
+/* step-by-step %: Tried of leads, Connected of tried, Interested of connected (Applications of interested, Admissions of applications) */
+const pc = (a, b) => { if (!b) return "–"; const v = a * 100 / b; return (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)) + "%"; };
+const STEPS = () => D.showApps ? [["tried", "Tried", "uploaded"], ["connected", "Connected", "tried"], ["interested", "Interested", "connected"], ["applications", "Applications", "interested"], ["admissions", "Admissions", "applications"]]
+                               : [["tried", "Tried", "uploaded"], ["connected", "Connected", "tried"], ["interested", "Interested", "connected"]];
+const sumOf = list => { const t = {}; ["uploaded", "tried", "connected", "interested", "applications", "admissions"].forEach(k => t[k] = list.reduce((a, u) => a + u[k], 0)); return t; };
 function renderLeads(){
   const from = openFrom();
-  let list = D.uploads.filter(u => showAll || u.date >= from).sort((a, b) => b.date.localeCompare(a.date) || a.lead.localeCompare(b.lead));
-  const s = k => list.reduce((a, u) => a + u[k], 0);
+  const list = D.uploads.filter(u => showAll || u.date >= from).sort((a, b) => b.date.localeCompare(a.date) || a.lead.localeCompare(b.lead));
+  const st = STEPS();
   let h = '<div class="viewopts"><div class="seg small" role="group" aria-label="Which uploads">' +
     '<button type="button" data-all="0" aria-selected="' + !showAll + '">Open (last ' + D.openDays + ' days)</button>' +
     '<button type="button" data-all="1" aria-selected="' + showAll + '">All (last 60 days)</button></div>' +
-    '<span class="tip">In the evening, update <b>Tried, Connected, Interested, Applications and Admissions</b> for each upload, as totals so far. An upload can be updated for ' + D.openDays + ' days (upload day + ' + (D.openDays - 1) + ' more)' + (isAdmin() ? '; you can change any upload.' : '.') + '</span></div>';
+    '<span class="tip">In the evening, update <b>' + st.map(x => x[1]).join(", ").replace(/, ([^,]*)$/, " and $1") + '</b> for each upload, as totals so far. An upload can be updated for ' + D.openDays + ' days (upload day + ' + (D.openDays - 1) + ' more)' + (isAdmin() ? '; you can change any upload.' : '.') +
+    ' <b>%</b> = Tried of leads · Connected of tried · Interested of connected.</span></div>';
   if (!list.length){ $("vLeads").innerHTML = h + '<div class="panel empty">No lead uploads ' + (showAll ? "in the last 60 days." : "in the last " + D.openDays + " days.") + '</div>'; bindLeadSeg(); return; }
-  h += '<section class="panel table-panel"><div class="tablebox"><table class="ltable"><thead><tr><th>Lead name</th><th>Uploaded on</th><th>Uploaded by</th><th>Uploaded</th><th>Tried</th><th>Connected</th><th>Interested</th><th>Applications</th><th>Admissions</th><th>Connect %</th><th>Last updated</th><th></th></tr></thead><tbody>';
-  h += '<tr class="totrow">' + td("", "<b>Total</b>") + td("Uploads", list.length + " uploads") + td("", "") +
-    ["uploaded", "tried", "connected", "interested", "applications", "admissions"].map(k => td(k[0].toUpperCase() + k.slice(1), "<b>" + fmt(s(k)) + "</b>", "num")).join("") +
-    td("Connect %", "<b>" + pct(s("connected"), s("uploaded")) + "</b>", "num") + td("", "") + td("", "") + '</tr>';
-  list.forEach(u => {
-    const open = u.date >= from, left = D.openDays - Math.round((new Date(D.today) - new Date(u.date)) / 864e5);
-    const stale = open && D.today > u.date && !(u.updatedAt && u.updatedAt.slice(0, 10) === D.today);
-    h += '<tr class="' + (stale && nowHM() >= "17:00" ? "row-wait" : "") + '">' + td("Lead name", '<b>' + esc(u.lead) + '</b>') +
-      td("Uploaded on", esc(dShort(u.date)) + '<span class="reason">' + (open ? (left <= 1 ? "last day to update" : left + " days left to update") : "closed") + '</span>') +
-      td("Uploaded by", esc(u.name)) + td("Uploaded", fmt(u.uploaded), "num") + td("Tried", fmt(u.tried), "num") + td("Connected", fmt(u.connected), "num") +
-      td("Interested", fmt(u.interested), "num") + td("Applications", fmt(u.applications), "num") + td("Admissions", fmt(u.admissions), "num") + td("Connect %", pct(u.connected, u.uploaded), "num") +
-      td("Last updated", u.updatedAt ? esc(dShort(u.updatedAt.slice(0, 10))) + " " + esc(hm(u.updatedAt)) + '<span class="reason">' + esc(u.updatedBy) + '</span>' : '<span class="tag wait">Not updated yet</span>') +
-      td("", canFunnel(u) ? '<button type="button" class="primary sm" data-fun="' + esc(u.id) + '">Update</button>' : "") + '</tr>';
+  const head = '<thead><tr><th>Lead name</th><th>Uploaded by</th><th>Leads</th>' + st.map(x => '<th>' + x[1] + '</th><th class="pcth">' + x[1] + ' %</th>').join("") + '<th>Last updated</th><th></th></tr></thead>';
+  const figs = (x, bold) => td("Leads", (bold ? "<b>" : "") + fmt(x.uploaded) + (bold ? "</b>" : ""), "num") +
+    st.map(k => td(k[1], (bold ? "<b>" : "") + fmt(x[k[0]]) + (bold ? "</b>" : ""), "num") + td(k[1] + " % (of " + (k[2] === "uploaded" ? "leads" : k[2]) + ")", '<span class="pcv">' + pc(x[k[0]], x[k[2]]) + '</span>', "num pctd")).join("");
+  const groups = []; list.forEach(u => { let g = groups.find(x => x.date === u.date); if (!g){ g = {date: u.date, list: []}; groups.push(g); } g.list.push(u); });
+  groups.forEach(g => {
+    const open = g.date >= from, left = D.openDays - Math.round((new Date(D.today) - new Date(g.date)) / 864e5), tot = sumOf(g.list);
+    h += '<section class="panel table-panel daygroup"><div class="phead"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-calendar"/></svg>Uploaded ' + esc(dLong(g.date)) + '</h2>' +
+      '<span class="pill ' + (open ? "waitp" : "") + '">' + g.list.length + (g.list.length === 1 ? " upload" : " uploads") + ' · ' + fmt(tot.uploaded) + ' leads · ' + (open ? (left <= 1 ? "last day to update" : left + " days left to update") : "closed") + '</span></div>' +
+      '<div class="tablebox"><table class="ltable">' + head + '<tbody>';
+    g.list.forEach(u => {
+      const stale = open && D.today > u.date && !(u.updatedAt && u.updatedAt.slice(0, 10) === D.today);
+      h += '<tr class="' + (stale && nowHM() >= "17:00" ? "row-wait" : "") + '">' + td("Lead name", '<b>' + esc(u.lead) + '</b>') + td("Uploaded by", esc(u.name)) + figs(u, false) +
+        td("Last updated", u.updatedAt ? esc(dShort(u.updatedAt.slice(0, 10))) + " " + esc(hm(u.updatedAt)) + '<span class="reason">' + esc(u.updatedBy) + '</span>' : '<span class="tag wait">Not updated yet</span>') +
+        td("", canFunnel(u) ? '<button type="button" class="primary sm" data-fun="' + esc(u.id) + '">Update</button>' : "") + '</tr>';
+    });
+    if (g.list.length > 1) h += '<tr class="totrow">' + td("", "<b>Day total</b>") + td("", "") + figs(tot, true) + td("", "") + td("", "") + '</tr>';
+    h += '</tbody></table></div></section>';
   });
-  h += '</tbody></table></div></section>';
+  if (groups.length > 1) h += '<section class="panel table-panel daygroup"><div class="phead"><h2 class="section-title">Grand total</h2><span class="pill">' + list.length + ' uploads</span></div><div class="tablebox"><table class="ltable">' + head +
+    '<tbody><tr class="totrow">' + td("", "<b>All uploads</b>") + td("", "") + figs(sumOf(list), true) + td("", "") + td("", "") + '</tr></tbody></table></div></section>';
   $("vLeads").innerHTML = h;
   bindLeadSeg();
 }
@@ -1277,7 +1293,7 @@ $("vLeads").addEventListener("click", e => {
   const u = D.uploads.find(x => x.id === b.dataset.fun);
   const f = (id, label, v) => '<label class="f">' + label + '<input id="' + id + '" type="number" min="0" step="1" inputmode="numeric" value="' + v + '"></label>';
   dialog({title: "Update lead figures", sub: u.lead + " · uploaded " + dShort(u.date) + " · " + fmt(u.uploaded) + " leads. Enter totals so far (not just today's).",
-    body: '<div class="grid2">' + f("fT", "Tried", u.tried) + f("fC", "Connected", u.connected) + f("fI", "Interested", u.interested) + f("fA", "Applications", u.applications) + f("fD", "Admissions", u.admissions) + '</div>',
+    body: '<div class="grid2">' + f("fT", "Tried", u.tried) + f("fC", "Connected", u.connected) + f("fI", "Interested", u.interested) + (D.showApps ? f("fA", "Applications", u.applications) + f("fD", "Admissions", u.admissions) : '<input id="fA" type="hidden" value="' + u.applications + '"><input id="fD" type="hidden" value="' + u.admissions + '">') + '</div>',
     save: () => {
       const v = ["fT", "fC", "fI", "fA", "fD"].map(id => Number($(id).value));
       if (v.some(x => !Number.isInteger(x) || x < 0)) throw new Error("Please enter whole numbers (0 or more).");
