@@ -795,6 +795,7 @@ details.checks > summary::-webkit-details-marker{display:none}
 .timerow input{max-width:180px}
 .alertbtn{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--muted);align-self:flex-end}
 .alertbtn.on{color:var(--ok);border-color:currentColor;background:var(--ok-bg)}
+.alertbtn.needs{color:#fff;background:var(--bad);border-color:var(--bad);animation:pulse 1.6s ease-in-out infinite}
 #toasts{position:fixed;right:16px;bottom:16px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:360px}
 .toast{position:relative;display:flex;flex-direction:column;gap:3px;padding:12px 36px 12px 14px;border-radius:10px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:5px solid var(--wait);box-shadow:0 8px 24px rgba(0,0,0,.18);font-size:13px;animation:tin .25s ease-out}
 .toast.strong{border-left-color:var(--bad)}
@@ -1688,16 +1689,32 @@ function personDialog(p){
    10 min before the time: beep + pop-up + desktop notification. At the time, if not done: stronger beep,
    then again every 15 minutes until it is done. Works while this tab is open (it can be in the background). */
 const ALERT_KEY = "hk_task_alerts", SOON_MIN = 10, AGAIN_MIN = 15;
-let alertsOn = false, audioCtx = null;
-try{ alertsOn = localStorage.getItem(ALERT_KEY) === "on"; }catch(_){}
+/* Alerts are ALWAYS ON for everyone (they cannot be switched off).
+   Browsers only allow sound and desktop pop-ups after a click, so the first click anywhere on the page
+   turns them on; the button shows what is still missing and turns it on in one click. */
+let alertsOn = true, audioCtx = null;
+try{ localStorage.removeItem(ALERT_KEY); }catch(_){}
+const soundReady = () => !!audioCtx && audioCtx.state === "running";
+const popupState = () => !("Notification" in window) ? "none" : Notification.permission;   // granted / default / denied / none
 function showAlertBtn(){
   const b = $("alertBtn"); if (!b || !D) return;
   b.hidden = D.me.role === "Head";
-  b.textContent = alertsOn ? "🔔 Alerts on" : "🔕 Alerts off";
-  b.classList.toggle("on", alertsOn);
+  const ready = soundReady() && popupState() !== "default";
+  b.textContent = ready ? "🔔 Alerts on" : "🔔 Click to turn on sound & pop-ups";
+  b.title = popupState() === "denied" ? "Desktop pop-ups are blocked in this browser: allow notifications for this site in the browser settings. Sound and the on-screen bar still work."
+          : ready ? "Alerts are always on: beep, pop-up and on-screen bar for your own tasks" : "Click once so the browser allows the beep and desktop pop-ups";
+  b.classList.toggle("on", ready);
+  b.classList.toggle("needs", !ready);
 }
 function unlockAudio(){
-  try{ audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume(); }catch(_){}
+  try{ audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume().then(showAlertBtn); }catch(_){}
+}
+let askedPopup = false;
+async function armAlerts(test){
+  unlockAudio();
+  if (popupState() === "default" && !askedPopup){ askedPopup = true; try{ await Notification.requestPermission(); }catch(_){} }
+  if (test){ beep(false); toast("Alerts are on", "You’ll get a beep, a pop-up and a bar on this page " + SOON_MIN + " min before your tasks are due, and again if they’re late. Keep this tab open.", false); }
+  showAlertBtn();
 }
 /* soft = two short beeps (due soon); strong = three louder, higher beeps (overdue) */
 function beep(strong){
@@ -1710,18 +1727,8 @@ function beep(strong){
     o.connect(g); g.connect(audioCtx.destination); o.start(at); o.stop(at + 0.25);
   }
 }
-$("alertBtn").addEventListener("click", async () => {
-  alertsOn = !alertsOn;
-  try{ localStorage.setItem(ALERT_KEY, alertsOn ? "on" : "off"); }catch(_){}
-  showAlertBtn();
-  if (alertsOn){
-    unlockAudio(); beep(false);
-    toast("Alerts are on", "You’ll hear a beep " + SOON_MIN + " min before your tasks are due, and again if they’re late. Keep this tab open.", false);
-    setTimeout(checkAlerts, 1500);
-    if ("Notification" in window && Notification.permission === "default"){ try{ await Notification.requestPermission(); }catch(_){} }
-  }
-});
-document.addEventListener("click", () => { if (alertsOn) unlockAudio(); }, {capture: true});
+$("alertBtn").addEventListener("click", () => armAlerts(true));
+document.addEventListener("click", () => armAlerts(false), {capture: true});
 
 function toast(title, text, strong){
   let box = document.getElementById("toasts");
