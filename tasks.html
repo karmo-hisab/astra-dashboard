@@ -1699,12 +1699,10 @@ const popupState = () => !("Notification" in window) ? "none" : Notification.per
 function showAlertBtn(){
   const b = $("alertBtn"); if (!b || !D) return;
   b.hidden = D.me.role === "Head";
-  const ready = soundReady() && popupState() !== "default";
-  b.textContent = ready ? "🔔 Alerts on" : "🔔 Click to turn on sound & pop-ups";
-  b.title = popupState() === "denied" ? "Desktop pop-ups are blocked in this browser: allow notifications for this site in the browser settings. Sound and the on-screen bar still work."
-          : ready ? "Alerts are always on: beep, pop-up and on-screen bar for your own tasks" : "Click once so the browser allows the beep and desktop pop-ups";
-  b.classList.toggle("on", ready);
-  b.classList.toggle("needs", !ready);
+  b.textContent = "🔔 Alerts on";     // always on; nothing to switch
+  b.title = "Alerts are always on: beep, desktop pop-up and on-screen bar for your own tasks and checks" +
+    (popupState() === "denied" ? ". Desktop pop-ups are blocked in this browser; allow notifications for this site in the browser settings." : "");
+  b.classList.add("on"); b.classList.remove("needs");
 }
 function unlockAudio(){
   try{ audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume().then(showAlertBtn); }catch(_){}
@@ -1728,7 +1726,9 @@ function beep(strong){
   }
 }
 $("alertBtn").addEventListener("click", () => armAlerts(true));
+/* silently turn on sound and pop-ups at the first click or key press on the page (browsers require one) */
 document.addEventListener("click", () => armAlerts(false), {capture: true});
+document.addEventListener("keydown", () => armAlerts(false), {capture: true});
 
 function toast(title, text, strong){
   let box = document.getElementById("toasts");
