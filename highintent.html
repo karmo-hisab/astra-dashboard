@@ -1242,7 +1242,7 @@ function buildFilters(f){
 /* ---------- Render ---------- */
 let LIST_ROWS = [], SUM_ROWS = null;
 const GROUPS = {
-  owner:      {title: "Lead owner", key: a => a.uid, label: a => a.uid === "UNASSIGNED" ? "<b>Unassigned</b><small class=\"subl\">needs an owner</small>" : "<b>" + esc(a.owner) + "</b><small class=\"subl\">UID " + esc(a.uid) + (a.tlName && a.tlUid !== a.uid ? " · TL " + esc(a.tlName) : "") + "</small>", text: a => a.uid === "UNASSIGNED" ? "Unassigned" : a.owner + " (" + a.uid + ")", filter: "fOwner"},
+  owner:      {title: "Lead owner", key: a => a.uid, label: a => a.uid === "UNASSIGNED" ? "<b>Unassigned</b><small class=\"subl\">needs an owner</small>" : "<b>" + esc(a.owner) + "</b><small class=\"subl\">UID " + esc(a.uid) + (a.coord ? " · " + esc(a.coord) : "") + "</small>", text: a => a.uid === "UNASSIGNED" ? "Unassigned" : a.owner + " (" + a.uid + ")", filter: "fOwner"},
   tl:         {title: "Team leader", key: a => a.tlUid || "", label: a => a.tlUid ? "<b>" + esc(a.tlName || "UID " + a.tlUid) + "</b><small class=\"subl\">UID " + esc(a.tlUid) + (a.coord ? " · " + esc(a.coord) : "") + "</small>" : "<b>(No team leader)</b>", text: a => a.tlUid ? (a.tlName || "") + " (" + a.tlUid + ")" : "(No team leader)", filter: "fTeam"},
   coord:      {title: "Coordinator", key: a => a.coord || "(No coordinator)", label: a => "<b>" + esc(a.coord || "(No coordinator)") + "</b>" + (coachesOf(a.coord).length ? '<small class="subl">Coach: ' + esc(coachesOf(a.coord).join(", ")) + "</small>" : ""), text: a => a.coord || "(No coordinator)", filter: "fCoord"},
   program:    {title: "Program", key: a => a.program || "(Not given)", filter: "fProg"},
@@ -1309,7 +1309,7 @@ function render(){
       td("Registered on", '<b>' + dateTxt(a.reg) + '</b><small class="subl">' + timeTxt(a.reg) + ' · ' + agoTxt(a.reg) + '</small>') +
       td("Program", esc(a.program || "–")) + td("Discipline", esc(a.discipline || "–")) + td("Traffic channel", esc(a.channel || "–")) + td("Publisher", esc(a.publisher || "–")) +
       td("Lead owner", a.uid === "UNASSIGNED" ? '<span class="tagx wait">Unassigned</span>'
-        : '<span class="who"><b>' + esc(a.owner) + '</b><small>UID ' + esc(a.uid) + (a.tlName && a.tlUid !== a.uid ? " · TL " + esc(a.tlName) : "") + '</small></span>') +
+        : '<span class="who"><b>' + esc(a.owner) + '</b><small>UID ' + esc(a.uid) + (a.coord ? " · " + esc(a.coord) : "") + '</small></span>') +
       td("Payment approved", a.paid ? '<span class="tagx ok">Approved</span>' + (a.paidOn ? '<small class="subl">' + dateTxt(a.paidOn) + '</small>' : "") : '<span class="tagx wait">Not yet</span>') +
       td("Enrolment", a.enrolled ? '<span class="tagx ok">Enrolled</span>' + (a.enrolledOn ? '<small class="subl">' + dateTxt(a.enrolledOn) + '</small>' : "") : '<span class="na">' + (a.paid ? "Not yet" : "–") + '</span>') +
       td("Lead Id", canCopy ? '<div class="lidcell"><code class="lid" data-k="' + esc(a.k) + '">' + esc(LID.get(a.k) || "Loading…") + '</code>' +
