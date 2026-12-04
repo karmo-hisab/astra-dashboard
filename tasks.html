@@ -1405,10 +1405,16 @@ function uploadDialog(t, u){
         $("uDataLbl").textContent = $("uMulti").checked ? "Data date from" : "Data date (date of the data)";
         const nm = typ() && $("uData").value ? leadName(typ(), $("uData").value, toVal(), upDate) : "";
         $("uName").textContent = nm || "–";
-        const same = !u && nm && D.uploads.find(x => x.lead.toLowerCase() === nm.toLowerCase() && x.date === upDate);
+        /* one row per lead type per day: a second upload of the same type today is added to that row */
+        const same = !u && typ() && D.uploads.find(x => String(x.type).toLowerCase() === typ().toLowerCase() && x.date === upDate);
         const add = Number($("uCount").value) || 0;
         $("uMerge").hidden = !same;
-        if (same) $("uMerge").innerHTML = "Already uploaded today: <b>" + fmt(same.uploaded) + "</b> leads. This will be <b>added to the same row</b>" + (add ? " → new total <b>" + fmt(same.uploaded + add) + "</b>." : ".");
+        if (same && $("uData").value){
+          const from = [same.dataDate || $("uData").value, $("uData").value].sort()[0], to = [same.dataTo || same.dataDate || toVal(), toVal()].sort()[1];
+          $("uName").textContent = leadName(typ(), from, to, upDate);
+          $("uMerge").innerHTML = typ() + " was already uploaded today (<b>" + fmt(same.uploaded) + "</b> leads). This upload will be <b>added to the same row</b>" +
+            (add ? " → new total <b>" + fmt(same.uploaded + add) + "</b>." : ".");
+        }
       };
       $("uMulti").addEventListener("change", () => {
         $("uToBox").hidden = !$("uMulti").checked;
