@@ -2,8 +2,8 @@
    Pages: asks GitHub for the newest version, but waits at most ~1 second;
    if GitHub is slow, the saved copy is shown (the newer one is saved for next time).
    Claims and application data are never stored here (they come from the secure data service). */
-const CACHE = "hisab-kitab-v5";
-const FILES = ["./", "./index.html", "./teams.html", "./structure.html", "./apps.html", "./highintent.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+const CACHE = "hisab-kitab-v6";
+const FILES = ["./", "./index.html", "./teams.html", "./structure.html", "./apps.html", "./highintent.html", "./nav.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 const WAIT_MS = 1000;
 
 self.addEventListener("install", e => {
