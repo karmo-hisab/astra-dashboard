@@ -875,7 +875,7 @@ td{border-color:var(--line-2)}
       <select id="fFocus">
         <option value="">All applications</option><option value="hot">Eligible, not enrolled</option><option value="awaited">LPUNEST result awaited</option><option value="intwait">Interview result awaited</option>
         <option value="noelig">Not eligible</option><option value="enrolled">Enrolled</option>
-        <option value="noslot">LPUNEST slot not booked</option><option value="nointerview">Interview slot not booked (interview programs)</option>
+        <option value="noslot">LPUNEST slot not booked</option><option value="nointerview">Interview slot not booked (LPUNEST passed)</option>
       </select>
     </label>
     <label class="f inline grow">Search<input id="q" type="search" placeholder="Application no. or program" autocomplete="off"></label>
@@ -1248,9 +1248,12 @@ function prepare(data){
     // LPUNEST result declared only when Scholarship has a real value; blank or "NA" = not declared yet
     a.awaited = !a.typeC && NA_RE.test(String(a.schol || "").trim());
     // Interview programs: eligibility waits for the interview result
-    a.intWait = a.intApplies && !a.awaited && !a.intPass && !a.intFail;
+    // The interview slot can be booked only after the LPUNEST result is declared and not failed
+    a.lpFail = !a.awaited && /fail|umc|not\s*(qualif|clear|pass)|absent/i.test(String(a.schol || ""));
+    a.intOpen = a.intApplies && !a.awaited && !a.lpFail;
+    a.intWait = a.intOpen && !a.intPass && !a.intFail;
     a.eligible = a.typeC || a.eligible || (a.intApplies && a.intPass && !a.awaited);
-    if (a.intApplies && a.intFail) a.eligible = false;
+    if (a.intApplies && (a.intFail || a.lpFail)) a.eligible = false;
     a.mismatch = !!(a.tlSkill && a.pskill && normS(a.tlSkill) !== normS(a.pskill));
     a.stage = a.enrolled ? 3 : a.eligible ? 0 : (a.awaited || a.intWait) ? 1 : 2;        // follow-up priority: eligible first
     a.enrolStat = a.enrolled ? "Enrolled" : "Not enrolled";
@@ -1298,7 +1301,7 @@ const FL = [
 ];
 const FOCUS = {hot: a => a.eligible && !a.enrolled, awaited: a => a.awaited && !a.enrolled, intwait: a => a.intWait && !a.eligible && !a.enrolled,
   noelig: a => !a.eligible && !a.awaited && !a.intWait && !a.enrolled, enrolled: a => a.enrolled,
-  noslot: a => !a.typeC && !a.examSlot && !a.enrolled, nointerview: a => a.intApplies && !a.intDate && !a.enrolled};
+  noslot: a => !a.typeC && !a.examSlot && !a.enrolled, nointerview: a => a.intOpen && !a.intDate && !a.enrolled};
 function readF(){
   return {drop: Object.fromEntries(FL.map(f => [f.id, msVals(f.id)])),
     from: $("dFrom").value ? new Date($("dFrom").value + "T00:00:00").getTime() : null,
@@ -1359,10 +1362,10 @@ function render(){
     const labelOf = {tl:a => a.tlName + (a.tlUid ? '<small class="subl">UID ' + esc(a.tlUid) + ', ' + esc(a.coord) + '</small>' : ""),
                      coord:a => esc(a.coord) + (coachesOf(a.coord).length ? '<small class="subl">Coach: ' + esc(coachesOf(a.coord).join(", ")) + '</small>' : "")}[groupBy];
     const m = new Map();
-    for (const a of base){ const k = keyOf(a); if (!m.has(k)) m.set(k, {k, label: labelOf ? labelOf(a) : esc(k), n:0, sp:0, ip:0, dc:0, el:0, en:0}); const x = m.get(k); x.n++; if (!a.typeC && !a.examSlot && !a.enrolled) x.sp++; if (a.intApplies && !a.intDate && !a.enrolled) x.ip++; if (!a.awaited) x.dc++; if (a.eligible) x.el++; if (a.enrolled) x.en++; }
+    for (const a of base){ const k = keyOf(a); if (!m.has(k)) m.set(k, {k, label: labelOf ? labelOf(a) : esc(k), n:0, sp:0, ip:0, dc:0, el:0, en:0}); const x = m.get(k); x.n++; if (!a.typeC && !a.examSlot && !a.enrolled) x.sp++; if (a.intOpen && !a.intDate && !a.enrolled) x.ip++; if (!a.awaited) x.dc++; if (a.eligible) x.el++; if (a.enrolled) x.en++; }
     rows = [...m.values()]; rows.forEach(x => { x.adm = pctA(x.en, x.n); x.conv = pctA(x.en, x.el); });
     const title = {coord:"Coordinator", tl:"Team leader", tskill:"TL skill", pskill:"Program skill", phase:"Phase", form:"Form name"}[groupBy];
-    head = [["name", title], ["n", "Assigned"], ["sp", "LPUNEST slot pending"], ["ip", "Interview slot pending"], ["dc", "Result declared"], ["el", "Eligible"], ["en", "Enrolled"], ["adm", "Application → Admission"], ["conv", "Eligibility → Admission"]];
+    head = [["name", title], ["n", "Assigned"], ["sp", "LPUNEST slot pending"], ["dc", "Result declared"], ["ip", "Interview slot pending"], ["el", "Eligible"], ["en", "Enrolled"], ["adm", "Application → Admission"], ["conv", "Eligibility → Admission"]];
     const get = {name:x => x.k, n:x => x.n, sp:x => x.sp, ip:x => x.ip, dc:x => x.dc, el:x => x.el, en:x => x.en, adm:x => x.adm ?? -1, conv:x => x.conv ?? -1};
     const key = S.key || "adm", dir = S.key ? S.dir : -1;
     rows.sort((x, y) => { const p = get[key](x), q = get[key](y); return (typeof p === "number" ? p - q : String(p).localeCompare(String(q))) * dir || y.n - x.n; });
@@ -1370,7 +1373,7 @@ function render(){
     const overall2 = pctA(en, el);
     const cls2 = v => v === null || overall2 === null ? "n" : v >= overall2 ? "g" : v >= overall2 * 0.8 ? "y" : "r";
     toRow = x => '<tr class="click" data-k="' + esc(x.k) + '" tabindex="0" title="Drill down">' + td(title, '<b>' + x.label + '</b>') + td("Assigned", fmt(x.n), "num") + td("LPUNEST slot pending", x.sp ? '<span style="color:var(--wait);font-weight:700">' + fmt(x.sp) + '</span>' : "0", "num") +
-      td("Interview slot pending", x.ip ? '<span style="color:var(--wait);font-weight:700">' + fmt(x.ip) + '</span>' : "0", "num") + td("Result declared", fmt(x.dc), "num") +
+      td("Result declared", fmt(x.dc), "num") + td("Interview slot pending", x.ip ? '<span style="color:var(--wait);font-weight:700">' + fmt(x.ip) + '</span>' : "0", "num") +
       td("Eligible", fmt(x.el), "num") + td("Enrolled", fmt(x.en), "num") +
       td("Application → Admission", '<span class="pbar ' + cls(x.adm) + '"><span class="pv">' + pctTxt(x.adm) + '</span><span class="pt"><span style="width:' + Math.min(100, x.adm || 0) + '%"></span></span></span>', "num") +
       td("Eligibility → Admission", '<span class="pbar ' + cls2(x.conv) + '"><span class="pv">' + pctTxt(x.conv) + '</span><span class="pt"><span style="width:' + Math.min(100, x.conv || 0) + '%"></span></span></span>', "num") + '</tr>';
@@ -1392,9 +1395,9 @@ function render(){
       td("Assigned on", dateTxt(a.assigned) + (a.assigned ? '<small class="subl">' + Math.max(0, Math.floor((now - a.assigned) / DAYMS)) + ' days ago</small>' : ""), "num") +
       td("LPUNEST slot", a.typeC ? '<span class="na">Not applicable</span>' : a.examSlot ? slotHtml(a.examSlot) : '<span class="pendtxt">LPUNEST slot not booked</span>') +
       td("LPUNEST result", a.typeC ? '<span class="na">Not applicable</span>' : a.awaited ? '<span class="pendtxt">Result not declared</span>' : '<b>' + esc(resultText(a.schol)) + '</b>') +
-      td("Interview slot", !a.intApplies ? '<span class="na">Not applicable</span>'
+      td("Interview slot", !a.intApplies ? '<span class="na">Not applicable</span>' : (!a.intDate && !a.intOpen) ? (a.awaited ? '<span class="na">After LPUNEST result</span>' : '<span class="na">Not applicable (LPUNEST not passed)</span>')
         : (a.intDate ? slotHtml(a.intDate) : '<span class="pendtxt">Interview slot not booked</span>')) +
-      td("Interview result", !a.intApplies ? '<span class="na">Not applicable</span>'
+      td("Interview result", !a.intApplies ? '<span class="na">Not applicable</span>' : (!a.intOpen && !a.intResult) ? (a.awaited ? '<span class="na">After LPUNEST result</span>' : '<span class="na">Not applicable (LPUNEST not passed)</span>')
         : a.intPass ? '<span class="tagx ok">Passed</span>' : a.intFail ? '<span class="tagx bad">Not passed</span>'
         : a.intResult ? esc(a.intResult) : '<span class="pendtxt">Result awaited</span>') +
       td("Status", stageTag(a)) +
@@ -1427,8 +1430,8 @@ function csvDownload(){
     ["Assigned on", a => day(a.assigned)],
     ["Phase", a => a.phase], ["LPUNEST slot", a => a.typeC ? "Not applicable" : (a.examSlot || "LPUNEST slot not booked")],
     ["LPUNEST result", a => a.typeC ? "Not applicable" : a.awaited ? "Result not declared" : resultText(a.schol)],
-    ["Interview slot", a => !a.intApplies ? "Not applicable" : (a.intDate || "Interview slot not booked")],
-    ["Interview result", a => !a.intApplies ? "Not applicable" : a.intPass ? "Passed" : a.intFail ? "Not passed" : (a.intResult || "Result awaited")], ["Status", a => plain(stageTag(a))], ["Enrolment status", a => a.enrolStat], ["Enrolment date", a => a.enrolled && a.enrolDate ? day(a.enrolDate) : ""]
+    ["Interview slot", a => !a.intApplies ? "Not applicable" : a.intDate ? a.intDate : a.awaited ? "After LPUNEST result" : a.lpFail ? "Not applicable (LPUNEST not passed)" : "Interview slot not booked"],
+    ["Interview result", a => !a.intApplies ? "Not applicable" : (!a.intOpen && !a.intResult) ? (a.awaited ? "After LPUNEST result" : "Not applicable (LPUNEST not passed)") : a.intPass ? "Passed" : a.intFail ? "Not passed" : (a.intResult || "Result awaited")], ["Status", a => plain(stageTag(a))], ["Enrolment status", a => a.enrolStat], ["Enrolment date", a => a.enrolled && a.enrolDate ? day(a.enrolDate) : ""]
   ];
   const q = v => { const t = String(v == null ? "" : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   const csv = "\ufeff" + [cols.map(c => q(c[0])).join(",")].concat(LIST_ROWS.map(a => cols.map(c => q(c[1](a))).join(","))).join("\r\n");
@@ -1442,11 +1445,11 @@ function summaryCsv(){
   if (!SUM_ROWS) return;
   const t = SUM_ROWS.title, isCoord = t === "Coordinator", isTL = t === "Team leader";
   const head = [t].concat(isCoord ? ["Coach"] : isTL ? ["TL UID", "Coordinator"] : [])
-    .concat(["Assigned", "LPUNEST slot pending", "Interview slot pending", "Result declared", "Eligible", "Enrolled", "Application → Admission %", "Eligibility → Admission %"]);
+    .concat(["Assigned", "LPUNEST slot pending", "Result declared", "Interview slot pending", "Eligible", "Enrolled", "Application → Admission %", "Eligibility → Admission %"]);
   const first = x => { const a = base0(x); return isCoord ? [x.k, coachesOf(x.k).join(", ")] : isTL ? [a ? a.tlName : x.k, a ? a.tlUid || "" : "", a ? a.coord || "" : ""] : [x.k]; };
   const pc = v => v === null || v === undefined ? "" : (Math.round(v * 10) / 10).toFixed(1);
   const q = v => { const s2 = String(v == null ? "" : v); return /[",\n]/.test(s2) ? '"' + s2.replace(/"/g, '""') + '"' : s2; };
-  const lines = SUM_ROWS.rows.map(x => first(x).concat([x.n, x.sp, x.ip, x.dc, x.el, x.en, pc(x.adm), pc(x.conv)]).map(q).join(","));
+  const lines = SUM_ROWS.rows.map(x => first(x).concat([x.n, x.sp, x.dc, x.ip, x.el, x.en, pc(x.adm), pc(x.conv)]).map(q).join(","));
   const csv = "\ufeff" + [head.map(q).join(",")].concat(lines).join("\r\n");
   const url = URL.createObjectURL(new Blob([csv], {type: "text/csv;charset=utf-8"}));
   const link = document.createElement("a"); link.href = url; link.download = "tl-stats-by-" + t.toLowerCase().replace(/\s+/g, "-") + "_" + new Date().toISOString().slice(0, 10) + ".csv";
