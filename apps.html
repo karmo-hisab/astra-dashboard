@@ -767,7 +767,7 @@ td{border-color:var(--line-2)}
   <div id="accessNote"></div>
   <div id="myNote"></div>
 
-  <section class="stats stats6" aria-label="Summary for the current filters">
+  <section class="stats stats6" id="appStats" hidden aria-label="Summary for the current filters">
     <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-total"/></svg>Assigned</h2><div class="big" id="kAssigned">–</div><div class="sub">applications</div></div>
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>Result declared</h2><div class="big" id="kDeclared">–</div><div class="sub" id="kDeclaredSub">&nbsp;</div></div>
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-hit"/></svg>Eligible</h2><div class="big" id="kEligible">–</div><div class="sub" id="kEligibleSub">&nbsp;</div></div>
@@ -1277,6 +1277,7 @@ function render(){
   $("kEligible").textContent = fmt(el); $("kEligibleSub").textContent = pctTxt(pctA(el, n)) + " of assigned";
   $("kEnrolled").textContent = fmt(en); $("kAdm").textContent = pctTxt(overall); $("kConv").textContent = pctTxt(pctA(en, el));
   const pv = ACCESS && ACCESS.preview;
+  $("appStats").hidden = !(ACCESS && ACCESS.role === "Admin");       // totals for admins (heads) only
   $("previewBar").innerHTML = pv
     ? '<div class="pvbar on">👁 <span>Previewing as <b>' + esc(pv) + '</b> (' + esc(ACCESS.role) + '). This is exactly what they see, including the CSV.</span><button type="button" id="pvStop">Stop preview</button></div>'
     : (ACCESS && ACCESS.role === "Admin" ? '<div class="pvbar"><span><b>Admin:</b> preview as</span><input id="pvEmail" type="email" placeholder="someone@lpu.co.in" autocomplete="off"><button type="button" id="pvGo">Preview</button><span class="pverr" id="pvErr"></span></div>' : "");
