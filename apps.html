@@ -700,6 +700,7 @@ td{border-color:var(--line-2)}
   table.listv th:nth-child(7){width:9%} table.listv th:nth-child(8){width:9%} table.listv th:nth-child(9){width:10.5%}
   table.listv th:nth-child(10){width:10%}
 }
+.hlcol{background:rgba(232,163,23,.12)!important;box-shadow:inset 2px 0 0 var(--wait),inset -2px 0 0 var(--wait)}
 </style>
 <script>
   /* Google's sign-in library may finish loading before the page code; start it whenever both are ready */
@@ -1380,6 +1381,7 @@ function render(){
       td("Eligibility → Admission", '<span class="pbar ' + cls2(x.conv) + '"><span class="pv">' + pctTxt(x.conv) + '</span><span class="pt"><span style="width:' + Math.min(100, x.conv || 0) + '%"></span></span></span>', "num") + '</tr>';
     $("viewCount").textContent = fmt(rows.length) + " " + title.toLowerCase() + (rows.length === 1 ? "" : "s") + ", application → admission " + pctTxt(overall);
     SUM_ROWS = {title, rows: rows.slice()};
+    setTimeout(markCol, 0);
   } else {
     const q = $("q").value.trim().toLowerCase(), fo = FOCUS[$("fFocus").value];
     rows = base.filter(a => (!q || a._search.includes(q)) && (!fo || fo(a)));
@@ -1464,7 +1466,7 @@ const base0 = x => APPS.find(a => a.tlKey === x.k);                  // one appl
   pg = 1; render();
 }));
 let qt; $("q").addEventListener("input", () => { clearTimeout(qt); qt = setTimeout(() => { pg = 1; render(); }, 250); });
-$("groupBy").addEventListener("change", () => { groupBy = $("groupBy").value; sortS.key = ""; pg = 1; render(); });
+$("groupBy").addEventListener("change", () => { groupBy = $("groupBy").value; HL_COL = ""; sortS.key = ""; pg = 1; render(); });
 /* Drill-down from Summary: remember the filters before it, and put them back when returning to Summary */
 let DRILL = null;
 function snapF(){ const s = {groupBy}; [...FL.map(d => d.id), "dFrom", "dTo", "q", "fFocus"].forEach(id => { const el = $(id); if (el) s[id] = MS[id] ? msVals(id) : el.value; }); return s; }
@@ -1476,8 +1478,8 @@ function restoreF(s){
 }
 document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
   if (b.dataset.view === "summary" && DRILL){ restoreF(DRILL); sortS.key = ""; }
-  DRILL = null; view = b.dataset.view; pg = 1; render(); }));
-$("resetBtn").addEventListener("click", () => { DRILL = null; [...FL.map(d => d.id), "dFrom", "dTo", "q", "fFocus"].forEach(id => $(id).value = ""); pg = 1; render(); });
+  DRILL = null; HL_COL = ""; view = b.dataset.view; pg = 1; render(); }));
+$("resetBtn").addEventListener("click", () => { DRILL = null; HL_COL = ""; [...FL.map(d => d.id), "dFrom", "dTo", "q", "fFocus"].forEach(id => $(id).value = ""); pg = 1; render(); });
 $("refreshBtn").addEventListener("click", () => load(false));
 $("prevBtn").addEventListener("click", () => { pg--; render(); });
 $("nextBtn").addEventListener("click", () => { pg++; render(); });
@@ -1486,6 +1488,16 @@ $("thead").addEventListener("click", e => { const th = e.target.closest("th[data
 $("thead").addEventListener("keydown", e => { const th = e.target.closest("th[data-key]"); if (th && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); sortClick(th.dataset.key); } });
 /* Summary drill-down: coordinator -> their team leaders -> follow-up list */
 /* A number cell opens exactly those applications (e.g. Interview slot pending = 86 opens those 86) */
+let HL_COL = "";
+function markCol(){
+  document.querySelectorAll("#thead th, #tbody td").forEach(c => c.classList.remove("hlcol"));
+  if (!HL_COL || view !== "summary") return;
+  const r0 = document.querySelector("#tbody tr"); if (!r0) return;
+  const i = [...r0.children].findIndex(td => td.dataset.label === HL_COL);
+  if (i < 0) return;
+  const th = document.querySelectorAll("#thead th")[i]; if (th) th.classList.add("hlcol");
+  document.querySelectorAll("#tbody tr").forEach(tr => { const c = tr.children[i]; if (c) c.classList.add("hlcol"); });
+}
 const CELL_FOCUS = {"Assigned":"", "LPUNEST slot pending":"noslot", "Result declared":"declared", "Interview slot pending":"nointerview", "Eligible":"eligible", "Enrolled":"enrolled"};
 function drill(tr, cell){
   if (!tr || view !== "summary") return;
@@ -1494,7 +1506,10 @@ function drill(tr, cell){
   const map = {coord:"fCoord", tl:"fTeam", tskill:"fTskill", pskill:"fPskill", phase:"fPhase", form:"fForm"};
   const sel = $(map[groupBy]); sel.dataset.pending = k;
   const lab = cell && cell.dataset.label;
-  if (lab in CELL_FOCUS){ $("fFocus").value = CELL_FOCUS[lab]; $("q").value = ""; view = "list"; sortS.key = ""; pg = 1; render(); return; }
+  if (lab in CELL_FOCUS && groupBy === "coord"){                       // coordinator number -> their team leaders, same column highlighted
+    groupBy = "tl"; $("groupBy").value = "tl"; HL_COL = lab; sortS.key = ""; pg = 1; render(); return; }
+  if (lab in CELL_FOCUS){ HL_COL = ""; $("fFocus").value = CELL_FOCUS[lab]; $("q").value = ""; view = "list"; sortS.key = ""; pg = 1; render(); return; }
+  HL_COL = "";
   if (groupBy === "coord"){ groupBy = "tl"; $("groupBy").value = "tl"; }
   else if (groupBy === "tl") view = "list";
   else { groupBy = "tl"; $("groupBy").value = "tl"; }
