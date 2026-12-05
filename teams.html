@@ -1023,7 +1023,11 @@ let staleCopy = false;
 let forceFresh = false;                       // set by the Refresh button: ask the data service to rebuild from the sheets
 document.addEventListener("click", e => { if (e.target.closest("#refreshBtn")) forceFresh = true; }, true);
 /* Which claim application numbers this person sees in full (decided by the data service) */
+/* The lead totals card (Total leads, applications, admissions) is only for admins, heads, coordinators and coaches. */
+let PAGE_ROLE = "";
+const seesLeadTotals = () => PAGE_ROLE === "Admin" || PAGE_ROLE === "Coordinator" || PAGE_ROLE.startsWith("Coach");
 function showClaimAccess(acc){
+  PAGE_ROLE = acc && acc.role || "";
   const el = document.getElementById("claimAccessNote"); if (!el) return;
   el.innerHTML = acc && acc.masked ? '<div class="accnote">🔒 Signed in as <b>' + esc(acc.role) + '</b>. Application numbers of ' +
     (acc.role === "Counselor" || acc.role === "Viewer" ? "other people\u2019s claims" : "claims outside your team" + (acc.teams > 1 ? "s" : "")) + ' are partly hidden (e.g. C2*****43). Counts and other details are shown for everyone.</div>' : "";
@@ -1587,7 +1591,7 @@ function render(){
     return {all, bySkill};
   });
   // Lead funnel card: the current selection (counselor > team leader > coordinator > everyone), following Skill / type / period
-  $("funnelBar").hidden = !LEADS;
+  $("funnelBar").hidden = !LEADS || !seesLeadTotals();
   $("cmpSeg").hidden = true;
   $("creditSeg").hidden = !hasPayBasis();
   document.querySelectorAll("#creditSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.credit === (hasPayBasis() ? CREDIT : "cur") ? "true" : "false"));
