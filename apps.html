@@ -660,13 +660,25 @@ td{border-color:var(--line-2)}
 /* Lead list (follow-up list): fixed column widths, so sorting never moves the columns, and a line between columns */
 @media (min-width: 1061px){
   .table-panel table.listv{table-layout:fixed;width:100%}
-  .table-panel table.listv th, .table-panel table.listv td{overflow-wrap:anywhere}
+  .table-panel table.listv td{font-size:13px;overflow-wrap:normal;word-break:normal;vertical-align:middle}
+  .table-panel table.listv th{font-size:10.5px;letter-spacing:.03em;overflow-wrap:normal;word-break:normal;hyphens:none;vertical-align:bottom}
   .table-panel table.listv th + th, .table-panel table.listv td + td{border-left:1px solid var(--line)}
-  .table-panel table.listv .subl, .table-panel table.listv .okdate{white-space:normal}
-  table.listv th:nth-child(1){width:11%} table.listv th:nth-child(2){width:14%} table.listv th:nth-child(3){width:11%}
-  table.listv th:nth-child(4){width:9%}  table.listv th:nth-child(5){width:11%} table.listv th:nth-child(6){width:9%}
-  table.listv th:nth-child(7){width:11%} table.listv th:nth-child(8){width:8%}  table.listv th:nth-child(9){width:8%}
-  table.listv th:nth-child(10){width:8%}
+  .table-panel table.listv .subl, .table-panel table.listv .okdate, .table-panel table.listv small{white-space:normal;font-size:11.5px}
+  .table-panel table.listv .okdate{font-size:12.5px}
+  .table-panel table.listv .pendtxt{font-size:12px}
+  .table-panel table.listv .tagx{font-size:11px;padding:2px 6px;white-space:normal;max-width:100%}
+  .table-panel table.listv td *{white-space:normal}
+  .table-panel table.listv .na{font-size:inherit}
+  table.listv th:nth-child(1){width:11%} table.listv th:nth-child(2){width:12%} table.listv th:nth-child(3){width:10.5%}
+  table.listv th:nth-child(4){width:9.5%} table.listv th:nth-child(5){width:10%} table.listv th:nth-child(6){width:9%}
+  table.listv th:nth-child(7){width:10%} table.listv th:nth-child(8){width:9%} table.listv th:nth-child(9){width:9.5%}
+  table.listv th:nth-child(10){width:9.5%}
+}
+@media (min-width: 1061px) and (max-width: 1300px){
+  .table-panel table.listv td{font-size:12px;padding-left:7px;padding-right:7px}
+  .table-panel table.listv th{font-size:9.5px;padding-left:7px;padding-right:7px}
+  .table-panel table.listv .subl, .table-panel table.listv small, .table-panel table.listv .pendtxt, .table-panel table.listv .okdate{font-size:11px}
+  .table-panel table.listv .tagx{font-size:10.5px;padding:2px 5px}
 }
 </style>
 <script>
