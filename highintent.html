@@ -1415,8 +1415,19 @@ function csvDownload(){
 $("csvBtn").addEventListener("click", csvDownload);
 document.querySelectorAll(".filterpanel select, .filterpanel input").forEach(el => el.addEventListener("change", () => { pg = 1; render(); }));
 $("groupBy").addEventListener("change", () => { groupBy = $("groupBy").value; sortS.key = ""; pg = 1; render(); });
-document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => { view = b.dataset.view; pg = 1; render(); }));
-$("resetBtn").addEventListener("click", () => { [...FL.map(d => d.id), "dFrom", "dTo", "fWhen"].forEach(id => { if (MS[id]) msSet(id, []); else $(id).value = ""; }); pg = 1; render(); });
+/* Drill-down from Summary: remember the filters before it, and put them back when returning to Summary */
+let DRILL = null;
+function snapF(){ const s = {groupBy}; [...FL.map(d => d.id), "dFrom", "dTo", "fWhen"].forEach(id => { const el = $(id); if (el) s[id] = MS[id] ? msVals(id) : el.value; }); return s; }
+function restoreF(s){
+  [...FL.map(d => d.id), "dFrom", "dTo", "fWhen"].forEach(id => { const el = $(id); if (!el || !(id in s)) return;
+    if (MS[id]){ s[id].forEach(v => { if (![...el.options].some(o => o.value === v)) el.add(new Option(v, v)); }); msSet(id, s[id]); }
+    else el.value = s[id]; });
+  groupBy = s.groupBy; $("groupBy").value = s.groupBy;
+}
+document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+  if (b.dataset.view === "summary" && DRILL){ restoreF(DRILL); sortS.key = ""; }
+  DRILL = null; view = b.dataset.view; pg = 1; render(); }));
+$("resetBtn").addEventListener("click", () => { DRILL = null; [...FL.map(d => d.id), "dFrom", "dTo", "fWhen"].forEach(id => { if (MS[id]) msSet(id, []); else $(id).value = ""; }); pg = 1; render(); });
 $("refreshBtn").addEventListener("click", () => load(false));
 $("prevBtn").addEventListener("click", () => { pg--; render(); });
 $("nextBtn").addEventListener("click", () => { pg++; render(); });
@@ -1425,6 +1436,7 @@ $("thead").addEventListener("click", e => { const th = e.target.closest("th[data
 $("thead").addEventListener("keydown", e => { const th = e.target.closest("th[data-key]"); if (th && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); sortClick(th.dataset.key); } });
 function drill(tr){
   if (!tr || view !== "summary") return;
+  if (!DRILL) DRILL = snapF();
   msSet(GROUPS[groupBy].filter, [tr.dataset.k]); view = "list"; pg = 1; render();
   window.scrollTo({top: document.querySelector(".viewbar").offsetTop - 80, behavior: "smooth"});
 }
