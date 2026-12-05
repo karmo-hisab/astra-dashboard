@@ -874,7 +874,7 @@ td{border-color:var(--line-2)}
     <label class="f inline">Follow-up focus
       <select id="fFocus">
         <option value="">All applications</option><option value="hot">Eligible, not enrolled</option><option value="awaited">LPUNEST result awaited</option><option value="intwait">Interview result awaited</option>
-        <option value="noelig">Not eligible</option><option value="enrolled">Enrolled</option>
+        <option value="noelig">Not eligible</option><option value="eligible">Eligible (all)</option><option value="enrolled">Enrolled</option><option value="declared">LPUNEST result declared</option>
         <option value="noslot">LPUNEST slot not booked</option><option value="nointerview">Interview slot not booked (LPUNEST passed)</option>
       </select>
     </label>
@@ -1301,6 +1301,7 @@ const FL = [
 ];
 const FOCUS = {hot: a => a.eligible && !a.enrolled, awaited: a => a.awaited && !a.enrolled, intwait: a => a.intWait && !a.eligible && !a.enrolled,
   noelig: a => !a.eligible && !a.awaited && !a.intWait && !a.enrolled, enrolled: a => a.enrolled,
+  eligible: a => a.eligible, declared: a => !a.awaited,
   noslot: a => !a.typeC && !a.examSlot && !a.enrolled, nointerview: a => a.intOpen && !a.intDate && !a.enrolled};
 function readF(){
   return {drop: Object.fromEntries(FL.map(f => [f.id, msVals(f.id)])),
@@ -1484,18 +1485,22 @@ function sortClick(k){ const S = view === "summary" ? sortS : sortL; if (S.key =
 $("thead").addEventListener("click", e => { const th = e.target.closest("th[data-key]"); if (th) sortClick(th.dataset.key); });
 $("thead").addEventListener("keydown", e => { const th = e.target.closest("th[data-key]"); if (th && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); sortClick(th.dataset.key); } });
 /* Summary drill-down: coordinator -> their team leaders -> follow-up list */
-function drill(tr){
+/* A number cell opens exactly those applications (e.g. Interview slot pending = 86 opens those 86) */
+const CELL_FOCUS = {"Assigned":"", "LPUNEST slot pending":"noslot", "Result declared":"declared", "Interview slot pending":"nointerview", "Eligible":"eligible", "Enrolled":"enrolled"};
+function drill(tr, cell){
   if (!tr || view !== "summary") return;
   const k = tr.dataset.k;
   if (!DRILL) DRILL = snapF();
   const map = {coord:"fCoord", tl:"fTeam", tskill:"fTskill", pskill:"fPskill", phase:"fPhase", form:"fForm"};
   const sel = $(map[groupBy]); sel.dataset.pending = k;
+  const lab = cell && cell.dataset.label;
+  if (lab in CELL_FOCUS){ $("fFocus").value = CELL_FOCUS[lab]; $("q").value = ""; view = "list"; sortS.key = ""; pg = 1; render(); return; }
   if (groupBy === "coord"){ groupBy = "tl"; $("groupBy").value = "tl"; }
   else if (groupBy === "tl") view = "list";
   else { groupBy = "tl"; $("groupBy").value = "tl"; }
   sortS.key = ""; pg = 1; render();
 }
-$("tbody").addEventListener("click", e => drill(e.target.closest("tr.click")));
+$("tbody").addEventListener("click", e => drill(e.target.closest("tr.click"), e.target.closest("td")));
 $("tbody").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ const tr = e.target.closest("tr.click"); if (tr){ e.preventDefault(); drill(tr); } } });
 
 /* ================== Multi-select dropdowns ==================
