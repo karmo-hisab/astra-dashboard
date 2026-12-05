@@ -1686,7 +1686,7 @@ function personDialog(p){
 }
 
 /* ---------- Alerts for the signed-in person's own tasks and dialling checks ----------
-   10 min before the time: beep + pop-up + desktop notification. At the time, if not done: stronger beep,
+   Nothing before the time (owner, Dec 2026). Once the time has passed and it is still not done: beep + pop-up,
    then again every 15 minutes until it is done. Works while this tab is open (it can be in the background). */
 const ALERT_KEY = "hk_task_alerts", SOON_MIN = 10, AGAIN_MIN = 15;
 /* Alerts are ALWAYS ON for everyone (they cannot be switched off).
@@ -1711,7 +1711,7 @@ let askedPopup = false;
 async function armAlerts(test){
   unlockAudio();
   if (popupState() === "default" && !askedPopup){ askedPopup = true; try{ await Notification.requestPermission(); }catch(_){} }
-  if (test){ beep(false); toast("Alerts are on", "You’ll get a beep, a pop-up and a bar on this page " + SOON_MIN + " min before your tasks are due, and again if they’re late. Keep this tab open.", false); }
+  if (test){ beep(false); toast("Alerts are on", "You’ll get a beep, a pop-up and a bar on this page if a task’s time has passed and it isn’t done yet. Keep this tab open.", false); }
   showAlertBtn();
 }
 /* soft = two short beeps (due soon); strong = three louder, higher beeps (overdue) */
@@ -1768,7 +1768,7 @@ function myAlertItems(){
     items.push({key: "c:" + c.id, due: c.time, title: "Dialling check: " + c.lead, what: "dialling check"}));
   return items;
 }
-/* On-screen bar for the signed-in person's own tasks and checks: amber when due within 10 min, red when overdue.
+/* On-screen bar for the signed-in person's own tasks and checks: only once the time has passed and it is not done.
    Stays until "OK, doing it" (hides that item for 15 min; it comes back if still not done). No sound needed. */
 function renderDueBar(){
   const bar = $("dueBar"); if (!bar || !D) return;
@@ -1776,7 +1776,7 @@ function renderDueBar(){
   try{ snooze = JSON.parse(localStorage.getItem("hk_bar_snooze") || "{}"); }catch(_){}
   const now = minOf(nowHM());
   const items = myAlertItems().map(it => Object.assign(it, {left: minOf(it.due) - now}))
-    .filter(it => it.left <= SOON_MIN && !(snooze[D.today + it.key] > Date.now())).sort((a, b) => a.left - b.left);
+    .filter(it => it.left <= 0 && !(snooze[D.today + it.key] > Date.now())).sort((a, b) => a.left - b.left);
   bar.hidden = !items.length;
   if (!items.length){ bar.innerHTML = ""; return; }
   const late = items.some(it => it.left <= 0);
@@ -1802,10 +1802,7 @@ function checkAlerts(){
   const now = minOf(nowHM());
   myAlertItems().forEach(it => {
     const due = minOf(it.due), left = due - now, k = it.key;
-    if (left > 0 && left <= SOON_MIN && !fired[k + ":soon"]){
-      fired[k + ":soon"] = 1;
-      notify("Due in " + left + " min: " + it.title, "Your " + it.what + " is due at " + hm(it.due) + ".", false);
-    } else if (left <= 0 && left > -12 * 60){
+    if (left <= 0 && left > -12 * 60){
       const last = fired[k + ":late"] || 0;
       if (!last || now - last >= AGAIN_MIN){
         fired[k + ":late"] = now || 1;
