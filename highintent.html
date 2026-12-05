@@ -776,7 +776,7 @@ td{border-color:var(--line-2)}
   <div id="previewBar"></div>
   <div id="accessNote"></div>
 
-  <section class="stats stats4" aria-label="Summary for the current filters">
+  <section class="stats stats4" id="hiStats" hidden aria-label="Summary for the current filters">
     <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-fired"/></svg>High Intent leads</h2><div class="big" id="kLeads">–</div><div class="sub" id="kLeadsSub">&nbsp;</div></div>
     <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>Payment approved</h2><div class="big" id="kPaid">–</div><div class="sub" id="kPaidSub">&nbsp;</div></div>
     <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-admission"/></svg>Enrolled</h2><div class="big" id="kEnr">–</div><div class="sub" id="kEnrSub">&nbsp;</div></div>
@@ -1104,7 +1104,7 @@ function assignTeams(rows){
 /* Meritto leads marked High Intent = Yes (saved by the 7 AM lead job). The data service sends only the leads this
    person may see: a counselor their own, a team leader their team's, a coordinator / coach their teams', admins all.
    No student details are sent. "Copy Lead Id" asks the data service for ONE lead's Lead Id (checked and logged). */
-let HI = [], ACCESS = null, view = "list", groupBy = "owner", pg = 1;
+let TOTALS_OK = false, HI = [], ACCESS = null, view = "list", groupBy = "owner", pg = 1;
 const sortS = {key: "", dir: -1}, sortL = {key: "", dir: 1};
 const DAYMS = 864e5;
 const td = (label, html, cls) => '<td' + (cls ? ' class="' + cls + '"' : '') + ' data-label="' + label + '"><div>' + html + '</div></td>';
@@ -1234,7 +1234,7 @@ function buildFilters(f){
     }
     for (const c of cur) if (!opts.has(c)) opts.set(c, {l: c, n: 0});
     const vals = [...opts.keys()].sort((x, y) => String(opts.get(x).l).localeCompare(String(opts.get(y).l), undefined, {numeric:true}));
-    sel.innerHTML = '<option value="">All</option>' + vals.map(v => '<option value="' + esc(v) + '"' + (opts.get(v).n ? "" : " disabled") + '>' + esc(opts.get(v).l) + ' (' + fmt(opts.get(v).n) + ')</option>').join("");
+    sel.innerHTML = '<option value="">All</option>' + vals.map(v => '<option value="' + esc(v) + '"' + (opts.get(v).n ? "" : " disabled") + '>' + esc(opts.get(v).l) + (TOTALS_OK ? ' (' + fmt(opts.get(v).n) + ')' : '') + '</option>').join("");
     msSet(sel, cur);
   }
 }
@@ -1253,6 +1253,11 @@ const GROUPS = {
 const SCOPE_TXT = {own: "your own", team: "your team's", teams: "your teams'", all: "all"};
 function render(){
   const pv = ACCESS && ACCESS.preview;
+  // Totals (High Intent leads, applications, enrolled) and the Summary view are for admins (heads) only
+  const totalsOk = TOTALS_OK = !!(ACCESS && ACCESS.role === "Admin");
+  $("hiStats").hidden = !totalsOk;
+  document.querySelector('.seg button[data-view="summary"]').hidden = !totalsOk;
+  if (!totalsOk && view === "summary") view = "list";
   $("previewBar").innerHTML = pv
     ? '<div class="pvbar on">👁 <span>Previewing as <b>' + esc(pv) + '</b> (' + esc(ACCESS.role) + '). This is exactly what they see. Copy Lead Id is off in preview.</span><button type="button" id="pvStop">Stop preview</button></div>'
     : (ACCESS && ACCESS.role === "Admin" ? '<div class="pvbar"><span><b>Admin:</b> preview as</span><input id="pvEmail" type="email" placeholder="someone@lpu.co.in" autocomplete="off"><button type="button" id="pvGo">Preview</button><span class="pverr" id="pvErr"></span></div>' : "");
@@ -1314,7 +1319,7 @@ function render(){
       td("Enrolment", a.enrolled ? '<span class="tagx ok">Enrolled</span>' + (a.enrolledOn ? '<small class="subl">' + dateTxt(a.enrolledOn) + '</small>' : "") : '<span class="na">' + (a.paid ? "Not yet" : "–") + '</span>') +
       td("Lead Id", canCopy ? '<div class="lidcell"><code class="lid" data-k="' + esc(a.k) + '">' + esc(LID.get(a.k) || "Loading…") + '</code>' +
         '<button type="button" class="copybtn" data-k="' + esc(a.k) + '" title="Copy this Lead Id, then paste it into Meritto’s search">Copy</button></div>' : '<span class="na">–</span>') + '</tr>';
-    $("viewCount").textContent = fmt(rows.length) + " lead" + (rows.length === 1 ? "" : "s");
+    $("viewCount").textContent = totalsOk ? fmt(rows.length) + " lead" + (rows.length === 1 ? "" : "s") : "";
     LIST_ROWS = rows;
   }
   const size = pageSize(), pages = Math.max(1, Math.ceil(rows.length / size));
@@ -1323,7 +1328,7 @@ function render(){
   $("thead").innerHTML = head.map(([k, label]) => { if (!k) return '<th scope="col">' + label + '</th>'; const on = S.key === k;
     return '<th scope="col" class="sortable" tabindex="0" data-key="' + k + '">' + label + '<span class="arr">' + (on ? (S.dir === 1 ? "▲" : "▼") : "") + '</span></th>'; }).join("");
   $("tbody").innerHTML = items.map(toRow).join("") || '<tr><td class="empty" colspan="' + head.length + '">Nothing matches these filters.</td></tr>';
-  $("pageInfo").textContent = rows.length ? "Showing " + fmt(start + 1) + "–" + fmt(start + items.length) + " of " + fmt(rows.length) : "";
+  $("pageInfo").textContent = !rows.length ? "" : totalsOk ? "Showing " + fmt(start + 1) + "–" + fmt(start + items.length) + " of " + fmt(rows.length) : "Page " + fmt(pg);
   $("prevBtn").disabled = pg <= 1; $("nextBtn").disabled = pg >= pages;
   if (view === "list" && !pv) fillIds(items.map(a => a.k));
   const nActive = [...FL.map(d => d.id), "dFrom", "dTo", "fWhen"].filter(id => $(id).value).length;
