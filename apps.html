@@ -656,6 +656,7 @@ td{border-color:var(--line-2)}
   .funnelbar .fbtile:nth-child(3){border-left:none!important}
   .funnelbar .fbtile,.fbnote,.leadnote{min-width:0;overflow-wrap:break-word}
 }
+.tagx.wrap{white-space:normal;display:inline-block;max-width:13ch;line-height:1.25}
 </style>
 <script>
   /* Google's sign-in library may finish loading before the page code; start it whenever both are ready */
@@ -831,7 +832,7 @@ td{border-color:var(--line-2)}
       <select id="fFocus">
         <option value="">All applications</option><option value="hot">Eligible, not enrolled</option><option value="awaited">Result awaited</option>
         <option value="noelig">Not eligible</option><option value="enrolled">Enrolled</option>
-        <option value="noslot">Exam slot not booked</option><option value="nointerview">Interview slot not booked (MBA / PhD)</option>
+        <option value="noslot">LPUNEST slot not booked</option><option value="nointerview">Interview slot not booked (MBA / PhD)</option>
       </select>
     </label>
     <label class="f inline grow">Search<input id="q" type="search" placeholder="Application no. or program" autocomplete="off"></label>
@@ -1162,6 +1163,9 @@ async function fetchApps(useShared){
   data.me = me; ACCESS = access;
   return data;
 }
+/* "NA" / blank in the sheet means nothing yet. Result: A, B, C … = scholarship category; UMC (Mild / Serious) as given. */
+const NA_RE = /^(|na|n\/a|n\.a\.?|-+|not available|null|none)$/i;
+const resultText = v => { const t = String(v || "").trim(); return /^[a-f]$/i.test(t) ? "Category " + t.toUpperCase() : t; };
 function prepare(data){
   const F = {}; data.fields.forEach((f, i) => F[f] = i);
   const D = data.dict, RF = {}; (data.rosterFields || []).forEach((f, i) => RF[f] = i);
@@ -1170,6 +1174,7 @@ function prepare(data){
   const byUid = new Map(ROSTER.map(p => [p.uid, p])), byName = new Map();
   for (const p of ROSTER) if (/team\s*leader/i.test(p.role || "")) byName.set(normS(p.name), p);
   const dv = (k, r) => F[k] === undefined ? "" : (D[k] ? D[k][r[F[k]]] : r[F[k]]) ?? "";
+  const clean = v => { const t = String(v || "").trim(); return NA_RE.test(t) ? "" : t; };   // "NA" in the sheet = nothing yet
   return data.rows.map(r => {
     const tlText = dv("tl", r), u = uidIn(tlText);
     const rec = (u && byUid.get(u)) || byName.get(normS(String(tlText).split(/[-:|(]/)[0])) || null;
@@ -1181,12 +1186,13 @@ function prepare(data){
       assigned: F.assigned !== undefined ? r[F.assigned] : 0, aday: F.assigned !== undefined ? dayKeyOf(r[F.assigned]) : "", schol: dv("schol", r), phase: dv("phase", r) || "(No phase)",
       program: dv("program", r), pskill: dv("pskill", r) || "(No program skill)", type: dv("type", r),
       eligible: yes(dv("elig", r)), eligText: dv("elig", r), enrolled: yes(dv("enrol", r)), enrolDate: F.enrolDate !== undefined ? r[F.enrolDate] : 0,
-      examSlot: String(dv("examSlot", r) || "").trim(), intDate: String(dv("intDate", r) || "").trim(), intResult: String(dv("intResult", r) || "").trim()
+      examSlot: clean(dv("examSlot", r)), intDate: clean(dv("intDate", r)), intResult: clean(dv("intResult", r))
     };
     a.intApplies = /\bmba\b|ph\.?\s*d/i.test(a.form + " " + a.program);       // interviews: MBA and PhD only
-    a.intPass = /^pass/i.test(a.intResult);
+    a.intPass = /^pass|qualif|clear|selected/i.test(a.intResult);
+    a.intFail = !a.intPass && /fail|not|reject|absent/i.test(a.intResult);
     // Result declared only when Scholarship has a real value; blank or "NA" = result not declared yet
-    a.awaited = /^(|na|n\/a|n\.a\.?|-+|not available|null|none)$/i.test(String(a.schol || "").trim());
+    a.awaited = NA_RE.test(String(a.schol || "").trim());
     a.mismatch = !!(a.tlSkill && a.pskill && normS(a.tlSkill) !== normS(a.pskill));
     a.stage = a.enrolled ? 3 : a.eligible ? 0 : a.awaited ? 1 : 2;        // follow-up priority: eligible first
     a.enrolStat = a.enrolled ? "Enrolled" : "Not enrolled";
@@ -1297,14 +1303,14 @@ function render(){
     for (const a of base){ const k = keyOf(a); if (!m.has(k)) m.set(k, {k, label: labelOf ? labelOf(a) : esc(k), n:0, sp:0, ip:0, dc:0, el:0, en:0}); const x = m.get(k); x.n++; if (!a.examSlot && !a.enrolled) x.sp++; if (a.intApplies && !a.intDate && !a.enrolled) x.ip++; if (!a.awaited) x.dc++; if (a.eligible) x.el++; if (a.enrolled) x.en++; }
     rows = [...m.values()]; rows.forEach(x => { x.adm = pctA(x.en, x.n); x.conv = pctA(x.en, x.el); });
     const title = {coord:"Coordinator", tl:"Team leader", tskill:"TL skill", pskill:"Program skill", phase:"Phase", form:"Form name"}[groupBy];
-    head = [["name", title], ["n", "Assigned"], ["sp", "Exam slot pending"], ["ip", "Interview slot pending"], ["dc", "Result declared"], ["el", "Eligible"], ["en", "Enrolled"], ["adm", "Application → Admission"], ["conv", "Eligibility → Admission"]];
+    head = [["name", title], ["n", "Assigned"], ["sp", "LPUNEST slot pending"], ["ip", "Interview slot pending"], ["dc", "Result declared"], ["el", "Eligible"], ["en", "Enrolled"], ["adm", "Application → Admission"], ["conv", "Eligibility → Admission"]];
     const get = {name:x => x.k, n:x => x.n, sp:x => x.sp, ip:x => x.ip, dc:x => x.dc, el:x => x.el, en:x => x.en, adm:x => x.adm ?? -1, conv:x => x.conv ?? -1};
     const key = S.key || "adm", dir = S.key ? S.dir : -1;
     rows.sort((x, y) => { const p = get[key](x), q = get[key](y); return (typeof p === "number" ? p - q : String(p).localeCompare(String(q))) * dir || y.n - x.n; });
     const cls = v => v === null || overall === null ? "n" : v >= overall ? "g" : v >= overall * 0.8 ? "y" : "r";
     const overall2 = pctA(en, el);
     const cls2 = v => v === null || overall2 === null ? "n" : v >= overall2 ? "g" : v >= overall2 * 0.8 ? "y" : "r";
-    toRow = x => '<tr class="click" data-k="' + esc(x.k) + '" tabindex="0" title="Drill down">' + td(title, '<b>' + x.label + '</b>') + td("Assigned", fmt(x.n), "num") + td("Exam slot pending", x.sp ? '<span style="color:var(--wait);font-weight:700">' + fmt(x.sp) + '</span>' : "0", "num") +
+    toRow = x => '<tr class="click" data-k="' + esc(x.k) + '" tabindex="0" title="Drill down">' + td(title, '<b>' + x.label + '</b>') + td("Assigned", fmt(x.n), "num") + td("LPUNEST slot pending", x.sp ? '<span style="color:var(--wait);font-weight:700">' + fmt(x.sp) + '</span>' : "0", "num") +
       td("Interview slot pending", x.ip ? '<span style="color:var(--wait);font-weight:700">' + fmt(x.ip) + '</span>' : "0", "num") + td("Result declared", fmt(x.dc), "num") +
       td("Eligible", fmt(x.el), "num") + td("Enrolled", fmt(x.en), "num") +
       td("Application → Admission", '<span class="pbar ' + cls(x.adm) + '"><span class="pv">' + pctTxt(x.adm) + '</span><span class="pt"><span style="width:' + Math.min(100, x.adm || 0) + '%"></span></span></span>', "num") +
@@ -1314,23 +1320,24 @@ function render(){
   } else {
     const q = $("q").value.trim().toLowerCase(), fo = FOCUS[$("fFocus").value];
     rows = base.filter(a => (!q || a._search.includes(q)) && (!fo || fo(a)));
-    head = [["app", "Application"], ["program", "Program"], ["tl", "Team leader"], ["assigned", "Assigned on"], ["phase", "Phase"], ["slot", "Exam slot"], ["intv", "Interview"], ["schol", "Result"], ["stage", "Status"], ["enrol", "Enrolment date"]];
+    head = [["app", "Application"], ["program", "Program"], ["tl", "Team leader"], ["assigned", "Assigned on"], ["slot", "LPUNEST slot"], ["schol", "Result"], ["intv", "Interview slot"], ["intres", "Interview result"], ["stage", "Status"], ["enrol", "Enrolment date"]];
     const get = {app:a => a.app, program:a => a.program, tl:a => a.tlName, coord:a => a.coord || "", pay:a => a.pay || 0, assigned:a => a.assigned || 0, phase:a => a.phase,
-      enrol:a => a.enrolled ? (a.enrolDate || 1) : 0, slot:a => a.examSlot ? 1 : 0, intv:a => !a.intApplies ? -1 : a.intDate ? 1 : 0, schol:a => a.awaited ? "" : a.schol, stage:a => a.stage};
+      enrol:a => a.enrolled ? (a.enrolDate || 1) : 0, slot:a => a.examSlot ? 1 : 0, intv:a => !a.intApplies ? -1 : a.intDate ? 1 : 0, schol:a => a.awaited ? "" : a.schol, intres:a => !a.intApplies ? -1 : a.intPass ? 2 : a.intResult ? 1 : 0, stage:a => a.stage};
     if (S.key) rows.sort((x, y) => { const p = get[S.key](x), q2 = get[S.key](y); return (typeof p === "number" ? p - q2 : String(p).localeCompare(String(q2), undefined, {numeric:true})) * S.dir; });
     else rows.sort((x, y) => x.stage - y.stage || (x.assigned || 0) - (y.assigned || 0));   // eligible first, oldest first
     const now = Date.now();
     toRow = a => '<tr class="st' + a.stage + '">' +
       td("Application", '<span class="who"><b>' + esc(a.app) + '</b><small>' + esc(a.form) + '</small></span>') +
-      td("Program", '<span class="who"><b class="pg">' + esc(a.program || "–") + '</b><small>' + esc(a.pskill) + (a.mismatch ? ' <span class="mini diff" title="Team leader skill: ' + esc(a.tlSkill) + '">Skill mismatch</span>' : '') + (a.type ? ", " + esc(a.type) : "") + '</small></span>') +
+      td("Program", '<span class="who"><b class="pg">' + esc(a.program || "–") + '</b><small>' + esc(a.pskill) + (a.mismatch ? ' <span class="mini diff" title="Team leader skill: ' + esc(a.tlSkill) + '">Skill mismatch</span>' : '') + (a.type ? ", " + esc(a.type) : "") + '<br>Phase: ' + esc(a.phase) + '</small></span>') +
       td("Team leader", '<span class="who"><b>' + esc(a.tlName) + '</b><small>' + esc(a.coord) + '</small></span>') +
       td("Assigned on", dateTxt(a.assigned) + (a.assigned ? '<small class="subl">' + Math.max(0, Math.floor((now - a.assigned) / DAYMS)) + ' days ago</small>' : ""), "num") +
-      td("Phase", esc(a.phase)) +
-      td("Exam slot", a.examSlot ? '<span class="okdate">' + esc(a.examSlot) + '</span>' : '<span class="tagx wait">Slot booking pending</span>') +
-      td("Interview", !a.intApplies ? '<span class="na">Not applicable</span>'
-        : (a.intDate ? '<span class="okdate">' + esc(a.intDate) + '</span>' : '<span class="tagx wait">Slot booking pending</span>') +
-          (a.intResult ? '<small class="subl ' + (a.intPass ? "pass" : "fail") + '">' + (a.intPass ? "Passed" : "Not passed") + '</small>' : "")) +
-      td("Result", a.awaited ? '<span class="tagx wait">Awaited</span>' : esc(a.schol)) +
+      td("LPUNEST slot", a.examSlot ? '<span class="okdate">' + esc(a.examSlot) + '</span>' : '<span class="tagx wait wrap">LPUNEST slot not booked</span>') +
+      td("Result", a.awaited ? '<span class="tagx wait wrap">Result not declared</span>' : '<b>' + esc(resultText(a.schol)) + '</b>') +
+      td("Interview slot", !a.intApplies ? '<span class="na">Not applicable</span>'
+        : (a.intDate ? '<span class="okdate">' + esc(a.intDate) + '</span>' : '<span class="tagx wait wrap">Interview slot not booked</span>')) +
+      td("Interview result", !a.intApplies ? '<span class="na">Not applicable</span>'
+        : a.intPass ? '<span class="tagx ok">Passed</span>' : a.intFail ? '<span class="tagx bad">Not passed</span>'
+        : a.intResult ? esc(a.intResult) : '<span class="na">Not declared</span>') +
       td("Status", stageTag(a)) +
       td("Enrolment date", a.enrolled ? (a.enrolDate ? dateTxt(a.enrolDate) : '<span class="na">Date not available</span>') : '<span class="na">–</span>') + '</tr>';
     $("viewCount").textContent = fmt(rows.length) + " application" + (rows.length === 1 ? "" : "s");
@@ -1358,10 +1365,10 @@ function csvDownload(){
     ["Application", a => a.app], ["Form", a => a.form], ["Program", a => a.program], ["Program skill", a => a.pskill], ["Type", a => a.type],
     ["Team leader", a => a.tlName], ["TL UID", a => a.tlUid || ""], ["Coordinator", a => a.coord], ["Coach", a => coachesOf(a.coord).join(", ")], ["TL skill", a => a.tlSkill],
     ["Assigned on", a => day(a.assigned)],
-    ["Phase", a => a.phase], ["Exam slot", a => a.examSlot || "Slot booking pending"],
-    ["Interview", a => !a.intApplies ? "Not applicable" : (a.intDate || "Slot booking pending")],
-    ["Interview result", a => a.intResult ? (a.intPass ? "Passed" : "Not passed") : ""],
-    ["Result", a => a.awaited ? "Awaited" : a.schol], ["Status", a => plain(stageTag(a))], ["Enrolment status", a => a.enrolStat], ["Enrolment date", a => a.enrolled && a.enrolDate ? day(a.enrolDate) : ""]
+    ["Phase", a => a.phase], ["LPUNEST slot", a => a.examSlot || "LPUNEST slot not booked"],
+    ["Result", a => a.awaited ? "Result not declared" : resultText(a.schol)],
+    ["Interview slot", a => !a.intApplies ? "Not applicable" : (a.intDate || "Interview slot not booked")],
+    ["Interview result", a => !a.intApplies ? "Not applicable" : a.intPass ? "Passed" : a.intFail ? "Not passed" : (a.intResult || "Not declared")], ["Status", a => plain(stageTag(a))], ["Enrolment status", a => a.enrolStat], ["Enrolment date", a => a.enrolled && a.enrolDate ? day(a.enrolDate) : ""]
   ];
   const q = v => { const t = String(v == null ? "" : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   const csv = "\ufeff" + [cols.map(c => q(c[0])).join(",")].concat(LIST_ROWS.map(a => cols.map(c => q(c[1](a))).join(","))).join("\r\n");
@@ -1375,7 +1382,7 @@ function summaryCsv(){
   if (!SUM_ROWS) return;
   const t = SUM_ROWS.title, isCoord = t === "Coordinator", isTL = t === "Team leader";
   const head = [t].concat(isCoord ? ["Coach"] : isTL ? ["TL UID", "Coordinator"] : [])
-    .concat(["Assigned", "Exam slot pending", "Interview slot pending", "Result declared", "Eligible", "Enrolled", "Application → Admission %", "Eligibility → Admission %"]);
+    .concat(["Assigned", "LPUNEST slot pending", "Interview slot pending", "Result declared", "Eligible", "Enrolled", "Application → Admission %", "Eligibility → Admission %"]);
   const first = x => { const a = base0(x); return isCoord ? [x.k, coachesOf(x.k).join(", ")] : isTL ? [a ? a.tlName : x.k, a ? a.tlUid || "" : "", a ? a.coord || "" : ""] : [x.k]; };
   const pc = v => v === null || v === undefined ? "" : (Math.round(v * 10) / 10).toFixed(1);
   const q = v => { const s2 = String(v == null ? "" : v); return /[",\n]/.test(s2) ? '"' + s2.replace(/"/g, '""') + '"' : s2; };
