@@ -1023,9 +1023,9 @@ let staleCopy = false;
 let forceFresh = false;                       // set by the Refresh button: ask the data service to rebuild from the sheets
 document.addEventListener("click", e => { if (e.target.closest("#refreshBtn")) forceFresh = true; }, true);
 /* Which claim application numbers this person sees in full (decided by the data service) */
-/* The lead totals card (Total leads, applications, admissions) is only for admins (heads) and coordinators. */
+/* The lead totals card (Total leads, applications, admissions) is only for admins (heads). */
 let PAGE_ROLE = "";
-const seesLeadTotals = () => PAGE_ROLE === "Admin" || PAGE_ROLE === "Coordinator";
+const seesLeadTotals = () => PAGE_ROLE === "Admin";
 function showClaimAccess(acc){
   PAGE_ROLE = acc && acc.role || "";
   const el = document.getElementById("claimAccessNote"); if (!el) return;
