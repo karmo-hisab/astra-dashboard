@@ -656,7 +656,18 @@ td{border-color:var(--line-2)}
   .funnelbar .fbtile:nth-child(3){border-left:none!important}
   .funnelbar .fbtile,.fbnote,.leadnote{min-width:0;overflow-wrap:break-word}
 }
-.tagx.wrap{white-space:normal;display:inline-block;max-width:13ch;line-height:1.25}
+.pendtxt{color:var(--wait);font-weight:700;font-size:13px;line-height:1.35}
+/* Lead list (follow-up list): fixed column widths, so sorting never moves the columns, and a line between columns */
+@media (min-width: 1061px){
+  .table-panel table.listv{table-layout:fixed;width:100%}
+  .table-panel table.listv th, .table-panel table.listv td{overflow-wrap:anywhere}
+  .table-panel table.listv th + th, .table-panel table.listv td + td{border-left:1px solid var(--line)}
+  .table-panel table.listv .subl, .table-panel table.listv .okdate{white-space:normal}
+  table.listv th:nth-child(1){width:11%} table.listv th:nth-child(2){width:14%} table.listv th:nth-child(3){width:11%}
+  table.listv th:nth-child(4){width:9%}  table.listv th:nth-child(5){width:11%} table.listv th:nth-child(6){width:9%}
+  table.listv th:nth-child(7){width:11%} table.listv th:nth-child(8){width:8%}  table.listv th:nth-child(9){width:8%}
+  table.listv th:nth-child(10){width:8%}
+}
 </style>
 <script>
   /* Google's sign-in library may finish loading before the page code; start it whenever both are ready */
@@ -1331,10 +1342,10 @@ function render(){
       td("Program", '<span class="who"><b class="pg">' + esc(a.program || "–") + '</b><small>' + esc(a.pskill) + (a.mismatch ? ' <span class="mini diff" title="Team leader skill: ' + esc(a.tlSkill) + '">Skill mismatch</span>' : '') + (a.type ? ", " + esc(a.type) : "") + '<br>Phase: ' + esc(a.phase) + '</small></span>') +
       td("Team leader", '<span class="who"><b>' + esc(a.tlName) + '</b><small>' + esc(a.coord) + '</small></span>') +
       td("Assigned on", dateTxt(a.assigned) + (a.assigned ? '<small class="subl">' + Math.max(0, Math.floor((now - a.assigned) / DAYMS)) + ' days ago</small>' : ""), "num") +
-      td("LPUNEST slot", a.examSlot ? '<span class="okdate">' + esc(a.examSlot) + '</span>' : '<span class="tagx wait wrap">LPUNEST slot not booked</span>') +
-      td("Result", a.awaited ? '<span class="tagx wait wrap">Result not declared</span>' : '<b>' + esc(resultText(a.schol)) + '</b>') +
+      td("LPUNEST slot", a.examSlot ? '<span class="okdate">' + esc(a.examSlot) + '</span>' : '<span class="pendtxt">LPUNEST slot not booked</span>') +
+      td("Result", a.awaited ? '<span class="pendtxt">Result not declared</span>' : '<b>' + esc(resultText(a.schol)) + '</b>') +
       td("Interview slot", !a.intApplies ? '<span class="na">Not applicable</span>'
-        : (a.intDate ? '<span class="okdate">' + esc(a.intDate) + '</span>' : '<span class="tagx wait wrap">Interview slot not booked</span>')) +
+        : (a.intDate ? '<span class="okdate">' + esc(a.intDate) + '</span>' : '<span class="pendtxt">Interview slot not booked</span>')) +
       td("Interview result", !a.intApplies ? '<span class="na">Not applicable</span>'
         : a.intPass ? '<span class="tagx ok">Passed</span>' : a.intFail ? '<span class="tagx bad">Not passed</span>'
         : a.intResult ? esc(a.intResult) : '<span class="na">Not declared</span>') +
@@ -1347,6 +1358,7 @@ function render(){
   const size = pageSize(), pages = Math.max(1, Math.ceil(rows.length / size));
   pg = Math.min(Math.max(1, pg), pages);
   const start = (pg - 1) * size, items = rows.slice(start, start + size);
+  $("thead").closest("table").classList.toggle("listv", view === "list");
   $("thead").innerHTML = head.map(([k, label]) => { const on = S.key === k; return '<th scope="col" class="sortable" tabindex="0" data-key="' + k + '">' + label + '<span class="arr">' + (on ? (S.dir === 1 ? "▲" : "▼") : "") + '</span></th>'; }).join("");
   $("tbody").innerHTML = items.map(toRow).join("") || '<tr><td class="empty" colspan="' + head.length + '">Nothing matches these filters.</td></tr>';
   $("pageInfo").textContent = rows.length ? "Showing " + fmt(start + 1) + "–" + fmt(start + items.length) + " of " + fmt(rows.length) : "";
