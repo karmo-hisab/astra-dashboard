@@ -680,7 +680,10 @@ td{border-color:var(--line-2)}
   .table-panel table.listv b.pg{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .table-panel table.listv .mini{white-space:nowrap;font-size:9.5px}
   .table-panel table.listv .na{color:var(--faint);font-size:11.5px}
-  .table-panel table.listv .na, .table-panel table.listv td.num, .table-panel table.listv .okdate{white-space:nowrap}
+  .table-panel table.listv .na{white-space:normal}
+  .table-panel table.listv td{overflow:hidden}
+  .table-panel table.listv .okdate{display:block;white-space:normal}
+  .table-panel table.listv .slott{display:block;font-size:11px;color:var(--faint);font-weight:400}
   .table-panel table.listv td.num small{white-space:nowrap}
 }
 @media (min-width: 1061px) and (max-width: 1300px){
@@ -690,6 +693,8 @@ td{border-color:var(--line-2)}
   .table-panel table.listv .tagx{font-size:10.5px;padding:2px 5px}
   .table-panel table.listv td, .table-panel table.listv th{padding-left:6px;padding-right:6px}
   .table-panel table.listv .na{font-size:11px;white-space:normal}
+  .table-panel table.listv td:first-child .who b{font-size:11.5px}
+  .table-panel table.listv .mini{white-space:normal}
   table.listv th:nth-child(1){width:10%} table.listv th:nth-child(2){width:14%} table.listv th:nth-child(3){width:10.5%}
   table.listv th:nth-child(4){width:9%} table.listv th:nth-child(5){width:9%} table.listv th:nth-child(6){width:9%}
   table.listv th:nth-child(7){width:9%} table.listv th:nth-child(8){width:9%} table.listv th:nth-child(9){width:10.5%}
@@ -1150,6 +1155,15 @@ const td = (label, html, cls) => '<td' + (cls ? ' class="' + cls + '"' : '') + '
 const normS = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const uidIn = t => { const m = String(t || "").match(/(\d{4,})\s*$/) || String(t || "").match(/(\d{4,})/); return m ? m[1] : ""; };
 const yes = v => /^(y|yes|true|1|eligible|enrolled)\b/i.test(String(v || "").trim());
+/* "27-Nov-2026 13:00:00" -> "27 Nov 2026" with "1:00 PM" on a second line */
+function slotHtml(v){
+  const m = String(v || "").trim().match(/^(\d{1,2})[-\/ ]([A-Za-z]{3,9}|\d{1,2})[-\/ ](\d{4})(?:[ T]+(\d{1,2}):(\d{2}))?/);
+  if (!m) return '<span class="okdate">' + esc(v) + '</span>';
+  const mon = isNaN(m[2]) ? m[2].slice(0, 3) : ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+m[2] - 1] || m[2];
+  let t = "";
+  if (m[4] !== undefined && !(+m[4] === 0 && +m[5] === 0)){ const h = +m[4]; t = (h % 12 || 12) + ":" + m[5] + (h < 12 ? " AM" : " PM"); }
+  return '<span class="okdate">' + m[1].padStart(2, "0") + " " + esc(mon) + " " + m[3] + (t ? '<span class="slott">' + t + '</span>' : "") + '</span>';
+}
 const dateTxt = ms => ms ? new Date(ms).toLocaleDateString("en-IN", {day:"2-digit", month:"short", year:"numeric"}) : "–";
 const pctA = (a, b) => b ? Math.round(a * 1000 / b) / 10 : null;
 const pctTxt = v => v === null ? "–" : v + "%";
@@ -1376,10 +1390,10 @@ function render(){
       td("Program", '<span class="who"><b class="pg" title="' + esc(a.program || "") + '">' + esc(a.program || "–") + '</b><small>' + esc(a.pskill) + (a.mismatch ? ' <span class="mini diff" title="Team leader skill: ' + esc(a.tlSkill) + '">Skill mismatch</span>' : '') + (a.type ? ", " + esc(a.type) : "") + '<br>Phase: ' + esc(a.phase) + '</small></span>') +
       td("Team leader", '<span class="who"><b>' + esc(a.tlName) + '</b><small>' + esc(a.coord) + '</small></span>') +
       td("Assigned on", dateTxt(a.assigned) + (a.assigned ? '<small class="subl">' + Math.max(0, Math.floor((now - a.assigned) / DAYMS)) + ' days ago</small>' : ""), "num") +
-      td("LPUNEST slot", a.typeC ? '<span class="na">Not applicable</span>' : a.examSlot ? '<span class="okdate">' + esc(a.examSlot) + '</span>' : '<span class="pendtxt">LPUNEST slot not booked</span>') +
+      td("LPUNEST slot", a.typeC ? '<span class="na">Not applicable</span>' : a.examSlot ? slotHtml(a.examSlot) : '<span class="pendtxt">LPUNEST slot not booked</span>') +
       td("LPUNEST result", a.typeC ? '<span class="na">Not applicable</span>' : a.awaited ? '<span class="pendtxt">Result not declared</span>' : '<b>' + esc(resultText(a.schol)) + '</b>') +
       td("Interview slot", !a.intApplies ? '<span class="na">Not applicable</span>'
-        : (a.intDate ? '<span class="okdate">' + esc(a.intDate) + '</span>' : '<span class="pendtxt">Interview slot not booked</span>')) +
+        : (a.intDate ? slotHtml(a.intDate) : '<span class="pendtxt">Interview slot not booked</span>')) +
       td("Interview result", !a.intApplies ? '<span class="na">Not applicable</span>'
         : a.intPass ? '<span class="tagx ok">Passed</span>' : a.intFail ? '<span class="tagx bad">Not passed</span>'
         : a.intResult ? esc(a.intResult) : '<span class="pendtxt">Result awaited</span>') +
