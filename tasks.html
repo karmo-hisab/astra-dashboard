@@ -1770,8 +1770,14 @@ function myAlertItems(){
 }
 /* On-screen bar for the signed-in person's own tasks and checks: only once the time has passed and it is not done.
    Stays until "OK, doing it" (hides that item for 15 min; it comes back if still not done). No sound needed. */
+/* No reminders on Sundays and on the second Saturday of the month (India time) */
+function offDay(){
+  const d = new Date(Date.now() + 330 * 60000), wd = d.getUTCDay(), dt = d.getUTCDate();
+  return wd === 0 || (wd === 6 && dt >= 8 && dt <= 14);
+}
 function renderDueBar(){
   const bar = $("dueBar"); if (!bar || !D) return;
+  if (offDay()){ bar.hidden = true; bar.innerHTML = ""; return; }
   let snooze = {};
   try{ snooze = JSON.parse(localStorage.getItem("hk_bar_snooze") || "{}"); }catch(_){}
   const now = minOf(nowHM());
@@ -1796,7 +1802,7 @@ $("dueBar").addEventListener("click", e => {
 });
 function checkAlerts(){
   renderDueBar();
-  if (!alertsOn || !D) return;
+  if (!alertsOn || !D || offDay()) return;
   let fired = {};
   try{ fired = JSON.parse(localStorage.getItem("hk_alert_fired") || "{}"); if (fired.day !== D.today) fired = {day: D.today}; }catch(_){ fired = {day: D.today}; }
   const now = minOf(nowHM());
