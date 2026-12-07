@@ -1181,6 +1181,8 @@ const nameKey = s => String(s || "").toLowerCase().replace(/\bdr\.?\s*/g, "").re
 const isBucket = n => /^\(/.test(n);
 const pctN = (a, b) => b ? Math.round(a * 1000 / b) / 10 : null;
 const pctS = v => v === null ? "–" : v + "%";
+/* Coordinators left off this page (owner's choice) */
+const HIDE_COORDS = ["Dr. Pawan Kumar"].map(n => String(n).toLowerCase().replace(/\bdr\.?\s*/g, "").replace(/[^a-z]/g, ""));
 const istToday = () => dStr(Date.now() + 330 * 60000);
 
 /* ---------- Admin "Preview as" (checked on the server) ---------- */
@@ -1224,9 +1226,10 @@ function prepare(d){
   setCoaches(d.coaches);
   const names = new Map();                                       // one display name per coordinator
   const nm = n => { const k = isBucket(n) ? n : nameKey(n); if (!names.has(k)) names.set(k, n); return k; };
-  const targets = (d.targets || []).map(t => { const k = nm(t[1]); names.set(k, t[1]); return {ym: t[0], k, target: t[2], weeks: [t[3], t[4], t[5], t[6]]}; });
+  const targets = (d.targets || []).filter(t => !HIDE_COORDS.includes(nameKey(t[1]))).map(t => { const k = nm(t[1]); names.set(k, t[1]); return {ym: t[0], k, target: t[2], weeks: [t[3], t[4], t[5], t[6]]}; });
   const days = new Map();                                        // day -> Map(coord -> [apps, adm])
   for (const r of d.rows || []){
+    if (HIDE_COORDS.includes(nameKey(r[1]))) continue;
     const k = nm(r[1]); if (!days.has(r[0])) days.set(r[0], new Map());
     const m = days.get(r[0]), v = m.get(k) || [0, 0, 0, 0]; for (let i = 0; i < 4; i++) v[i] += r[2 + i] || 0; m.set(k, v);   // [apps, apps Hit, adm, adm Hit]
   }
