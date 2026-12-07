@@ -1227,6 +1227,7 @@ async function load(isBackground){
 function renderDenied(){
   previewBarHtml();
   document.querySelectorAll(".cvtop, #cvStats, .cvpanel").forEach(el => el.hidden = true);
+  if (ACCESS && ACCESS.notYet){ $("accessNote").innerHTML = '<div class="accnote">🚧 This page is still being prepared and isn\u2019t open yet.</div>'; return; }
   $("accessNote").innerHTML = '<div class="accnote">🔒 Signed in as <b>' + esc(ACCESS ? ACCESS.role : "Viewer") + '</b>. The Conversions page is for coordinators and heads. Coordinators see their own team; heads see every coordinator.</div>';
 }
 function previewBarHtml(){

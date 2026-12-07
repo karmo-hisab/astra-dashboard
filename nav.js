@@ -39,3 +39,15 @@
     }).catch(function(){});
   }catch(e){}
 })();
+
+/* Conversions page: not final yet, so the menu link is shown only to these people (the data service checks too) */
+(function(){
+  var ONLY = ["rahul.22280@lpu.co.in"];
+  var a = document.querySelector('#sidenav a[data-page="conv"]'); if (!a || !ONLY.length) return;
+  a.hidden = true;
+  try{
+    var t = localStorage.getItem("hk_token"); if (!t) return;
+    var p = JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")))));
+    a.hidden = ONLY.indexOf(String(p.email || "").toLowerCase()) < 0;
+  }catch(e){}
+})();
