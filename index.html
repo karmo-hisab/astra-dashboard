@@ -674,7 +674,8 @@ td{border-color:var(--line-2)}
       <div class="cfilters">
         <label class="f" title="Coordinator">Dronacharya (Coordinator)<select id="fDrona"></select></label>
         <label class="f" title="Team leader">Sarathi (Team Leader)<select id="fSarathi"></select></label>
-        <label class="f span2">Search<input id="q" type="search" placeholder="Name, UID, application no. or Astra ID" autocomplete="off"></label>
+        <label class="f" title="Counselor who made the claim">Counselor<select id="fCoun"></select></label>
+        <label class="f">Search<input id="q" type="search" placeholder="Name, UID, application no. or Astra ID" autocomplete="off"></label>
       </div>
     </div>
     <div class="frow">
@@ -1034,15 +1035,20 @@ function assignTeams(rows){
     r._team = r._isTL ? (r.uid || r.name) : (uidOf(r.sarathi) || r.sarathi);
     if (!names.has(r._team)) names.set(r._team, r.name || r._team);
   }
-  for (const r of rows) r._teamLabel = names.get(r._team) + (/^\d+$/.test(r._team) ? " : " + r._team : "");
+  for (const r of rows){
+    r._teamLabel = names.get(r._team) + (/^\d+$/.test(r._team) ? " : " + r._team : "");
+    r._coun = r.uid || r.name || "";                              // counselor who made the claim
+    r._counLabel = (r.name || r.uid || "") + (r.uid && r.name ? " : " + r.uid : "");
+  }
 }
 
 const DROPDOWNS = [
   {id:"fDrona",   key:"drona"},
   {id:"fSarathi", key:"_team", labelKey:"_teamLabel"},
+  {id:"fCoun",    key:"_coun", labelKey:"_counLabel"},
   {id:"fMonth",   key:"month"},
 ];
-const FILTER_IDS = ["q","fDrona","fSarathi","fResult","fType","fMode","fStage","fRebut","fMonth","dFrom","dTo"];
+const FILTER_IDS = ["q","fDrona","fSarathi","fCoun","fResult","fType","fMode","fStage","fRebut","fMonth","dFrom","dTo"];
 
 /* Current filter choices */
 function readFilters(){
@@ -1082,7 +1088,7 @@ function buildOptions(f){
     const sel = $(d.id), cur = msVals(sel), opts = new Map();
     for (const r of ALL){
       // the coordinator list ignores the team leader choice, so you can always switch coordinator
-      if (!rowMatches(r, f, d.id === "fDrona" ? ["fDrona", "fSarathi"] : d.id)) continue;
+      if (!rowMatches(r, f, d.id === "fDrona" ? ["fDrona", "fSarathi", "fCoun"] : d.id === "fSarathi" ? ["fSarathi", "fCoun"] : d.id)) continue;
       const v = r[d.key] || "(blank)";
       if (!opts.has(v)) opts.set(v, {label: d.labelKey ? r[d.labelKey] : v, n: 0});
       opts.get(v).n++;
@@ -1331,12 +1337,12 @@ function renderActive(){
   const label = (id, name) => { const el = $(id), sel = [...el.options].filter(o => o.selected && o.value !== ""); if (!sel.length) return;
     items.push({id, text: name + ": " + sel.map(o => o.textContent.replace(/\s*\(\d[\d,]*\)$/, "")).join(", ")}); };
   if ($("q").value.trim()) items.push({id:"q", text:'Search: "' + $("q").value.trim() + '"'});
-  label("fDrona", "Coordinator"); label("fSarathi", "Team leader"); label("fType", "Type"); label("fResult", "Status"); label("fMode", "Mode"); label("fStage", "Stage"); label("fRebut", "Rebuttal"); label("fMonth", "Month");
+  label("fDrona", "Coordinator"); label("fSarathi", "Team leader"); label("fCoun", "Counselor"); label("fType", "Type"); label("fResult", "Status"); label("fMode", "Mode"); label("fStage", "Stage"); label("fRebut", "Rebuttal"); label("fMonth", "Month");
   if ($("dFrom").value || $("dTo").value) items.push({id:"dates", text:"Dates: " + ($("dFrom").value || "…") + " to " + ($("dTo").value || "…")});
   $("activeStrip").hidden = !items.length;
   $("activeStrip").innerHTML = '<span class="aslabel">Showing</span>' + items.map(it =>
     '<span class="achip">' + esc(it.text) + '<button type="button" data-clear="' + it.id + '" aria-label="Remove ' + esc(it.text) + '">✕</button></span>').join("");
-  for (const id of ["fDrona","fSarathi","fType","fResult","fMode","fStage","fRebut","fMonth","dFrom","dTo","q"]) $(id).classList.toggle("has-value", !!$(id).value.trim());
+  for (const id of ["fDrona","fSarathi","fCoun","fType","fResult","fMode","fStage","fRebut","fMonth","dFrom","dTo","q"]) $(id).classList.toggle("has-value", !!$(id).value.trim());
 }
 $("activeStrip").addEventListener("click", e => {
   const b = e.target.closest("button[data-clear]"); if (!b) return;
@@ -1348,7 +1354,13 @@ $("activeStrip").addEventListener("click", e => {
 
 let t;
 $("q").addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 200); });
-["fSarathi","fResult","fType","fMode","fStage","fRebut","fMonth","dFrom","dTo"].forEach(id => $(id).addEventListener("change", () => apply()));
+["fCoun","fResult","fType","fMode","fStage","fRebut","fMonth","dFrom","dTo"].forEach(id => $(id).addEventListener("change", () => apply()));
+$("fSarathi").addEventListener("change", () => {
+  // if the chosen counselor isn't in the new team leader's team, clear it
+  const f = readFilters();
+  if (f.drop.fCoun.length && !ALL.some(r => rowMatches(r, f, null))) msSet("fCoun", []);
+  apply();
+});
 (function(){
   const setV = collapsed => {
     $("vprog").hidden = collapsed; $("vmini").hidden = !collapsed;
@@ -1370,6 +1382,7 @@ $("fDrona").addEventListener("change", () => {
   // if the chosen team leader isn't under the new coordinator, clear it
   const f = readFilters();
   if (f.drop.fSarathi.length && !ALL.some(r => rowMatches(r, f, null))) $("fSarathi").value = "";
+  if (msVals("fCoun").length && !ALL.some(r => rowMatches(r, readFilters(), null))) msSet("fCoun", []);
   apply();
 });
 $("resetBtn").addEventListener("click", () => { FILTER_IDS.forEach(id => $(id).value = ""); buildOptions(); apply(); });
@@ -1452,6 +1465,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") msClose(); }
 
 msEnhance("fDrona");
 msEnhance("fSarathi");
+msEnhance("fCoun");
 msEnhance("fType");
 msEnhance("fResult");
 msEnhance("fMode");
