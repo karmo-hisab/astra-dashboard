@@ -706,7 +706,9 @@ table.cvt td.dd.g{background:var(--ok-bg);color:var(--ok)}
 table.cvt td.dd.y{background:var(--wait-bg);color:var(--wait)}
 table.cvt td.dd.r{background:var(--bad-bg);color:var(--bad)}
 table.cvt td.dd.z{color:var(--faint);font-weight:400}
-table.cvt td.sum{background:var(--line-2);min-width:84px}
+table.cvt td.sum{background:var(--line-2);min-width:92px}
+table.cvt td .of{display:block;font-size:11px;font-weight:400;color:var(--faint)}
+table.cvt td.sum .of{display:block;font-size:11px;font-weight:400;color:var(--faint)}
 table.cvt tr.tot th,table.cvt tr.tot td{background:var(--line-2);font-weight:800;border-top:2px solid var(--line)}
 table.cvt tr.tot td.dd{color:var(--ink)}
 table.cvt tr.bucket th.cn{font-style:italic;color:var(--muted)}
@@ -851,7 +853,7 @@ table.cvt th,table.cvt td{display:table-cell!important} table.cvt td::before,tab
 
   <section class="stats cvstats" id="cvStats" aria-label="Month summary">
     <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-hit"/></svg>Target</h2><div class="big" id="kTarget">–</div><div class="sub" id="kTargetSub">&nbsp;</div></div>
-    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>Achieved</h2><div class="big" id="kDone">–</div><div class="sub" id="kDoneSub">&nbsp;</div></div>
+    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>Achieved (Hits)</h2><div class="big" id="kDone">–</div><div class="sub" id="kDoneSub">&nbsp;</div></div>
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-pending"/></svg>Pending</h2><div class="big" id="kLeft">–</div><div class="sub" id="kLeftSub">&nbsp;</div></div>
     <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-admission"/></svg>Admissions</h2><div class="big" id="kAdm">–</div><div class="sub" id="kAdmSub">&nbsp;</div></div>
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Session till date</h2><div class="big" id="kSess">–</div><div class="sub" id="kSessSub">&nbsp;</div></div>
@@ -883,7 +885,7 @@ table.cvt th,table.cvt td{display:table-cell!important} table.cvt td::before,tab
 
   <footer>
     <span><b>For LPU internal use only.</b> Access is limited to @lpu.co.in accounts. Please don't share screenshots outside LPU.</span>
-    <span>Applications and admissions from Meritto (updated every morning at 5 AM, up to the previous day); coordinators from the duty list; targets from the "Targets" tab.</span>
+    <span>From the Astra claims: Arrow = applications, Brahmastra = admissions, dated by the actual payment date; coordinator = the Dronacharya on the claim. Targets and till-date totals count Hits (Step 1 and Step 2 approved). Targets from the "Targets" tab.</span>
   </footer>
 </div>
 
@@ -1202,10 +1204,10 @@ function prepare(d){
   const days = new Map();                                        // day -> Map(coord -> [apps, adm])
   for (const r of d.rows || []){
     const k = nm(r[1]); if (!days.has(r[0])) days.set(r[0], new Map());
-    const m = days.get(r[0]), v = m.get(k) || [0, 0]; v[0] += r[2] || 0; v[1] += r[3] || 0; m.set(k, v);
+    const m = days.get(r[0]), v = m.get(k) || [0, 0, 0, 0]; for (let i = 0; i < 4; i++) v[i] += r[2 + i] || 0; m.set(k, v);   // [apps, apps Hit, adm, adm Hit]
   }
   const yday = dStr(dUTC(istToday()) - DAYMS);
-  const asOf = d.latest && d.latest < yday ? d.latest : yday;      // Meritto data is complete up to the previous day
+  const asOf = d.latest || istToday();                            // claims come in through the day: counted up to today
   return {since: d.since, targets, days, names, asOf, updated: d.updated};
 }
 async function load(isBackground){
@@ -1252,21 +1254,22 @@ function buildMonths(){
 function monthCalc(ym){
   const n = dim(ym), first = ym + "-01", last = ym + "-" + String(n).padStart(2, "0");
   const upto = CV.asOf < first ? null : (CV.asOf > last ? last : CV.asOf);     // last day with data in this month
-  const elapsed = upto ? +upto.slice(8, 10) : 0;
+  const elapsed = upto ? +upto.slice(8, 10) - (upto === istToday() ? 1 : 0) : 0;   // full days gone (today still running)
   const coords = new Map();                                      // k -> row
   const row = k => coords.get(k) || coords.set(k, {k, name: CV.names.get(k) || k, target: null, weeks: [null, null, null, null],
-    a: 0, m: 0, wa: [0, 0, 0, 0], sa: 0, sm: 0}).get(k);
+    a: 0, m: 0, aAll: 0, mAll: 0, wa: [0, 0, 0, 0], sa: 0, sm: 0, saAll: 0, smAll: 0}).get(k);
   CV.targets.filter(t => t.ym === ym).forEach(t => { const r = row(t.k); r.target = t.target; r.weeks = t.weeks; });
   CV.days.forEach((m, d) => {
     m.forEach((v, k) => {
-      if (d <= CV.asOf){ const r0 = coords.get(k); if (r0 || v[0] || v[1]){ const r = row(k); r.sa += v[0]; r.sm += v[1]; } }
+      if (d <= CV.asOf){ const r0 = coords.get(k); if (r0 || v[0] || v[2]){ const r = row(k); r.sa += v[1]; r.sm += v[3]; r.saAll += v[0]; r.smAll += v[2]; } }
       if (d.slice(0, 7) !== ym || d > CV.asOf) return;
-      const r = row(k); r.a += v[0]; r.m += v[1];
-      const w = Math.min(3, Math.floor((+d.slice(8, 10) - 1) / 7)); r.wa[w] += v[0];
+      const r = row(k); r.a += v[1]; r.m += v[3]; r.aAll += v[0]; r.mAll += v[2];       // targets and totals count Hits only
+      const w = Math.min(3, Math.floor((+d.slice(8, 10) - 1) / 7)); r.wa[w] += v[1];
     });
   });
   const list = [...coords.values()].sort((x, y) => (isBucket(x.name) - isBucket(y.name)) || x.name.localeCompare(y.name));
-  return {ym, n, first, last, upto, elapsed, list};
+  const dayNo = upto ? +upto.slice(8, 10) : 0;                    // days shown, today included
+  return {ym, n, first, last, upto, elapsed, dayNo, list};
 }
 const WEEK_DAYS = (ym, w) => { const n = dim(ym); return w < 3 ? [w * 7 + 1, w * 7 + 7] : [22, n]; };
 function weekTarget(r, w){
@@ -1306,13 +1309,14 @@ function render(){
   $("kTarget").textContent = T ? fmt(T) : "–";
   $("kTargetSub").textContent = T ? (withT.length === 1 ? "this month" : withT.length + " coordinators") + " · " + fmt(Math.ceil(T / M.n)) + " a day" : "No target set for this month";
   $("kDone").textContent = fmt(A);
-  $("kDoneSub").innerHTML = T ? "<b>" + pctS(pctN(At, T)) + "</b> of target · should be " + fmt(exp) + " by now" : "applications this month";
+  const Aall = real.reduce((s, r) => s + r.aAll, 0), Mall = real.reduce((s, r) => s + r.mAll, 0);
+  $("kDoneSub").innerHTML = (T ? "<b>" + pctS(pctN(At, T)) + "</b> of target · should be " + fmt(exp) + " by now" : "Hits this month") + "<br>" + fmt(Aall) + " Arrow claims in all (" + fmt(Aall - A) + " not Hit yet)";
   $("kLeft").textContent = T ? fmt(left) : "–";
   $("kLeftSub").innerHTML = !T ? "&nbsp;" : !left ? "Target achieved 🎉" : daysLeft ? "Need <b>" + fmt(Math.ceil(left / daysLeft)) + " a day</b> for " + daysLeft + " day" + (daysLeft === 1 ? "" : "s") : "Month over";
   $("kAdm").textContent = fmt(Am);
-  $("kAdmSub").textContent = "this month · " + pctS(pctN(Am, A)) + " of applications";
+  $("kAdmSub").textContent = "Brahmastra Hits this month · " + fmt(Mall) + " claims in all";
   $("kSess").textContent = fmt(SA);
-  $("kSessSub").textContent = "applications since " + dLong(CV.since) + " · admissions " + fmt(SM);
+  $("kSessSub").textContent = "Arrow Hits since " + dLong(CV.since) + " · Brahmastra Hits " + fmt(SM);
   $("kDone").parentElement.className = "stat " + (T && At < exp ? "behind" : "ok");
 
   renderTargets(M, admin);
@@ -1321,28 +1325,28 @@ function render(){
 
 function renderTargets(M, admin){
   $("tgtTitleTxt").textContent = ymLabel(M.ym) + " application target";
-  const rows = M.list.filter(r => r.target !== null || r.a > 0);
+  const rows = M.list.filter(r => r.target !== null || r.aAll > 0);
   const anyT = rows.some(r => r.target !== null);
   $("tgtTip").textContent = anyT ? "Week 1 = 1–7, Week 2 = 8–14, Week 3 = 15–21, Week 4 = 22–" + M.n + ". Should be = target × days gone ÷ days in the month." : "";
   if (!rows.length){ $("tgtTable").innerHTML = '<tbody><tr><td class="cvempty">No applications or targets for ' + ymLabel(M.ym) + ' yet.</td></tr></tbody>'; $("tgtNote").textContent = ""; return; }
   const daysLeft = Math.max(0, M.n - M.elapsed);
-  const curW = M.elapsed ? Math.min(3, Math.floor((M.elapsed - 1) / 7)) : -1;
-  const head = '<thead><tr><th class="cn">Coordinator</th><th>Target</th><th>Achieved</th><th>% achieved</th><th>Pending</th><th>Should be</th><th>Status</th><th>Need a day</th>' +
-    [0, 1, 2, 3].map(w => { const [a, b] = WEEK_DAYS(M.ym, w); return '<th class="wk' + (w === curW && M.elapsed < M.n ? " now" : "") + '">Week ' + (w + 1) + '<small>' + a + '–' + b + '</small></th>'; }).join("") +
+  const curW = M.dayNo ? Math.min(3, Math.floor((M.dayNo - 1) / 7)) : -1;
+  const head = '<thead><tr><th class="cn">Coordinator</th><th>Target</th><th>Achieved<small>Hits</small></th><th>% achieved</th><th>Pending</th><th>Should be</th><th>Status</th><th>Need a day</th>' +
+    [0, 1, 2, 3].map(w => { const [a, b] = WEEK_DAYS(M.ym, w); return '<th class="wk' + (w === curW && M.dayNo <= M.n && M.upto === istToday() ? " now" : "") + '">Week ' + (w + 1) + '<small>' + a + '–' + b + '</small></th>'; }).join("") +
     '<th>Admissions</th></tr></thead>';
   const line = (r, total) => {
     const st = total ? null : statusOf(r, M), p = r.target ? pctN(r.a, r.target) : null;
     const exp = r.target !== null ? Math.round(r.target * M.elapsed / M.n) : null, left = r.target !== null ? Math.max(0, r.target - r.a) : null;
     const pcls = p === null ? "n" : p >= 100 ? "g" : exp && r.a >= exp ? "g" : exp && r.a >= exp * 0.8 ? "y" : "r";
     const weeks = [0, 1, 2, 3].map(w => {
-      const t = total ? r.wt[w] : weekTarget(r, w), [, e] = WEEK_DAYS(M.ym, w), done = M.elapsed >= e, started = M.elapsed >= w * 7 + 1;
+      const t = total ? r.wt[w] : weekTarget(r, w), [, e] = WEEK_DAYS(M.ym, w), done = M.elapsed >= e, started = M.dayNo >= w * 7 + 1;
       const v = r.wa[w], cls = !started ? "fut" : t === null ? "" : v >= t ? "g" : done ? "r" : "y";
       return '<td class="wk ' + cls + '" data-label="Week ' + (w + 1) + '">' + (started ? '<b>' + fmt(v) + '</b>' : '<b>–</b>') + (t !== null ? '<span class="of">/ ' + fmt(t) + '</span>' : "") + '</td>';
     }).join("");
     return '<tr' + (total ? ' class="tot"' : isBucket(r.name) ? ' class="bucket"' : "") + '><th class="cn" scope="row">' + esc(total ? "Total" : r.name) +
       (!total && !isBucket(r.name) && coachesOf(r.name).length ? '<small>Coach: ' + esc(coachesOf(r.name).join(", ")) + '</small>' : "") + '</th>' +
       '<td data-label="Target">' + (r.target !== null ? fmt(r.target) : "–") + '</td>' +
-      '<td data-label="Achieved"><b>' + fmt(r.a) + '</b></td>' +
+      '<td data-label="Achieved"><b>' + fmt(r.a) + '</b>' + (r.aAll !== undefined ? '<span class="of">of ' + fmt(r.aAll) + ' claims</span>' : '') + '</td>' +
       '<td data-label="% achieved">' + (p !== null ? bar(p, pcls) : "–") + '</td>' +
       '<td data-label="Pending">' + (left !== null ? (left ? fmt(left) : '<span class="okt">0 ✓</span>') : "–") + '</td>' +
       '<td data-label="Should be">' + (exp !== null ? fmt(exp) : "–") + '</td>' +
@@ -1352,46 +1356,47 @@ function renderTargets(M, admin){
   };
   let body = rows.map(r => line(r, false)).join("");
   if (admin && rows.length > 1){
-    const tr = {target: rows.reduce((s, r) => s + (r.target || 0), 0), a: 0, m: 0, wa: [0, 0, 0, 0], wt: [0, 0, 0, 0]};
-    rows.filter(r => !isBucket(r.name)).forEach(r => { tr.a += r.a; tr.m += r.m; for (let w = 0; w < 4; w++){ tr.wa[w] += r.wa[w]; const t = weekTarget(r, w); if (t !== null) tr.wt[w] += t; } });
+    const tr = {target: rows.reduce((s, r) => s + (r.target || 0), 0), a: 0, m: 0, aAll: 0, wa: [0, 0, 0, 0], wt: [0, 0, 0, 0]};
+    rows.filter(r => !isBucket(r.name)).forEach(r => { tr.a += r.a; tr.aAll += r.aAll; tr.m += r.m; for (let w = 0; w < 4; w++){ tr.wa[w] += r.wa[w]; const t = weekTarget(r, w); if (t !== null) tr.wt[w] += t; } });
     if (!tr.target){ tr.target = null; tr.wt = [null, null, null, null]; }
     body += line(tr, true);
   }
   $("tgtTable").innerHTML = head + '<tbody>' + body + '</tbody>';
   const noT = rows.filter(r => r.target === null && !isBucket(r.name)).map(r => r.name);
   $("tgtNote").innerHTML = (noT.length ? "No target set for: " + esc(noT.join(", ")) + ". " : "") +
-    (rows.some(r => isBucket(r.name)) ? "<b>(Not in duty list)</b> = counselors not on the TL Bifurcation list; <b>(Owner not known)</b> = no owner in Meritto. These two rows are not in the totals. " : "") +
+    (rows.some(r => isBucket(r.name)) ? "<b>(No coordinator on the claim)</b> = no Dronacharya chosen and the claimant is not on the duty list; not in the totals. " : "") +
     (admin ? 'Targets come from the <b>Targets</b> tab of the claims sheet: add next month’s rows there (Month, Coordinator, Target, and optional Week 1–4).' : "");
 }
 
 function renderDays(M, admin){
   document.querySelectorAll(".cvctl .seg button").forEach(b => b.setAttribute("aria-selected", b.dataset.show === SHOW ? "true" : "false"));
   if (!M.upto){ $("dayTable").innerHTML = '<tbody><tr><td class="cvempty">No days counted yet in ' + ymLabel(M.ym) + '.</td></tr></tbody>'; $("dayNote").textContent = ""; return; }
-  const want = $("cvDays").value === "31" ? M.elapsed : Math.min(+$("cvDays").value, M.elapsed);
+  const want = $("cvDays").value === "31" ? M.dayNo : Math.min(+$("cvDays").value, M.dayNo);
   const dates = []; for (let i = 0; i < want; i++) dates.push(dStr(dUTC(M.upto) - i * DAYMS));
-  const ix = SHOW === "a" ? 0 : 1, word = SHOW === "a" ? "Applications" : "Admissions";
-  const rows = M.list.filter(r => r.target !== null || r.a || r.m || r.sa || r.sm);
+  const ix = SHOW === "a" ? 0 : 2, word = SHOW === "a" ? "Applications" : "Admissions";   // days: ALL claims (Hit or not)
+  const rows = M.list.filter(r => r.target !== null || r.aAll || r.mAll || r.saAll || r.smAll);
   const cell = (r, d) => { const m = CV.days.get(d), v = m && m.get(r.k) ? m.get(r.k)[ix] : 0; return v; };
-  const cls = (r, v) => {
+  const cls = (r, v, today) => {
     if (SHOW === "m") return v > 0 ? "g" : "z";
     if (r.target === null || r.target === undefined) return v > 0 ? "" : "z";
-    const daily = r.target / M.n; return v >= daily ? "g" : v > 0 ? "y" : "r";
+    const daily = r.target / M.n; return v >= daily ? "g" : v > 0 ? "y" : today ? "z" : "r";
   };
-  const head = '<thead><tr><th class="cn">Coordinator</th>' + dates.map(d => '<th class="dd">' + dLabel(d) + '</th>').join("") +
-    '<th class="sum">' + MONTHS[+M.ym.slice(5, 7) - 1] + ' till date</th><th class="sum">Session till date</th></tr></thead>';
-  const totals = dates.map(() => 0); let tm = 0, ts = 0;
+  const head = '<thead><tr><th class="cn">Coordinator</th>' + dates.map(d => '<th class="dd">' + dLabel(d) + (d === istToday() ? '<small>today, so far</small>' : '') + '</th>').join("") +
+    '<th class="sum">' + MONTHS[+M.ym.slice(5, 7) - 1] + ' till date<small>Hits</small></th><th class="sum">Session till date<small>Hits</small></th></tr></thead>';
+  const totals = dates.map(() => 0); let tm = 0, ts = 0, tmA = 0, tsA = 0;
   const body = rows.map(r => {
-    const real = !isBucket(r.name), mtd = ix ? r.m : r.a, sess = ix ? r.sm : r.sa; if (real){ tm += mtd; ts += sess; }
+    const real = !isBucket(r.name), mtd = ix ? r.m : r.a, sess = ix ? r.sm : r.sa, mAll = ix ? r.mAll : r.aAll, sAll = ix ? r.smAll : r.saAll;
+    if (real){ tm += mtd; ts += sess; tmA += mAll; tsA += sAll; }
     return '<tr' + (isBucket(r.name) ? ' class="bucket"' : "") + '><th class="cn" scope="row">' + esc(r.name) + '</th>' +
-      dates.map((d, i) => { const v = cell(r, d); if (real) totals[i] += v; return '<td class="dd ' + cls(r, v) + '" data-label="' + dLabel(d) + '">' + fmt(v) + '</td>'; }).join("") +
-      '<td class="sum" data-label="Month till date"><b>' + fmt(mtd) + '</b></td><td class="sum" data-label="Session till date">' + fmt(sess) + '</td></tr>';
+      dates.map((d, i) => { const v = cell(r, d); if (real) totals[i] += v; return '<td class="dd ' + cls(r, v, d === istToday()) + '" data-label="' + dLabel(d) + '">' + fmt(v) + '</td>'; }).join("") +
+      '<td class="sum" data-label="Month till date"><b>' + fmt(mtd) + '</b><span class="of">of ' + fmt(mAll) + ' claims</span></td><td class="sum" data-label="Session till date"><b>' + fmt(sess) + '</b><span class="of">of ' + fmt(sAll) + ' claims</span></td></tr>';
   }).join("");
   const foot = admin && rows.length > 1 ? '<tr class="tot"><th class="cn" scope="row">Total</th>' + totals.map(v => '<td class="dd">' + fmt(v) + '</td>').join("") +
-    '<td class="sum"><b>' + fmt(tm) + '</b></td><td class="sum">' + fmt(ts) + '</td></tr>' : "";
+    '<td class="sum"><b>' + fmt(tm) + '</b><span class="of">of ' + fmt(tmA) + ' claims</span></td><td class="sum"><b>' + fmt(ts) + '</b><span class="of">of ' + fmt(tsA) + ' claims</span></td></tr>' : "";
   $("dayTable").innerHTML = head + '<tbody>' + (body || '<tr><td class="cvempty">No ' + word.toLowerCase() + ' yet.</td></tr>') + foot + '</tbody>';
   $("dayNote").innerHTML = SHOW === "a"
-    ? 'Newest day first. <span class="lg g">Green</span> = met the daily pace of the monthly target (target ÷ days in the month), <span class="lg y">amber</span> = some, <span class="lg r">red</span> = none.'
-    : 'Newest day first. Admissions are counted on the day the admission was taken, for the counselor who owned the lead at payment.';
+    ? 'Days show <b>all Arrow claims</b> (Hit, pending or not), by payment date, newest first; the till-date columns count <b>Hits</b> only (Step 1 and Step 2 approved). <span class="lg g">Green</span> = met the daily pace of the monthly target, <span class="lg y">amber</span> = some, <span class="lg r">red</span> = none.'
+    : 'Days show <b>all Brahmastra claims</b> (Hit, pending or not), by payment date, newest first; the till-date columns count <b>Hits</b> only.';
 }
 
 /* ---------- CSV: both tables for the month shown ---------- */
@@ -1407,12 +1412,12 @@ $("csvBtn").addEventListener("click", () => {
       .concat([0, 1, 2, 3].flatMap(w => [r.wa[w], weekTarget(r, w) ?? ""])).concat([r.m]));
   });
   out.push([]);
-  const dates = []; for (let i = 0; i < M.elapsed; i++) dates.push(dStr(dUTC(M.upto) - i * DAYMS));
-  ["Applications", "Admissions"].forEach((word, ix) => {
-    out.push([word + " per day"]);
-    out.push(["Coordinator"].concat(dates.map(dLabel)).concat(["Month till date", "Session till date"]));
-    M.list.filter(r => r.target !== null || r.a || r.m || r.sa || r.sm).forEach(r => {
-      out.push([r.name].concat(dates.map(d => { const m = CV.days.get(d); return m && m.get(r.k) ? m.get(r.k)[ix] : 0; })).concat([ix ? r.m : r.a, ix ? r.sm : r.sa]));
+  const dates = []; for (let i = 0; i < M.dayNo; i++) dates.push(dStr(dUTC(M.upto) - i * DAYMS));
+  ["Arrow claims (applications)", "Brahmastra claims (admissions)"].forEach((word, ix) => {
+    out.push([word + " per day (all claims)"]);
+    out.push(["Coordinator"].concat(dates.map(dLabel)).concat(["Month till date (Hits)", "Session till date (Hits)"]));
+    M.list.filter(r => r.target !== null || r.aAll || r.mAll || r.saAll || r.smAll).forEach(r => {
+      out.push([r.name].concat(dates.map(d => { const m = CV.days.get(d); return m && m.get(r.k) ? m.get(r.k)[ix * 2] : 0; })).concat([ix ? r.m : r.a, ix ? r.sm : r.sa]));
     });
     out.push([]);
   });
