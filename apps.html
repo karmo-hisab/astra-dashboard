@@ -319,7 +319,9 @@ tbody tr.hl td b{color:var(--ink)}
 .fbparts .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
 @media (max-width: 720px){ .tfilters.six{grid-template-columns:1fr 1fr} }
 /* Application Follow-up page */
-.stats6{grid-template-columns:repeat(6,1fr)!important}
+.stats6{grid-template-columns:repeat(4,1fr)!important}
+.stat .sub b.wait{color:var(--wait)}
+.stat.click{cursor:pointer} .stat.click:hover{border-color:var(--wait)}
 .viewopts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin-bottom:10px}
 .f.inline{min-width:220px}
 .f.inline.grow{flex:1;max-width:420px}
@@ -338,7 +340,7 @@ tbody tr.st3 td:first-child{border-left-color:var(--ok)}
 .mini{font-size:10px;font-weight:700;border-radius:3px;padding:0 4px;border:1px solid var(--line);color:var(--faint)}
 .mini.diff{color:var(--bad);border-color:var(--bad)}
 .pg{font-weight:600}
-@media (max-width: 1100px){ .stats6{grid-template-columns:repeat(3,1fr)!important} }
+@media (max-width: 1100px){ .stats6{grid-template-columns:repeat(2,1fr)!important} }
 @media (max-width: 720px){ .stats6{grid-template-columns:1fr 1fr!important} .f.inline,.f.inline.grow{min-width:0;max-width:none;flex:1 1 100%} }
 .okdate{font-weight:600;color:var(--ink);white-space:nowrap}
 .na{color:var(--faint);font-size:12.5px}
@@ -814,9 +816,11 @@ td{border-color:var(--line-2)}
 
   <section class="stats stats6" id="appStats" hidden aria-label="Summary for the current filters">
     <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-total"/></svg>Assigned</h2><div class="big" id="kAssigned">–</div><div class="sub">applications</div></div>
-    <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>Result declared</h2><div class="big" id="kDeclared">–</div><div class="sub" id="kDeclaredSub">&nbsp;</div></div>
-    <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-hit"/></svg>Eligible</h2><div class="big" id="kEligible">–</div><div class="sub" id="kEligibleSub">&nbsp;</div></div>
-    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-admission"/></svg>Enrolled</h2><div class="big" id="kEnrolled">–</div><div class="sub">admissions</div></div>
+    <div class="stat click" data-focus="noslot" title="Open the applications with no LPUNEST slot"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>LPUNEST slot booked</h2><div class="big" id="kSlot">–</div><div class="sub" id="kSlotSub">&nbsp;</div></div>
+    <div class="stat click" data-focus="declared" title="Open the applications with an LPUNEST result"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>Result declared</h2><div class="big" id="kDeclared">–</div><div class="sub" id="kDeclaredSub">&nbsp;</div></div>
+    <div class="stat click" data-focus="nointerview" title="Open the applications that can book an interview but have not"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>Interview slot booked</h2><div class="big" id="kInt">–</div><div class="sub" id="kIntSub">&nbsp;</div></div>
+    <div class="stat click" data-focus="eligible" title="Open the eligible applications"><h2><svg class="ic" aria-hidden="true"><use href="#i-hit"/></svg>Eligible</h2><div class="big" id="kEligible">–</div><div class="sub" id="kEligibleSub">&nbsp;</div></div>
+    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-admission"/></svg>Enrolled</h2><div class="big" id="kEnrolled">–</div><div class="sub" id="kEnrolledSub">admissions</div></div>
     <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Application → Admission</h2><div class="big" id="kAdm">–</div><div class="sub">enrolled ÷ assigned</div></div>
     <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Eligibility → Admission</h2><div class="big" id="kConv">–</div><div class="sub">enrolled ÷ eligible</div></div>
   </section>
@@ -1344,9 +1348,15 @@ function render(){
   // KPI cards
   const n = base.length, aw = base.filter(a => a.awaited).length, el = base.filter(a => a.eligible).length, en = base.filter(a => a.enrolled).length;
   const overall = pctA(en, n);
-  $("kAssigned").textContent = fmt(n); const dcN = base.filter(a => a.hasRes).length; $("kDeclared").textContent = fmt(dcN); $("kDeclaredSub").textContent = pctTxt(pctA(dcN, n)) + " of assigned";
+  const slotN = base.filter(a => a.examSlot).length, noSlot = base.filter(a => !a.examSlot && !a.enrolled).length;
+  const dcN = base.filter(a => a.hasRes).length;
+  const canInt = base.filter(a => a.intOpen).length, intN = base.filter(a => a.intOpen && a.intDate).length, noInt = base.filter(a => a.intOpen && !a.intDate && !a.enrolled).length;
+  $("kAssigned").textContent = fmt(n);
+  $("kSlot").textContent = fmt(slotN); $("kSlotSub").innerHTML = pctTxt(pctA(slotN, n)) + " of assigned · <b class=\"wait\">" + fmt(noSlot) + " not booked</b>";
+  $("kDeclared").textContent = fmt(dcN); $("kDeclaredSub").textContent = pctTxt(pctA(dcN, slotN)) + " of slot booked · " + pctTxt(pctA(dcN, n)) + " of assigned";
+  $("kInt").textContent = fmt(intN); $("kIntSub").innerHTML = (canInt ? pctTxt(pctA(intN, canInt)) + " of " + fmt(canInt) + " who can book · " : "No one can book yet · ") + "<b class=\"wait\">" + fmt(noInt) + " not booked</b>";
   $("kEligible").textContent = fmt(el); $("kEligibleSub").textContent = pctTxt(pctA(el, n)) + " of assigned";
-  $("kEnrolled").textContent = fmt(en); $("kAdm").textContent = pctTxt(overall); $("kConv").textContent = pctTxt(pctA(en, el));
+  $("kEnrolled").textContent = fmt(en); $("kEnrolledSub").textContent = pctTxt(pctA(en, n)) + " of assigned"; $("kAdm").textContent = pctTxt(overall); $("kConv").textContent = pctTxt(pctA(en, el));
   const pv = ACCESS && ACCESS.preview;
   $("appStats").hidden = !(ACCESS && ACCESS.role === "Admin");       // totals for admins (heads) only
   $("previewBar").innerHTML = pv
@@ -1516,6 +1526,12 @@ function drill(tr, cell){
   else { groupBy = "tl"; $("groupBy").value = "tl"; }
   sortS.key = ""; pg = 1; render();
 }
+$("appStats").addEventListener("click", e => {
+  const c = e.target.closest(".stat[data-focus]"); if (!c) return;
+  if (!DRILL) DRILL = snapF();
+  $("fFocus").value = c.dataset.focus; $("q").value = ""; HL_COL = ""; view = "list"; pg = 1; render();
+  $("tbody").scrollIntoView({behavior: "smooth", block: "start"});
+});
 $("tbody").addEventListener("click", e => drill(e.target.closest("tr.click"), e.target.closest("td")));
 $("tbody").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ const tr = e.target.closest("tr.click"); if (tr){ e.preventDefault(); drill(tr); } } });
 
