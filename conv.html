@@ -727,6 +727,32 @@ table.cvt .pbar .pt{width:100%}
 .cvnote b{color:var(--muted)}
 .lg{font-weight:700;padding:0 5px;border-radius:4px}
 .lg.g{color:var(--ok);background:var(--ok-bg)} .lg.y{color:var(--wait);background:var(--wait-bg)} .lg.r{color:var(--bad);background:var(--bad-bg)}
+
+/* daily table: fits the width, no sideways scrolling on a computer */
+@media (min-width: 721px){
+  #dayTable{table-layout:fixed;width:100%}
+  #dayTable th,#dayTable td{padding:7px 4px;min-width:0!important;white-space:normal;font-size:12.5px}
+  #dayTable thead th{font-size:10.5px;letter-spacing:.02em}
+  #dayTable thead th small{font-size:9.5px}
+  #dayTable .cn{width:17%;min-width:0!important;padding-left:10px;white-space:normal}
+  #dayTable thead th.grp{font-size:11.5px}
+  #tgtTable{table-layout:fixed;width:100%}
+  #tgtTable th,#tgtTable td{padding:7px 3px;white-space:normal;min-width:0!important;font-size:12.5px}
+  #tgtTable thead th{font-size:10px;letter-spacing:.02em;overflow-wrap:anywhere;hyphens:auto}
+  #tgtTable .cn{width:15%;padding-left:10px}
+  #tgtTable .pbar{min-width:0;width:100%}
+  #tgtTable .stt{font-size:11px;padding:2px 6px;white-space:normal;line-height:1.25}
+  #tgtTable td.wk b{font-size:13px}
+}
+@media (min-width: 721px) and (max-width: 1200px){
+  #tgtTable th,#tgtTable td,#dayTable th,#dayTable td{padding:6px 2px;font-size:11.5px}
+  #tgtTable thead th,#dayTable thead th{font-size:9.5px;letter-spacing:0}
+  #tgtTable .cn,#dayTable .cn{width:14%;padding-left:6px}
+  #tgtTable .stt{font-size:10px;padding:1px 4px}
+  #tgtTable .pbar .pv{font-size:11px}
+  #tgtTable td.wk b{font-size:12px} #tgtTable td.wk .of{font-size:10px}
+  .cvpanel{padding:14px 10px 10px}
+}
 @media (max-width: 1100px){ .cvstats{grid-template-columns:repeat(3,1fr)!important} }
 /* keep these as real tables on every screen (they scroll sideways, coordinator column stays put) */
 table.cvt{display:table!important;min-width:0!important} table.cvt thead{display:table-header-group!important} table.cvt tbody{display:table-row-group!important}
@@ -1331,7 +1357,7 @@ function renderTargets(M, admin){
   const curW = M.dayNo ? Math.min(3, Math.floor((M.dayNo - 1) / 7)) : -1;
   const head = '<thead><tr><th class="cn">Coordinator</th><th>Target</th><th>Achieved<small>Hits</small></th><th>% achieved</th><th>Pending</th><th>Should be</th><th>Status</th><th>Need a day</th>' +
     [0, 1, 2, 3].map(w => { const [a, b] = WEEK_DAYS(M.ym, w); return '<th class="wk' + (w === curW && M.dayNo <= M.n && M.upto === istToday() ? " now" : "") + '">Week ' + (w + 1) + '<small>' + a + '–' + b + '</small></th>'; }).join("") +
-    '<th>Admissions</th></tr></thead>';
+    '<th title="Admissions (Brahmastra Hits)">Adm.</th></tr></thead>';
   const line = (r, total) => {
     const st = total ? null : statusOf(r, M), p = r.target ? pctN(r.a, r.target) : null;
     const exp = r.target !== null ? Math.round(r.target * M.elapsed / M.n) : null, left = r.target !== null ? Math.max(0, r.target - r.a) : null;
@@ -1377,7 +1403,7 @@ function renderDays(M, admin){
   const clsA = (r, v) => r.target === null || r.target === undefined ? (v > 0 ? "" : "z") : v >= r.target / M.n ? "g" : v > 0 ? "y" : "r";
   const clsM = v => v > 0 ? "g" : "z";
   const cells = first => dates.map((d, i) => '<th class="dd' + (first && !i ? ' gs' : '') + '">' + dLabel(d) + '</th>').join("") +
-    '<th class="sum">' + mon + ' till date<small>Hits</small></th><th class="sum">Session till date<small>Hits</small></th>';
+    '<th class="sum">' + mon + '<small>till date · Hits</small></th><th class="sum">Session<small>till date · Hits</small></th>';
   const head = '<thead><tr><th class="cn" rowspan="2">Coordinator</th><th class="grp" colspan="' + (dates.length + 2) + '">Applications (Arrow)</th><th class="grp gs" colspan="' + (dates.length + 2) + '">Admissions (Brahmastra)</th></tr>' +
     '<tr>' + cells(false) + cells(true) + '</tr></thead>';
   const T = {a: dates.map(() => 0), m: dates.map(() => 0), am: 0, as: 0, mm: 0, ms: 0};
