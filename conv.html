@@ -722,6 +722,12 @@ table.cvt .pbar .pt{width:100%}
 .stt{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;border:1px solid currentColor}
 .stt.g{color:var(--ok);background:var(--ok-bg)} .stt.y{color:var(--wait);background:var(--wait-bg)} .stt.r{color:var(--bad);background:var(--bad-bg)} .stt.n{color:var(--faint)}
 .okt{color:var(--ok);font-weight:700}
+.pbar .pt{position:relative}
+.pbar .pt span{opacity:.45}
+.pbar .pt i{position:absolute;left:0;top:0;bottom:0;background:var(--c);border-radius:3px}
+.pbar .pc{display:block;font-size:10px;color:var(--faint);font-weight:500;text-align:center}
+table.cvt tbody th.cn small.rate{color:var(--faint);font-size:10.5px}
+.stat .big small.conf{font-size:13px;font-weight:600;color:var(--muted)}
 .cvempty{padding:22px!important;color:var(--faint);text-align:center!important}
 .cvnote{margin:8px 2px 0;font-size:12.5px;color:var(--faint);line-height:1.5}
 .cvnote b{color:var(--muted)}
@@ -883,7 +889,7 @@ table.cvt th,table.cvt td{display:table-cell!important} table.cvt td::before,tab
 
   <section class="stats cvstats" id="cvStats" aria-label="Month summary">
     <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-hit"/></svg>Target</h2><div class="big" id="kTarget">–</div><div class="sub" id="kTargetSub">&nbsp;</div></div>
-    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>Achieved (Hits)</h2><div class="big" id="kDone">–</div><div class="sub" id="kDoneSub">&nbsp;</div></div>
+    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>Achieved</h2><div class="big" id="kDone">–</div><div class="sub" id="kDoneSub">&nbsp;</div></div>
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-pending"/></svg>Pending</h2><div class="big" id="kLeft">–</div><div class="sub" id="kLeftSub">&nbsp;</div></div>
     <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-admission"/></svg>Admissions</h2><div class="big" id="kAdm">–</div><div class="sub" id="kAdmSub">&nbsp;</div></div>
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Session till date</h2><div class="big" id="kSess">–</div><div class="sub" id="kSessSub">&nbsp;</div></div>
@@ -1183,6 +1189,7 @@ const pctN = (a, b) => b ? Math.round(a * 1000 / b) / 10 : null;
 const pctS = v => v === null ? "–" : v + "%";
 /* Coordinators left off this page (owner's choice) */
 const HIDE_COORDS = ["Dr. Pawan Kumar"].map(n => String(n).toLowerCase().replace(/\bdr\.?\s*/g, "").replace(/[^a-z]/g, ""));
+const RATE_MIN = 20;                                         // decided claims needed for a coordinator's own approval rate
 const istToday = () => dStr(Date.now() + 330 * 60000);
 
 /* ---------- Admin "Preview as" (checked on the server) ---------- */
@@ -1231,11 +1238,18 @@ function prepare(d){
   for (const r of d.rows || []){
     if (HIDE_COORDS.includes(nameKey(r[1]))) continue;
     const k = nm(r[1]); if (!days.has(r[0])) days.set(r[0], new Map());
-    const m = days.get(r[0]), v = m.get(k) || [0, 0, 0, 0]; for (let i = 0; i < 4; i++) v[i] += r[2 + i] || 0; m.set(k, v);   // [apps, apps Hit, adm, adm Hit]
+    const m = days.get(r[0]), v = m.get(k) || [0, 0, 0, 0, 0, 0]; for (let i = 0; i < 6; i++) v[i] += r[2 + i] || 0; m.set(k, v);   // [apps, apps Hit, adm, adm Hit, apps rejected, adm rejected]
   }
   const yday = dStr(dUTC(istToday()) - DAYMS);
   const asOf = d.latest || istToday();                            // claims come in through the day: counted up to today
-  return {since: d.since, targets, days, names, asOf, updated: d.updated};
+  // Approval rate per coordinator: Hits ÷ (Hits + rejected) over the decided Arrow claims of the last 60 days.
+  // Fewer than 20 decided claims -> the rate across all coordinators is used instead.
+  const from = dStr(dUTC(asOf) - 60 * DAYMS), dec = new Map(); let H = 0, X = 0;
+  days.forEach((m, d) => { if (d < from || d > asOf) return; m.forEach((v, k) => {
+    const c = dec.get(k) || [0, 0]; c[0] += v[1]; c[1] += v[4]; dec.set(k, c); if (!isBucket(k)){ H += v[1]; X += v[4]; } }); });
+  const allRate = H + X ? H / (H + X) : 1;
+  const rates = new Map(); dec.forEach((c, k) => rates.set(k, c[0] + c[1] >= RATE_MIN ? {rate: c[0] / (c[0] + c[1]), own: true, n: c[0] + c[1]} : {rate: allRate, own: false, n: c[0] + c[1]}));
+  return {since: d.since, targets, days, names, asOf, updated: d.updated, rates, allRate};
 }
 async function load(isBackground){
   if (!isBackground && !CV) showNotice("load", "Loading conversions…<div class='bar'><i></i></div>");
@@ -1284,15 +1298,23 @@ function monthCalc(ym){
   const elapsed = upto ? +upto.slice(8, 10) - (upto === istToday() ? 1 : 0) : 0;   // full days gone (today still running)
   const coords = new Map();                                      // k -> row
   const row = k => coords.get(k) || coords.set(k, {k, name: CV.names.get(k) || k, target: null, weeks: [null, null, null, null],
-    a: 0, m: 0, aAll: 0, mAll: 0, wa: [0, 0, 0, 0], sa: 0, sm: 0, saAll: 0, smAll: 0}).get(k);
+    a: 0, m: 0, aAll: 0, mAll: 0, aMiss: 0, wa: [0, 0, 0, 0], wAll: [0, 0, 0, 0], wMiss: [0, 0, 0, 0], sa: 0, sm: 0, saAll: 0, smAll: 0}).get(k);
   CV.targets.filter(t => t.ym === ym).forEach(t => { const r = row(t.k); r.target = t.target; r.weeks = t.weeks; });
   CV.days.forEach((m, d) => {
     m.forEach((v, k) => {
       if (d <= CV.asOf){ const r0 = coords.get(k); if (r0 || v[0] || v[2]){ const r = row(k); r.sa += v[1]; r.sm += v[3]; r.saAll += v[0]; r.smAll += v[2]; } }
       if (d.slice(0, 7) !== ym || d > CV.asOf) return;
-      const r = row(k); r.a += v[1]; r.m += v[3]; r.aAll += v[0]; r.mAll += v[2];       // targets and totals count Hits only
-      const w = Math.min(3, Math.floor((+d.slice(8, 10) - 1) / 7)); r.wa[w] += v[1];
+      const r = row(k); r.a += v[1]; r.m += v[3]; r.aAll += v[0]; r.mAll += v[2]; r.aMiss += v[4];
+      const w = Math.min(3, Math.floor((+d.slice(8, 10) - 1) / 7)); r.wa[w] += v[1]; r.wAll[w] += v[0]; r.wMiss[w] += v[4];
     });
+  });
+  // Expected = Hits + (claims still being checked) × approval rate; rejected claims count as 0
+  coords.forEach(r => {
+    const rt = CV.rates.get(r.k) || {rate: CV.allRate, own: false, n: 0};
+    r.rate = rt.rate; r.rateOwn = rt.own;
+    r.wait = Math.max(0, r.aAll - r.a - r.aMiss);
+    r.e = Math.round(r.a + r.wait * r.rate);
+    r.we = r.wa.map((h, w) => Math.round(h + Math.max(0, r.wAll[w] - h - r.wMiss[w]) * r.rate));
   });
   const list = [...coords.values()].sort((x, y) => (isBucket(x.name) - isBucket(y.name)) || x.name.localeCompare(y.name));
   const dayNo = upto ? +upto.slice(8, 10) : 0;                    // days shown, today included
@@ -1307,12 +1329,14 @@ function weekTarget(r, w){
 function statusOf(r, M){
   if (r.target === null) return {cls: "n", txt: "No target"};
   if (r.a >= r.target) return {cls: "g", txt: "Target achieved"};
-  if (M.elapsed >= M.n) return {cls: "r", txt: "Missed by " + fmt(r.target - r.a)};
-  const exp = Math.round(r.target * M.elapsed / M.n), gap = r.a - exp;
+  if (r.e >= r.target) return {cls: "g", txt: "Expected to achieve"};
+  if (M.elapsed >= M.n) return {cls: "r", txt: "Short by " + fmt(r.target - r.e)};
+  const exp = Math.round(r.target * M.elapsed / M.n), gap = r.e - exp;
   if (gap >= 0) return {cls: "g", txt: gap ? "Ahead by " + fmt(gap) : "On track"};
-  return {cls: r.a >= exp * 0.8 ? "y" : "r", txt: "Behind by " + fmt(-gap)};
+  return {cls: r.e >= exp * 0.8 ? "y" : "r", txt: "Behind by " + fmt(-gap)};
 }
-const bar = (v, cls) => '<span class="pbar ' + cls + '"><span class="pv">' + pctS(v) + '</span><span class="pt"><span style="width:' + Math.min(100, v || 0) + '%"></span></span></span>';
+const bar = (v, cls, conf) => '<span class="pbar ' + cls + '"><span class="pv">' + pctS(v) + '</span><span class="pt"><span style="width:' + Math.min(100, v || 0) + '%"></span>' +
+  (conf !== undefined ? '<i style="width:' + Math.min(100, conf || 0) + '%"></i>' : '') + '</span>' + (conf !== undefined ? '<span class="pc">' + pctS(conf) + ' confirmed</span>' : '') + '</span>';
 
 /* ---------- Render ---------- */
 function render(){
@@ -1332,19 +1356,20 @@ function render(){
   const A = real.reduce((s, r) => s + r.a, 0), Am = real.reduce((s, r) => s + r.m, 0);
   const At = A;
   const SA = real.reduce((s, r) => s + r.sa, 0), SM = real.reduce((s, r) => s + r.sm, 0);
-  const exp = T ? Math.round(T * M.elapsed / M.n) : 0, left = Math.max(0, T - At);
+  const E = real.reduce((s, r) => s + r.e, 0), Wt = real.reduce((s, r) => s + r.wait, 0);
+  const exp = T ? Math.round(T * M.elapsed / M.n) : 0, left = Math.max(0, T - E);
   $("kTarget").textContent = T ? fmt(T) : "–";
   $("kTargetSub").textContent = T ? (withT.length === 1 ? "this month" : withT.length + " coordinators") + " · " + fmt(Math.ceil(T / M.n)) + " a day" : "No target set for this month";
-  $("kDone").textContent = fmt(A);
+  $("kDone").innerHTML = "~" + fmt(E) + ' <small class="conf">' + fmt(A) + ' confirmed</small>';
   const Aall = real.reduce((s, r) => s + r.aAll, 0), Mall = real.reduce((s, r) => s + r.mAll, 0);
-  $("kDoneSub").innerHTML = (T ? "<b>" + pctS(pctN(At, T)) + "</b> of target · should be " + fmt(exp) + " by now" : "Hits this month") + "<br>" + fmt(Aall) + " Arrow claims in all (" + fmt(Aall - A) + " not Hit yet)";
+  $("kDoneSub").innerHTML = (T ? "<b>" + pctS(pctN(E, T)) + "</b> of target expected · should be " + fmt(exp) + " by now" : "expected this month") + "<br>" + fmt(Wt) + " claims still being checked × " + Math.round(CV.allRate * 100) + "% approval";
   $("kLeft").textContent = T ? fmt(left) : "–";
   $("kLeftSub").innerHTML = !T ? "&nbsp;" : !left ? "Target achieved 🎉" : daysLeft ? "Need <b>" + fmt(Math.ceil(left / daysLeft)) + " a day</b> for " + daysLeft + " day" + (daysLeft === 1 ? "" : "s") : "Month over";
   $("kAdm").textContent = fmt(Am);
   $("kAdmSub").textContent = "Brahmastra Hits this month · " + fmt(Mall) + " claims in all";
   $("kSess").textContent = fmt(SA);
   $("kSessSub").textContent = "Arrow Hits since " + dLong(CV.since) + " · Brahmastra Hits " + fmt(SM);
-  $("kDone").parentElement.className = "stat " + (T && At < exp ? "behind" : "ok");
+  $("kDone").parentElement.className = "stat " + (T && E < exp ? "behind" : "ok");
 
   renderTargets(M, admin);
   renderDays(M, admin);
@@ -1354,27 +1379,28 @@ function renderTargets(M, admin){
   $("tgtTitleTxt").textContent = ymLabel(M.ym) + " application target";
   const rows = M.list.filter(r => r.target !== null || r.aAll > 0);
   const anyT = rows.some(r => r.target !== null);
-  $("tgtTip").textContent = anyT ? "Week 1 = 1–7, Week 2 = 8–14, Week 3 = 15–21, Week 4 = 22–" + M.n + ". Should be = target × days gone ÷ days in the month." : "";
+  $("tgtTip").textContent = anyT ? "Expected (~) = Hits + claims still being checked × the coordinator\u2019s approval rate (last 60 days). Rejected claims count 0. Week 1 = 1–7 … Week 4 = 22–" + M.n + "." : "";
   if (!rows.length){ $("tgtTable").innerHTML = '<tbody><tr><td class="cvempty">No applications or targets for ' + ymLabel(M.ym) + ' yet.</td></tr></tbody>'; $("tgtNote").textContent = ""; return; }
   const daysLeft = Math.max(0, M.n - M.elapsed);
   const curW = M.dayNo ? Math.min(3, Math.floor((M.dayNo - 1) / 7)) : -1;
-  const head = '<thead><tr><th class="cn">Coordinator</th><th>Target</th><th>Achieved<small>Hits</small></th><th>% achieved</th><th>Pending</th><th>Should be</th><th>Status</th><th>Need a day</th>' +
+  const head = '<thead><tr><th class="cn">Coordinator</th><th>Target</th><th>Achieved<small>expected · Hits</small></th><th>% achieved</th><th>Pending</th><th>Should be</th><th>Status</th><th>Need a day</th>' +
     [0, 1, 2, 3].map(w => { const [a, b] = WEEK_DAYS(M.ym, w); return '<th class="wk' + (w === curW && M.dayNo <= M.n && M.upto === istToday() ? " now" : "") + '">Week ' + (w + 1) + '<small>' + a + '–' + b + '</small></th>'; }).join("") +
     '<th title="Admissions (Brahmastra Hits)">Adm.</th></tr></thead>';
   const line = (r, total) => {
-    const st = total ? null : statusOf(r, M), p = r.target ? pctN(r.a, r.target) : null;
-    const exp = r.target !== null ? Math.round(r.target * M.elapsed / M.n) : null, left = r.target !== null ? Math.max(0, r.target - r.a) : null;
-    const pcls = p === null ? "n" : p >= 100 ? "g" : exp && r.a >= exp ? "g" : exp && r.a >= exp * 0.8 ? "y" : "r";
+    const st = total ? null : statusOf(r, M), p = r.target ? pctN(r.e, r.target) : null, pc = r.target ? pctN(r.a, r.target) : null;
+    const exp = r.target !== null ? Math.round(r.target * M.elapsed / M.n) : null, left = r.target !== null ? Math.max(0, r.target - r.e) : null;
+    const pcls = p === null ? "n" : p >= 100 ? "g" : exp && r.e >= exp ? "g" : exp && r.e >= exp * 0.8 ? "y" : "r";
     const weeks = [0, 1, 2, 3].map(w => {
       const t = total ? r.wt[w] : weekTarget(r, w), [, e] = WEEK_DAYS(M.ym, w), done = M.elapsed >= e, started = M.dayNo >= w * 7 + 1;
-      const v = r.wa[w], cls = !started ? "fut" : t === null ? "" : v >= t ? "g" : done ? "r" : "y";
-      return '<td class="wk ' + cls + '" data-label="Week ' + (w + 1) + '">' + (started ? '<b>' + fmt(v) + '</b>' : '<b>–</b>') + (t !== null ? '<span class="of">/ ' + fmt(t) + '</span>' : "") + '</td>';
+      const v = r.we[w], cls = !started ? "fut" : t === null ? "" : v >= t ? "g" : done ? "r" : "y";
+      return '<td class="wk ' + cls + '" data-label="Week ' + (w + 1) + '" title="' + (started ? r.wa[w] + ' confirmed Hits' : '') + '">' + (started ? '<b>~' + fmt(v) + '</b>' : '<b>–</b>') + (t !== null ? '<span class="of">/ ' + fmt(t) + '</span>' : "") + '</td>';
     }).join("");
     return '<tr' + (total ? ' class="tot"' : isBucket(r.name) ? ' class="bucket"' : "") + '><th class="cn" scope="row">' + esc(total ? "Total" : r.name) +
-      (!total && !isBucket(r.name) && coachesOf(r.name).length ? '<small>Coach: ' + esc(coachesOf(r.name).join(", ")) + '</small>' : "") + '</th>' +
+      (!total && !isBucket(r.name) && coachesOf(r.name).length ? '<small>Coach: ' + esc(coachesOf(r.name).join(", ")) + '</small>' : "") +
+      (!total ? '<small class="rate" title="' + (r.rateOwn ? 'Share of this coordinator\u2019s decided Arrow claims (last 60 days) that were approved' : 'Fewer than ' + RATE_MIN + ' decided claims in 60 days: the approval rate of all coordinators is used') + '">' + Math.round(r.rate * 100) + '% approved' + (r.rateOwn ? '' : ' (all teams)') + '</small>' : '') + '</th>' +
       '<td data-label="Target">' + (r.target !== null ? fmt(r.target) : "–") + '</td>' +
-      '<td data-label="Achieved"><b>' + fmt(r.a) + '</b></td>' +
-      '<td data-label="% achieved">' + (p !== null ? bar(p, pcls) : "–") + '</td>' +
+      '<td data-label="Achieved"><b>~' + fmt(r.e) + '</b><span class="of">' + fmt(r.a) + ' Hits</span></td>' +
+      '<td data-label="% achieved">' + (p !== null ? bar(p, pcls, pc) : "–") + '</td>' +
       '<td data-label="Pending">' + (left !== null ? (left ? fmt(left) : '<span class="okt">0 ✓</span>') : "–") + '</td>' +
       '<td data-label="Should be">' + (exp !== null ? fmt(exp) : "–") + '</td>' +
       '<td data-label="Status">' + (st ? '<span class="stt ' + st.cls + '">' + st.txt + '</span>' : "") + '</td>' +
@@ -1383,8 +1409,8 @@ function renderTargets(M, admin){
   };
   let body = rows.map(r => line(r, false)).join("");
   if (admin && rows.length > 1){
-    const tr = {target: rows.reduce((s, r) => s + (r.target || 0), 0), a: 0, m: 0, aAll: 0, wa: [0, 0, 0, 0], wt: [0, 0, 0, 0]};
-    rows.filter(r => !isBucket(r.name)).forEach(r => { tr.a += r.a; tr.aAll += r.aAll; tr.m += r.m; for (let w = 0; w < 4; w++){ tr.wa[w] += r.wa[w]; const t = weekTarget(r, w); if (t !== null) tr.wt[w] += t; } });
+    const tr = {target: rows.reduce((s, r) => s + (r.target || 0), 0), a: 0, e: 0, m: 0, aAll: 0, wa: [0, 0, 0, 0], we: [0, 0, 0, 0], wt: [0, 0, 0, 0]};
+    rows.filter(r => !isBucket(r.name)).forEach(r => { tr.a += r.a; tr.e += r.e; tr.aAll += r.aAll; tr.m += r.m; for (let w = 0; w < 4; w++){ tr.wa[w] += r.wa[w]; tr.we[w] += r.we[w]; const t = weekTarget(r, w); if (t !== null) tr.wt[w] += t; } });
     if (!tr.target){ tr.target = null; tr.wt = [null, null, null, null]; }
     body += line(tr, true);
   }
