@@ -40,14 +40,19 @@
   }catch(e){}
 })();
 
-/* Conversions page: not final yet, so the menu link is shown only to these people (the data service checks too) */
+/* Conversions menu item: shown only to heads (admins), coordinators and coaches (the data service decides; checked once a day) */
 (function(){
-  var ONLY = ["rahul.22280@lpu.co.in"];
-  var a = document.querySelector('#sidenav a[data-page="conv"]'); if (!a || !ONLY.length) return;
+  var URL_ = "https://script.google.com/macros/s/AKfycbwrIMxy6N874vreI4gv83OndtlEsfYKWwqIaWs4sdTwtxnTUObiv7BpEQNVTpeqd1Cc/exec";
+  var a = document.querySelector('#sidenav a[data-page="conv"]'); if (!a) return;
   a.hidden = true;
   try{
     var t = localStorage.getItem("hk_token"); if (!t) return;
     var p = JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")))));
-    a.hidden = ONLY.indexOf(String(p.email || "").toLowerCase()) < 0;
+    var k = "hk_conv_ok_" + p.email, day = new Date(Date.now() + 198e5).toISOString().slice(0, 10), c = JSON.parse(localStorage.getItem(k) || "null");
+    if (c) a.hidden = !c.ok;
+    if ((c && c.d === day) || p.exp * 1000 < Date.now()) return;
+    fetch(URL_, {method: "POST", body: JSON.stringify({token: t, what: "convAccess"})}).then(function(r){ return r.json(); }).then(function(j){
+      if (!j.ok) return; localStorage.setItem(k, JSON.stringify({d: day, ok: !!j.allowed})); a.hidden = !j.allowed;
+    }).catch(function(){});
   }catch(e){}
 })();
