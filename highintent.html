@@ -1389,8 +1389,8 @@ async function copyLead(btn){
   }
 }
 
-/* ---------- Download CSV (what is shown, all pages; no Lead Ids) ---------- */
-function csvDownload(){
+/* ---------- Download CSV (what is shown, all pages; the lead list includes Lead Ids, fetched in batches) ---------- */
+async function csvDownload(){
   const q = v => { const t = String(v == null ? "" : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   let head, lines, name;
   if (view === "summary" && SUM_ROWS){
@@ -1398,11 +1398,29 @@ function csvDownload(){
     lines = SUM_ROWS.rows.map(x => [x.text, x.n, x.paid, x.rate === null ? "" : x.rate.toFixed(1), x.enr, x.open]);
     name = "high-intent-by-" + SUM_ROWS.title.toLowerCase().replace(/\s+/g, "-");
   } else {
+    // Lead Ids not fetched yet: up to 5,000 per call (each download is logged on the server)
+    const btn = $("csvBtn"), label = btn.textContent;
+    const missing = (ACCESS && ACCESS.preview) ? [] : [...new Set(LIST_ROWS.map(a => a.k))].filter(k => k && !LID.has(k));   // no Lead Ids in preview
+    if (missing.length){
+      if (!tokenOk(idToken)){ alert("Please sign in again to download Lead Ids."); return; }
+      btn.disabled = true;
+      try{
+        for (let i = 0; i < missing.length; i += 5000){
+          btn.textContent = "Preparing… " + Math.min(100, Math.round(i / missing.length * 100)) + "%";
+          const part = missing.slice(i, i + 5000);
+          const res = await fetch(API_URL, {method: "POST", body: JSON.stringify({token: idToken, what: "leadIds", keys: part, csv: true})});
+          const j = await res.json();
+          if (!j.ok) throw new Error(j.message || "Not available");
+          part.forEach(k => LID.set(k, j.ids && j.ids[k] !== undefined ? j.ids[k] : ""));
+        }
+      }catch(e){ btn.disabled = false; btn.textContent = label; alert("Lead Ids could not be loaded (" + e.message + "). Please try again."); return; }
+      btn.disabled = false; btn.textContent = label; paintIds();
+    }
     head = ["Registered on", "Time", "Program", "Discipline", "Traffic channel", "Publisher", "Lead owner", "Owner UID", "Team leader", "Coordinator", "Coach",
-            "Payment approved", "Payment date", "Enrolment", "Enrolment date"];
+            "Payment approved", "Payment date", "Enrolment", "Enrolment date", "Lead Id"];
     lines = LIST_ROWS.map(a => [dateTxt(a.reg), timeTxt(a.reg), a.program, a.discipline, a.channel, a.publisher, a.uid === "UNASSIGNED" ? "Unassigned" : a.owner,
             a.uid === "UNASSIGNED" ? "" : a.uid, a.tlName, a.coord, coachesOf(a.coord).join(", "), a.paidStat, a.paidOn ? dateTxt(a.paidOn) : "",
-            a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : ""]);
+            a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : "", LID.get(a.k) || ""]);
     name = "high-intent-leads";
   }
   const csv = "﻿" + [head.map(q).join(",")].concat(lines.map(l => l.map(q).join(","))).join("\r\n");
