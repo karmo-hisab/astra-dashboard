@@ -687,6 +687,10 @@ table.cvt{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;fo
 table.cvt th,table.cvt td{padding:8px 10px;border-bottom:1px solid var(--line-2);border-right:1px solid var(--line-2);text-align:center;white-space:nowrap;background:var(--card)}
 table.cvt thead th{position:sticky;top:0;z-index:2;background:var(--navy,#1B2A4A);color:#fff;font-size:11.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;line-height:1.2;vertical-align:bottom}
 table.cvt thead th small{display:block;font-size:10.5px;font-weight:500;opacity:.8;text-transform:none;letter-spacing:0}
+table.cvt thead th.grp{text-align:center;font-size:12px;letter-spacing:.05em;border-bottom:1px solid rgba(255,255,255,.18)}
+table.cvt thead tr + tr th{top:31px}
+table.cvt .gs{border-left:3px solid var(--line)!important}
+table.cvt thead .gs{border-left-color:rgba(255,255,255,.35)!important}
 table.cvt thead th.now{box-shadow:inset 0 -3px 0 var(--wait)}
 table.cvt .cn{text-align:left;position:sticky;left:0;z-index:1;min-width:190px;font-weight:600;color:var(--ink)}
 table.cvt thead .cn{z-index:3;color:#fff}
@@ -871,13 +875,7 @@ table.cvt th,table.cvt td{display:table-cell!important} table.cvt td::before,tab
   <section class="panel cvpanel" aria-labelledby="dayTitle">
     <div class="cvhead">
       <h2 class="section-title" id="dayTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-cal"/></svg>Daily conversions</h2>
-      <div class="cvctl">
-        <div class="seg" role="tablist" aria-label="Show">
-          <button type="button" role="tab" data-show="a" aria-selected="true">Applications</button>
-          <button type="button" role="tab" data-show="m" aria-selected="false">Admissions</button>
-        </div>
-        <label class="f inline">Days<select id="cvDays"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="31">Whole month</option></select></label>
-      </div>
+      <span class="tip">Last 3 days · applications and admissions</span>
     </div>
     <div class="cvwrap"><table class="cvt" id="dayTable"></table></div>
     <p class="cvnote" id="dayNote"></p>
@@ -1346,7 +1344,7 @@ function renderTargets(M, admin){
     return '<tr' + (total ? ' class="tot"' : isBucket(r.name) ? ' class="bucket"' : "") + '><th class="cn" scope="row">' + esc(total ? "Total" : r.name) +
       (!total && !isBucket(r.name) && coachesOf(r.name).length ? '<small>Coach: ' + esc(coachesOf(r.name).join(", ")) + '</small>' : "") + '</th>' +
       '<td data-label="Target">' + (r.target !== null ? fmt(r.target) : "–") + '</td>' +
-      '<td data-label="Achieved"><b>' + fmt(r.a) + '</b>' + (r.aAll !== undefined ? '<span class="of">of ' + fmt(r.aAll) + ' claims</span>' : '') + '</td>' +
+      '<td data-label="Achieved"><b>' + fmt(r.a) + '</b></td>' +
       '<td data-label="% achieved">' + (p !== null ? bar(p, pcls) : "–") + '</td>' +
       '<td data-label="Pending">' + (left !== null ? (left ? fmt(left) : '<span class="okt">0 ✓</span>') : "–") + '</td>' +
       '<td data-label="Should be">' + (exp !== null ? fmt(exp) : "–") + '</td>' +
@@ -1369,34 +1367,35 @@ function renderTargets(M, admin){
 }
 
 function renderDays(M, admin){
-  document.querySelectorAll(".cvctl .seg button").forEach(b => b.setAttribute("aria-selected", b.dataset.show === SHOW ? "true" : "false"));
-  if (!M.upto){ $("dayTable").innerHTML = '<tbody><tr><td class="cvempty">No days counted yet in ' + ymLabel(M.ym) + '.</td></tr></tbody>'; $("dayNote").textContent = ""; return; }
-  const want = $("cvDays").value === "31" ? M.dayNo : Math.min(+$("cvDays").value, M.dayNo);
-  const dates = []; for (let i = 0; i < want; i++) dates.push(dStr(dUTC(M.upto) - i * DAYMS));
-  const ix = SHOW === "a" ? 0 : 2, word = SHOW === "a" ? "Applications" : "Admissions";   // days: ALL claims (Hit or not)
+  // Last 3 full days (today left out: claims are still coming in). For a past month: its last 3 days.
+  const end = M.upto && M.upto >= istToday() ? dStr(dUTC(istToday()) - DAYMS) : M.upto;
+  if (!end || end < CV.since){ $("dayTable").innerHTML = '<tbody><tr><td class="cvempty">No full days counted yet.</td></tr></tbody>'; $("dayNote").textContent = ""; return; }
+  const dates = [0, 1, 2].map(i => dStr(dUTC(end) - i * DAYMS)).filter(d => d >= CV.since);
+  const mon = MONTHS[+M.ym.slice(5, 7) - 1];
   const rows = M.list.filter(r => r.target !== null || r.aAll || r.mAll || r.saAll || r.smAll);
-  const cell = (r, d) => { const m = CV.days.get(d), v = m && m.get(r.k) ? m.get(r.k)[ix] : 0; return v; };
-  const cls = (r, v, today) => {
-    if (SHOW === "m") return v > 0 ? "g" : "z";
-    if (r.target === null || r.target === undefined) return v > 0 ? "" : "z";
-    const daily = r.target / M.n; return v >= daily ? "g" : v > 0 ? "y" : today ? "z" : "r";
-  };
-  const head = '<thead><tr><th class="cn">Coordinator</th>' + dates.map(d => '<th class="dd">' + dLabel(d) + (d === istToday() ? '<small>today, so far</small>' : '') + '</th>').join("") +
-    '<th class="sum">' + MONTHS[+M.ym.slice(5, 7) - 1] + ' till date<small>Hits</small></th><th class="sum">Session till date<small>Hits</small></th></tr></thead>';
-  const totals = dates.map(() => 0); let tm = 0, ts = 0, tmA = 0, tsA = 0;
+  const val = (r, d, ix) => { const m = CV.days.get(d); return m && m.get(r.k) ? m.get(r.k)[ix] : 0; };
+  const clsA = (r, v) => r.target === null || r.target === undefined ? (v > 0 ? "" : "z") : v >= r.target / M.n ? "g" : v > 0 ? "y" : "r";
+  const clsM = v => v > 0 ? "g" : "z";
+  const cells = first => dates.map((d, i) => '<th class="dd' + (first && !i ? ' gs' : '') + '">' + dLabel(d) + '</th>').join("") +
+    '<th class="sum">' + mon + ' till date<small>Hits</small></th><th class="sum">Session till date<small>Hits</small></th>';
+  const head = '<thead><tr><th class="cn" rowspan="2">Coordinator</th><th class="grp" colspan="' + (dates.length + 2) + '">Applications (Arrow)</th><th class="grp gs" colspan="' + (dates.length + 2) + '">Admissions (Brahmastra)</th></tr>' +
+    '<tr>' + cells(false) + cells(true) + '</tr></thead>';
+  const T = {a: dates.map(() => 0), m: dates.map(() => 0), am: 0, as: 0, mm: 0, ms: 0};
   const body = rows.map(r => {
-    const real = !isBucket(r.name), mtd = ix ? r.m : r.a, sess = ix ? r.sm : r.sa, mAll = ix ? r.mAll : r.aAll, sAll = ix ? r.smAll : r.saAll;
-    if (real){ tm += mtd; ts += sess; tmA += mAll; tsA += sAll; }
-    return '<tr' + (isBucket(r.name) ? ' class="bucket"' : "") + '><th class="cn" scope="row">' + esc(r.name) + '</th>' +
-      dates.map((d, i) => { const v = cell(r, d); if (real) totals[i] += v; return '<td class="dd ' + cls(r, v, d === istToday()) + '" data-label="' + dLabel(d) + '">' + fmt(v) + '</td>'; }).join("") +
-      '<td class="sum" data-label="Month till date"><b>' + fmt(mtd) + '</b><span class="of">of ' + fmt(mAll) + ' claims</span></td><td class="sum" data-label="Session till date"><b>' + fmt(sess) + '</b><span class="of">of ' + fmt(sAll) + ' claims</span></td></tr>';
+    const real = !isBucket(r.name);
+    if (real){ T.am += r.a; T.as += r.sa; T.mm += r.m; T.ms += r.sm; }
+    const a = dates.map((d, i) => { const v = val(r, d, 0); if (real) T.a[i] += v; return '<td class="dd ' + clsA(r, v) + '">' + fmt(v) + '</td>'; }).join("");
+    const m = dates.map((d, i) => { const v = val(r, d, 2); if (real) T.m[i] += v; return '<td class="dd ' + clsM(v) + (i ? '' : ' gs') + '">' + fmt(v) + '</td>'; }).join("");
+    return '<tr' + (real ? "" : ' class="bucket"') + '><th class="cn" scope="row">' + esc(r.name) + '</th>' + a +
+      '<td class="sum"><b>' + fmt(r.a) + '</b></td><td class="sum">' + fmt(r.sa) + '</td>' + m +
+      '<td class="sum"><b>' + fmt(r.m) + '</b></td><td class="sum">' + fmt(r.sm) + '</td></tr>';
   }).join("");
-  const foot = admin && rows.length > 1 ? '<tr class="tot"><th class="cn" scope="row">Total</th>' + totals.map(v => '<td class="dd">' + fmt(v) + '</td>').join("") +
-    '<td class="sum"><b>' + fmt(tm) + '</b><span class="of">of ' + fmt(tmA) + ' claims</span></td><td class="sum"><b>' + fmt(ts) + '</b><span class="of">of ' + fmt(tsA) + ' claims</span></td></tr>' : "";
-  $("dayTable").innerHTML = head + '<tbody>' + (body || '<tr><td class="cvempty">No ' + word.toLowerCase() + ' yet.</td></tr>') + foot + '</tbody>';
-  $("dayNote").innerHTML = SHOW === "a"
-    ? 'Days show <b>all Arrow claims</b> (Hit, pending or not), by payment date, newest first; the till-date columns count <b>Hits</b> only (Step 1 and Step 2 approved). <span class="lg g">Green</span> = met the daily pace of the monthly target, <span class="lg y">amber</span> = some, <span class="lg r">red</span> = none.'
-    : 'Days show <b>all Brahmastra claims</b> (Hit, pending or not), by payment date, newest first; the till-date columns count <b>Hits</b> only.';
+  const foot = admin && rows.length > 1 ? '<tr class="tot"><th class="cn" scope="row">Total</th>' + T.a.map(v => '<td class="dd">' + fmt(v) + '</td>').join("") +
+    '<td class="sum"><b>' + fmt(T.am) + '</b></td><td class="sum">' + fmt(T.as) + '</td>' + T.m.map((v, i) => '<td class="dd' + (i ? '' : ' gs') + '">' + fmt(v) + '</td>').join("") +
+    '<td class="sum"><b>' + fmt(T.mm) + '</b></td><td class="sum">' + fmt(T.ms) + '</td></tr>' : "";
+  $("dayTable").innerHTML = head + '<tbody>' + (body || '<tr><td class="cvempty">No claims yet.</td></tr>') + foot + '</tbody>';
+  $("dayNote").innerHTML = 'The three days show <b>all claims made that day</b> (Hit, pending or not), newest first; today is left out until it is over. The till-date columns count <b>Hits</b> only (Step 1 and Step 2 approved). ' +
+    '<span class="lg g">Green</span> = met the daily pace of the monthly target, <span class="lg y">amber</span> = some, <span class="lg r">red</span> = none.';
 }
 
 /* ---------- CSV: both tables for the month shown ---------- */
@@ -1428,8 +1427,6 @@ $("csvBtn").addEventListener("click", () => {
 
 /* ---------- Events ---------- */
 $("cvMonth").addEventListener("change", render);
-$("cvDays").addEventListener("change", render);
-document.querySelectorAll(".cvctl .seg button").forEach(b => b.addEventListener("click", () => { SHOW = b.dataset.show; render(); }));
 
 
 /* Coaches (helping hands of a coordinator): shown next to the coordinator's name */
