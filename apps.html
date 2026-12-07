@@ -1222,7 +1222,7 @@ async function fetchApps(useShared){
 }
 /* "NA" / blank in the sheet means nothing yet. Result: A, B, C … = scholarship category; UMC (Mild / Serious) as given. */
 const NA_RE = /^(|na|n\/a|n\.a\.?|-+|not available|null|none)$/i;
-const resultText = v => { const t = String(v || "").trim(); return /^[a-f]$/i.test(t) ? "Category " + t.toUpperCase() : t; };
+const resultText = v => { const t = String(v || "").trim(); return /^f$/i.test(t) ? "Category F (Fail)" : /^[a-e]$/i.test(t) ? "Category " + t.toUpperCase() : /umc/i.test(t) && !/fail/i.test(t) ? t + " (Fail)" : t; };
 function prepare(data){
   const F = {}; data.fields.forEach((f, i) => F[f] = i);
   const D = data.dict, RF = {}; (data.rosterFields || []).forEach((f, i) => RF[f] = i);
@@ -1255,8 +1255,11 @@ function prepare(data){
     a.hasRes = !NA_RE.test(String(a.schol || "").trim());          // a real LPUNEST result (Type C may take the test optionally)
     // Interview programs: eligibility waits for the interview result
     // The interview slot can be booked only after the LPUNEST result is declared and not failed
-    a.lpFail = !a.awaited && /fail|umc|not\s*(qualif|clear|pass)|absent/i.test(String(a.schol || ""));
-    a.intOpen = a.intApplies && !a.awaited && !a.lpFail;
+    // LPUNEST written test: Category A–E (or Pass) = passed, Category F or UMC = fail; an exemption counts as passed
+    const lpT = String(a.schol || "").trim();
+    a.exempt = /exempt/i.test(lpT);
+    a.lpFail = !a.awaited && !a.exempt && (/^(category\s*)?f$/i.test(lpT) || /fail|umc|not\s*(qualif|clear|pass)|absent/i.test(lpT));
+    a.intOpen = a.intApplies && (a.exempt || (!a.awaited && !a.lpFail));
     a.intWait = a.intOpen && !a.intPass && !a.intFail;
     a.eligible = a.typeC || a.eligible || (a.intApplies && a.intPass && !a.awaited);
     if (a.intApplies && (a.intFail || a.lpFail)) a.eligible = false;
@@ -1354,7 +1357,7 @@ function render(){
   $("kAssigned").textContent = fmt(n);
   $("kSlot").textContent = fmt(slotN); $("kSlotSub").innerHTML = pctTxt(pctA(slotN, n)) + " of assigned · <b class=\"wait\">" + fmt(noSlot) + " not booked</b>";
   $("kDeclared").textContent = fmt(dcN); $("kDeclaredSub").textContent = pctTxt(pctA(dcN, slotN)) + " of slot booked · " + pctTxt(pctA(dcN, n)) + " of assigned";
-  $("kInt").textContent = fmt(intN); $("kIntSub").innerHTML = (canInt ? pctTxt(pctA(intN, canInt)) + " of " + fmt(canInt) + " who can book · " : "No one can book yet · ") + "<b class=\"wait\">" + fmt(noInt) + " not booked</b>";
+  $("kInt").textContent = fmt(intN); $("kIntSub").innerHTML = (canInt ? pctTxt(pctA(intN, canInt)) + " of " + fmt(canInt) + " passed / exempt · " : "No one has passed yet · ") + "<b class=\"wait\">" + fmt(noInt) + " not booked</b>";
   $("kEligible").textContent = fmt(el); $("kEligibleSub").textContent = pctTxt(pctA(el, n)) + " of assigned";
   $("kEnrolled").textContent = fmt(en); $("kEnrolledSub").textContent = pctTxt(pctA(en, n)) + " of assigned"; $("kAdm").textContent = pctTxt(overall); $("kConv").textContent = pctTxt(pctA(en, el));
   const pv = ACCESS && ACCESS.preview;
@@ -1409,9 +1412,9 @@ function render(){
       td("Assigned on", dateTxt(a.assigned) + (a.assigned ? '<small class="subl">' + Math.max(0, Math.floor((now - a.assigned) / DAYMS)) + ' days ago</small>' : ""), "num") +
       td("LPUNEST slot", a.examSlot ? slotHtml(a.examSlot) : '<span class="pendtxt">LPUNEST slot not booked</span>') +
       td("LPUNEST result", a.hasRes ? '<b>' + esc(resultText(a.schol)) + '</b>' : (a.typeC || a.awaited) ? '<span class="pendtxt">Result not declared</span>' : '<b>' + esc(resultText(a.schol)) + '</b>') +
-      td("Interview slot", !a.intApplies ? '<span class="na">Not applicable</span>' : (!a.intDate && !a.intOpen) ? (a.awaited ? '<span class="na">After LPUNEST result</span>' : '<span class="na">Not applicable (LPUNEST not passed)</span>')
+      td("Interview slot", !a.intApplies ? '<span class="na">Not applicable</span>' : (!a.intDate && !a.intOpen) ? (a.awaited ? '<span class="na">After LPUNEST result</span>' : '<span class="na">Not applicable (LPUNEST failed)</span>')
         : (a.intDate ? slotHtml(a.intDate) : '<span class="pendtxt">Interview slot not booked</span>')) +
-      td("Interview result", !a.intApplies ? '<span class="na">Not applicable</span>' : (!a.intOpen && !a.intResult) ? (a.awaited ? '<span class="na">After LPUNEST result</span>' : '<span class="na">Not applicable (LPUNEST not passed)</span>')
+      td("Interview result", !a.intApplies ? '<span class="na">Not applicable</span>' : (!a.intOpen && !a.intResult) ? (a.awaited ? '<span class="na">After LPUNEST result</span>' : '<span class="na">Not applicable (LPUNEST failed)</span>')
         : a.intPass ? '<span class="tagx ok">Passed</span>' : a.intFail ? '<span class="tagx bad">Not passed</span>'
         : a.intResult ? esc(a.intResult) : '<span class="pendtxt">Result awaited</span>') +
       td("Status", stageTag(a)) +
@@ -1444,8 +1447,8 @@ function csvDownload(){
     ["Assigned on", a => day(a.assigned)],
     ["Phase", a => a.phase], ["LPUNEST slot", a => a.examSlot || "LPUNEST slot not booked"],
     ["LPUNEST result", a => a.hasRes ? resultText(a.schol) : (a.typeC || a.awaited) ? "Result not declared" : resultText(a.schol)],
-    ["Interview slot", a => !a.intApplies ? "Not applicable" : a.intDate ? a.intDate : a.awaited ? "After LPUNEST result" : a.lpFail ? "Not applicable (LPUNEST not passed)" : "Interview slot not booked"],
-    ["Interview result", a => !a.intApplies ? "Not applicable" : (!a.intOpen && !a.intResult) ? (a.awaited ? "After LPUNEST result" : "Not applicable (LPUNEST not passed)") : a.intPass ? "Passed" : a.intFail ? "Not passed" : (a.intResult || "Result awaited")], ["Status", a => plain(stageTag(a))], ["Enrolment status", a => a.enrolStat], ["Enrolment date", a => a.enrolled && a.enrolDate ? day(a.enrolDate) : ""]
+    ["Interview slot", a => !a.intApplies ? "Not applicable" : a.intDate ? a.intDate : a.awaited ? "After LPUNEST result" : a.lpFail ? "Not applicable (LPUNEST failed)" : "Interview slot not booked"],
+    ["Interview result", a => !a.intApplies ? "Not applicable" : (!a.intOpen && !a.intResult) ? (a.awaited ? "After LPUNEST result" : "Not applicable (LPUNEST failed)") : a.intPass ? "Passed" : a.intFail ? "Not passed" : (a.intResult || "Result awaited")], ["Status", a => plain(stageTag(a))], ["Enrolment status", a => a.enrolStat], ["Enrolment date", a => a.enrolled && a.enrolDate ? day(a.enrolDate) : ""]
   ];
   const q = v => { const t = String(v == null ? "" : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   const csv = "\ufeff" + [cols.map(c => q(c[0])).join(",")].concat(LIST_ROWS.map(a => cols.map(c => q(c[1](a))).join(","))).join("\r\n");
