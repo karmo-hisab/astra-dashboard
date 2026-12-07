@@ -722,6 +722,9 @@ table.cvt .pbar .pt{width:100%}
 .stt{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;border:1px solid currentColor}
 .stt.g{color:var(--ok);background:var(--ok-bg)} .stt.y{color:var(--wait);background:var(--wait-bg)} .stt.r{color:var(--bad);background:var(--bad-bg)} .stt.n{color:var(--faint)}
 .okt{color:var(--ok);font-weight:700}
+table.cvt thead th.srt{cursor:pointer;user-select:none}
+table.cvt thead th.srt:hover,table.cvt thead th.srt.on{color:#FFD58A}
+table.cvt thead th .arr{font-size:9px;margin-left:3px}
 .pbar .pt{position:relative}
 .pbar .pt span{opacity:.45}
 .pbar .pt i{position:absolute;left:0;top:0;bottom:0;background:var(--c);border-radius:3px}
@@ -1189,6 +1192,7 @@ const pctN = (a, b) => b ? Math.round(a * 1000 / b) / 10 : null;
 const pctS = v => v === null ? "–" : v + "%";
 /* Coordinators left off this page (owner's choice) */
 const HIDE_COORDS = ["Dr. Pawan Kumar"].map(n => String(n).toLowerCase().replace(/\bdr\.?\s*/g, "").replace(/[^a-z]/g, ""));
+const TSORT = {key: "pct", dir: -1};                           // target table: best % achieved first
 const RATE_MIN = 20;                                         // decided claims needed for a coordinator's own approval rate
 const istToday = () => dStr(Date.now() + 330 * 60000);
 
@@ -1378,14 +1382,27 @@ function render(){
 function renderTargets(M, admin){
   $("tgtTitleTxt").textContent = ymLabel(M.ym) + " application target";
   const rows = M.list.filter(r => r.target !== null || r.aAll > 0);
+  const daysLeft0 = Math.max(0, M.n - M.elapsed);
+  const SK = {name: r => r.name.toLowerCase(), target: r => r.target, e: r => r.e, pct: r => r.target ? r.e / r.target : null,
+    left: r => r.target !== null ? Math.max(0, r.target - r.e) : null, need: r => r.target !== null && daysLeft0 ? Math.max(0, r.target - r.e) / daysLeft0 : null, m: r => r.m};
+  const f = SK[TSORT.key] || SK.pct;
+  rows.sort((x, y) => {
+    if (isBucket(x.name) !== isBucket(y.name)) return isBucket(x.name) ? 1 : -1;
+    const a = f(x), b = f(y);
+    if (a === null || b === null) return a === b ? x.name.localeCompare(y.name) : a === null ? 1 : -1;   // no target: last
+    return (a < b ? -1 : a > b ? 1 : 0) * TSORT.dir || x.name.localeCompare(y.name);
+  });
   const anyT = rows.some(r => r.target !== null);
   $("tgtTip").textContent = anyT ? "Expected (~) = Hits + claims still being checked × the coordinator\u2019s approval rate (last 60 days). Rejected claims count 0. Week 1 = 1–7 … Week 4 = 22–" + M.n + "." : "";
   if (!rows.length){ $("tgtTable").innerHTML = '<tbody><tr><td class="cvempty">No applications or targets for ' + ymLabel(M.ym) + ' yet.</td></tr></tbody>'; $("tgtNote").textContent = ""; return; }
   const daysLeft = Math.max(0, M.n - M.elapsed);
   const curW = M.dayNo ? Math.min(3, Math.floor((M.dayNo - 1) / 7)) : -1;
-  const head = '<thead><tr><th class="cn">Coordinator</th><th>Target</th><th>Achieved<small>expected · Hits</small></th><th>% achieved</th><th>Pending</th><th>Should be</th><th>Status</th><th>Need a day</th>' +
+  const sh = (k, label, cls, title) => '<th class="srt' + (cls ? " " + cls : "") + (TSORT.key === k ? " on" : "") + '" data-k="' + k + '" tabindex="0"' + (title ? ' title="' + title + '"' : '') + '>' + label +
+    '<span class="arr">' + (TSORT.key === k ? (TSORT.dir < 0 ? "▼" : "▲") : "") + '</span></th>';
+  const head = '<thead><tr>' + sh("name", "Coordinator", "cn") + sh("target", "Target") + sh("e", "Achieved<small>expected · Hits</small>") + sh("pct", "% achieved") +
+    sh("left", "Pending") + '<th>Should be</th><th>Status</th>' + sh("need", "Need a day") +
     [0, 1, 2, 3].map(w => { const [a, b] = WEEK_DAYS(M.ym, w); return '<th class="wk' + (w === curW && M.dayNo <= M.n && M.upto === istToday() ? " now" : "") + '">Week ' + (w + 1) + '<small>' + a + '–' + b + '</small></th>'; }).join("") +
-    '<th title="Admissions (Brahmastra Hits)">Adm.</th></tr></thead>';
+    sh("m", "Adm.", "", "Admissions (Brahmastra Hits)") + '</tr></thead>';
   const line = (r, total) => {
     const st = total ? null : statusOf(r, M), p = r.target ? pctN(r.e, r.target) : null, pc = r.target ? pctN(r.a, r.target) : null;
     const exp = r.target !== null ? Math.round(r.target * M.elapsed / M.n) : null, left = r.target !== null ? Math.max(0, r.target - r.e) : null;
@@ -1418,7 +1435,7 @@ function renderTargets(M, admin){
   const noT = rows.filter(r => r.target === null && !isBucket(r.name)).map(r => r.name);
   $("tgtNote").innerHTML = (noT.length ? "No target set for: " + esc(noT.join(", ")) + ". " : "") +
     (rows.some(r => isBucket(r.name)) ? "<b>(No coordinator on the claim)</b> = no Dronacharya chosen and the claimant is not on the duty list; not in the totals. " : "") +
-    (admin ? 'Targets come from the <b>Targets</b> tab of the claims sheet: add next month’s rows there (Month, Coordinator, Target, and optional Week 1–4).' : "");
+    'Sorted by ' + ({name: 'coordinator', target: 'target', e: 'achieved', pct: '% achieved', left: 'pending', need: 'need a day', m: 'admissions'})[TSORT.key] + (TSORT.dir < 0 ? ' (highest first)' : ' (lowest first)') + ': click a heading to sort by it. ' + (admin ? 'Targets come from the <b>Targets</b> tab of the claims sheet: add next month’s rows there (Month, Coordinator, Target, and optional Week 1–4).' : "");
 }
 
 function renderDays(M, admin){
@@ -1485,6 +1502,14 @@ $("csvBtn").addEventListener("click", () => {
 /* ---------- Events ---------- */
 $("cvMonth").addEventListener("change", render);
 
+
+/* Target table: click a heading to sort by it (click again to reverse) */
+function tgtSort(th){
+  const k = th.dataset.k; if (!k) return;
+  TSORT.dir = TSORT.key === k ? -TSORT.dir : (k === "name" ? 1 : -1); TSORT.key = k; render();
+}
+$("tgtTable").addEventListener("click", e => { const th = e.target.closest("th.srt"); if (th) tgtSort(th); });
+$("tgtTable").addEventListener("keydown", e => { const th = e.target.closest("th.srt"); if (th && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); tgtSort(th); } });
 
 /* Coaches (helping hands of a coordinator): shown next to the coordinator's name */
 let COACHES = new Map();
