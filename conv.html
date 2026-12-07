@@ -715,6 +715,8 @@ table.cvt td .of{display:block;font-size:11px;font-weight:400;color:var(--faint)
 table.cvt td.sum .of{display:block;font-size:11px;font-weight:400;color:var(--faint)}
 table.cvt tr.tot th,table.cvt tr.tot td{background:var(--line-2);font-weight:800;border-top:2px solid var(--line)}
 table.cvt tr.tot td.dd{color:var(--ink)}
+table.cvt tr.mine th,table.cvt tr.mine td:not(.dd):not(.wk){background:rgba(232,163,23,.14)!important}
+table.cvt tr.mine th.cn{box-shadow:inset 4px 0 0 var(--wait)}
 table.cvt tr.bucket th.cn{font-style:italic;color:var(--muted)}
 table.cvt .pbar{align-items:stretch;min-width:96px}
 table.cvt .pbar .pv{text-align:center}
@@ -1348,14 +1350,15 @@ function render(){
   previewBarHtml();
   document.querySelectorAll(".cvtop, #cvStats, .cvpanel").forEach(el => el.hidden = false);
   const admin = !!(ACCESS && ACCESS.admin);
-  $("accessNote").innerHTML = admin ? "" : '<div class="accnote">🔒 Signed in as <b>' + esc(ACCESS ? ACCESS.role : "") + '</b>: showing your team’s numbers.</div>';
+  $("accessNote").innerHTML = admin ? "" : '<div class="accnote">🔒 Signed in as <b>' + esc(ACCESS ? ACCESS.role : "") + '</b>: the cards show your team; the tables show every coordinator, with your team highlighted.</div>';
   const M = monthCalc($("cvMonth").value || CV.asOf.slice(0, 7));
   const daysLeft = Math.max(0, M.n - M.elapsed);
   $("cvAsOf").innerHTML = M.upto ? "Counted up to <b>" + dLong(M.upto) + "</b>" + (M.elapsed < M.n ? " · " + daysLeft + " day" + (daysLeft === 1 ? "" : "s") + " left in " + MONTHS_L[+M.ym.slice(5, 7) - 1] : " · month complete")
                                  : "This month hasn’t started yet";
 
   // cards
-  const real = M.list.filter(r => !isBucket(r.name));          // totals leave out (Not in duty list) / (Owner not known)
+  const MINE = ACCESS && ACCESS.mine || "";
+  const real = M.list.filter(r => !isBucket(r.name) && (admin || !MINE || r.k === MINE));   // cards: heads = all teams, coordinator = own team
   const withT = real.filter(r => r.target !== null), T = withT.reduce((s, r) => s + r.target, 0);
   const A = real.reduce((s, r) => s + r.a, 0), Am = real.reduce((s, r) => s + r.m, 0);
   const At = A;
@@ -1381,7 +1384,7 @@ function render(){
 
 function renderTargets(M, admin){
   $("tgtTitleTxt").textContent = ymLabel(M.ym) + " application target";
-  const rows = M.list.filter(r => r.target !== null || r.aAll > 0);
+  const rows = M.list.filter(r => (r.target !== null || r.aAll > 0) && (admin || !isBucket(r.name)));
   const daysLeft0 = Math.max(0, M.n - M.elapsed);
   const SK = {name: r => r.name.toLowerCase(), target: r => r.target, e: r => r.e, pct: r => r.target ? r.e / r.target : null,
     left: r => r.target !== null ? Math.max(0, r.target - r.e) : null, need: r => r.target !== null && daysLeft0 ? Math.max(0, r.target - r.e) / daysLeft0 : null, m: r => r.m};
@@ -1412,7 +1415,7 @@ function renderTargets(M, admin){
       const v = r.we[w], cls = !started ? "fut" : t === null ? "" : v >= t ? "g" : done ? "r" : "y";
       return '<td class="wk ' + cls + '" data-label="Week ' + (w + 1) + '" title="' + (started ? r.wa[w] + ' confirmed Hits' : '') + '">' + (started ? '<b>~' + fmt(v) + '</b>' : '<b>–</b>') + (t !== null ? '<span class="of">/ ' + fmt(t) + '</span>' : "") + '</td>';
     }).join("");
-    return '<tr' + (total ? ' class="tot"' : isBucket(r.name) ? ' class="bucket"' : "") + '><th class="cn" scope="row">' + esc(total ? "Total" : r.name) +
+    return '<tr' + (total ? ' class="tot"' : isBucket(r.name) ? ' class="bucket"' : r.k === (ACCESS && ACCESS.mine) ? ' class="mine"' : "") + '><th class="cn" scope="row">' + esc(total ? "Total" : r.name) +
       (!total && !isBucket(r.name) && coachesOf(r.name).length ? '<small>Coach: ' + esc(coachesOf(r.name).join(", ")) + '</small>' : "") +
       (!total ? '<small class="rate" title="' + (r.rateOwn ? 'Share of this coordinator\u2019s decided Arrow claims (last 60 days) that were approved' : 'Fewer than ' + RATE_MIN + ' decided claims in 60 days: the approval rate of all coordinators is used') + '">' + Math.round(r.rate * 100) + '% approved' + (r.rateOwn ? '' : ' (all teams)') + '</small>' : '') + '</th>' +
       '<td data-label="Target">' + (r.target !== null ? fmt(r.target) : "–") + '</td>' +
@@ -1444,7 +1447,7 @@ function renderDays(M, admin){
   if (!end || end < CV.since){ $("dayTable").innerHTML = '<tbody><tr><td class="cvempty">No full days counted yet.</td></tr></tbody>'; $("dayNote").textContent = ""; return; }
   const dates = [0, 1, 2].map(i => dStr(dUTC(end) - i * DAYMS)).filter(d => d >= CV.since);
   const mon = MONTHS[+M.ym.slice(5, 7) - 1];
-  const rows = M.list.filter(r => r.target !== null || r.aAll || r.mAll || r.saAll || r.smAll);
+  const rows = M.list.filter(r => (r.target !== null || r.aAll || r.mAll || r.saAll || r.smAll) && (admin || !isBucket(r.name)));
   const val = (r, d, ix) => { const m = CV.days.get(d); return m && m.get(r.k) ? m.get(r.k)[ix] : 0; };
   // highest applications on the latest day first (then the month's Hits, then name); unassigned rows last
   rows.sort((x, y) => (isBucket(x.name) - isBucket(y.name)) || (val(y, dates[0], 0) - val(x, dates[0], 0)) || (y.a - x.a) || x.name.localeCompare(y.name));
@@ -1460,7 +1463,7 @@ function renderDays(M, admin){
     if (real){ T.am += r.a; T.as += r.sa; T.mm += r.m; T.ms += r.sm; }
     const a = dates.map((d, i) => { const v = val(r, d, 0); if (real) T.a[i] += v; return '<td class="dd ' + clsA(r, v) + '">' + fmt(v) + '</td>'; }).join("");
     const m = dates.map((d, i) => { const v = val(r, d, 2); if (real) T.m[i] += v; return '<td class="dd ' + clsM(v) + (i ? '' : ' gs') + '">' + fmt(v) + '</td>'; }).join("");
-    return '<tr' + (real ? "" : ' class="bucket"') + '><th class="cn" scope="row">' + esc(r.name) + '</th>' + a +
+    return '<tr' + (!real ? ' class="bucket"' : r.k === (ACCESS && ACCESS.mine) ? ' class="mine"' : "") + '><th class="cn" scope="row">' + esc(r.name) + '</th>' + a +
       '<td class="sum"><b>' + fmt(r.a) + '</b></td><td class="sum">' + fmt(r.sa) + '</td>' + m +
       '<td class="sum"><b>' + fmt(r.m) + '</b></td><td class="sum">' + fmt(r.sm) + '</td></tr>';
   }).join("");
