@@ -1396,7 +1396,7 @@ function renderTargets(M, admin){
     return (a < b ? -1 : a > b ? 1 : 0) * TSORT.dir || x.name.localeCompare(y.name);
   });
   const anyT = rows.some(r => r.target !== null);
-  $("tgtTip").textContent = anyT ? "Expected (~) = Hits + claims still being checked × the coordinator\u2019s approval rate (last 60 days). Rejected claims count 0. Week 1 = 1–7 … Week 4 = 22–" + M.n + "." : "";
+  $("tgtTip").textContent = anyT ? "Expected (~) = Hits + claims still being checked × the coordinator\u2019s approval rate (last 60 days). Rejected claims count 0. Approval % = Hits \u00f7 claims already decided (approved + rejected) in the last 60 days; claims still being checked are left out. Week 1 = 1–7 … Week 4 = 22–" + M.n + "." : "";
   if (!rows.length){ $("tgtTable").innerHTML = '<tbody><tr><td class="cvempty">No applications or targets for ' + ymLabel(M.ym) + ' yet.</td></tr></tbody>'; $("tgtNote").textContent = ""; return; }
   const daysLeft = Math.max(0, M.n - M.elapsed);
   const curW = M.dayNo ? Math.min(3, Math.floor((M.dayNo - 1) / 7)) : -1;
