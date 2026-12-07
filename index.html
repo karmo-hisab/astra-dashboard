@@ -1030,9 +1030,13 @@ function assignTeams(rows){
     const u = uidOf(r.sarathi) || r.sarathi;
     if (!names.has(u)) names.set(u, r.sarathi.replace(/\s*:\s*\d+\s*$/, "").trim());
   }
+  // a blank Sarathi counts as the claimant's own team only if the claimant is a team leader (someone names them as
+  // Sarathi); coordinators and others who left it blank go under "No team leader"
+  const tls = new Set(names.keys());
+  names.set("(no TL)", "No team leader");
   for (const r of rows){
-    r._isTL = !r.sarathi;
-    r._team = r._isTL ? (r.uid || r.name) : (uidOf(r.sarathi) || r.sarathi);
+    r._isTL = !r.sarathi && tls.has(r.uid);
+    r._team = r.sarathi ? (uidOf(r.sarathi) || r.sarathi) : r._isTL ? r.uid : "(no TL)";
     if (!names.has(r._team)) names.set(r._team, r.name || r._team);
   }
   for (const r of rows){
