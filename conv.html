@@ -1195,7 +1195,7 @@ const pctS = v => v === null ? "–" : v + "%";
 /* Coordinators left off this page (owner's choice) */
 const HIDE_COORDS = ["Dr. Pawan Kumar"].map(n => String(n).toLowerCase().replace(/\bdr\.?\s*/g, "").replace(/[^a-z]/g, ""));
 const TSORT = {key: "pct", dir: -1};                           // target table: best % achieved first
-const RATE_MIN = 20;                                         // decided claims needed for a coordinator's own approval rate
+const RATE_MIN = 1;                                          // each coordinator's own approval rate (all teams only when none decided)
 const istToday = () => dStr(Date.now() + 330 * 60000);
 
 /* ---------- Admin "Preview as" (checked on the server) ---------- */
@@ -1417,7 +1417,7 @@ function renderTargets(M, admin){
     }).join("");
     return '<tr' + (total ? ' class="tot"' : isBucket(r.name) ? ' class="bucket"' : r.k === (ACCESS && ACCESS.mine) ? ' class="mine"' : "") + '><th class="cn" scope="row">' + esc(total ? "Total" : r.name) +
       (!total && !isBucket(r.name) && coachesOf(r.name).length ? '<small>Coach: ' + esc(coachesOf(r.name).join(", ")) + '</small>' : "") +
-      (!total ? '<small class="rate" title="' + (r.rateOwn ? 'Share of this coordinator\u2019s decided Arrow claims (last 60 days) that were approved' : 'Fewer than ' + RATE_MIN + ' decided claims in 60 days: the approval rate of all coordinators is used') + '">' + Math.round(r.rate * 100) + '% approved' + (r.rateOwn ? '' : ' (all teams)') + '</small>' : '') + '</th>' +
+      (!total ? '<small class="rate" title="' + (r.rateOwn ? 'Share of this coordinator\u2019s decided Arrow claims (last 60 days) that were approved' : 'No decided claims in 60 days yet: the approval rate of all coordinators is used') + '">' + Math.round(r.rate * 100) + '% approved' + (r.rateOwn ? '' : ' (all teams)') + '</small>' : '') + '</th>' +
       '<td data-label="Target">' + (r.target !== null ? fmt(r.target) : "–") + '</td>' +
       '<td data-label="Achieved"><b>~' + fmt(r.e) + '</b><span class="of">' + fmt(r.a) + ' Hits</span></td>' +
       '<td data-label="% achieved">' + (p !== null ? bar(p, pcls, pc) : "–") + '</td>' +
