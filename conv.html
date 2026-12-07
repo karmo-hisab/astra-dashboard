@@ -1403,6 +1403,8 @@ function renderDays(M, admin){
   const mon = MONTHS[+M.ym.slice(5, 7) - 1];
   const rows = M.list.filter(r => r.target !== null || r.aAll || r.mAll || r.saAll || r.smAll);
   const val = (r, d, ix) => { const m = CV.days.get(d); return m && m.get(r.k) ? m.get(r.k)[ix] : 0; };
+  // highest applications on the latest day first (then the month's Hits, then name); unassigned rows last
+  rows.sort((x, y) => (isBucket(x.name) - isBucket(y.name)) || (val(y, dates[0], 0) - val(x, dates[0], 0)) || (y.a - x.a) || x.name.localeCompare(y.name));
   const clsA = (r, v) => r.target === null || r.target === undefined ? (v > 0 ? "" : "z") : v >= r.target / M.n ? "g" : v > 0 ? "y" : "r";
   const clsM = v => v > 0 ? "g" : "z";
   const cells = first => dates.map((d, i) => '<th class="dd' + (first && !i ? ' gs' : '') + '">' + dLabel(d) + '</th>').join("") +
@@ -1423,7 +1425,7 @@ function renderDays(M, admin){
     '<td class="sum"><b>' + fmt(T.am) + '</b></td><td class="sum">' + fmt(T.as) + '</td>' + T.m.map((v, i) => '<td class="dd' + (i ? '' : ' gs') + '">' + fmt(v) + '</td>').join("") +
     '<td class="sum"><b>' + fmt(T.mm) + '</b></td><td class="sum">' + fmt(T.ms) + '</td></tr>' : "";
   $("dayTable").innerHTML = head + '<tbody>' + (body || '<tr><td class="cvempty">No claims yet.</td></tr>') + foot + '</tbody>';
-  $("dayNote").innerHTML = 'The three days show <b>all claims made that day</b> (Hit, pending or not), newest first; today is left out until it is over. The till-date columns count <b>Hits</b> only (Step 1 and Step 2 approved). ' +
+  $("dayNote").innerHTML = 'Sorted by applications on the latest day. The three days show <b>all claims made that day</b> (Hit, pending or not), newest first; today is left out until it is over. The till-date columns count <b>Hits</b> only (Step 1 and Step 2 approved). ' +
     '<span class="lg g">Green</span> = met the daily pace of the monthly target, <span class="lg y">amber</span> = some, <span class="lg r">red</span> = none.';
 }
 
