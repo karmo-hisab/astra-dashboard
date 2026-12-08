@@ -369,6 +369,12 @@ tbody tr.st3 td:first-child{border-left-color:var(--ok)}
 .ms-none{padding:10px;font-size:13px;color:var(--faint)}
 @media (max-width: 720px){ .ms-panel{position:fixed;left:12px!important;right:12px;top:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px));width:auto;min-width:0;max-width:none;box-sizing:border-box;max-height:60vh;display:flex;flex-direction:column} .ms-panel[hidden]{display:none} .ms-list{max-height:none;flex:1;overflow:auto} }
 .viewright{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cmpseg{display:flex;align-items:center;gap:4px;background:var(--line-2,rgba(127,127,127,.15));border-radius:10px;padding:4px}
+.cmpseg span{font-size:12px;font-weight:600;color:var(--muted);padding:0 6px}
+.cmpseg button{border:none;background:none;border-radius:8px;min-height:32px;padding:0 10px;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer}
+.cmpseg button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(15,26,51,.10)}
+.moved{display:block;font-size:11.5px;color:var(--wait,#B06000);margin-top:2px}
+@media (max-width: 720px){ .cmpseg{width:100%;box-sizing:border-box} .cmpseg button{flex:1 1 auto} }
 .csvbtn{min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap}
 .csvbtn:hover{border-color:var(--accent);color:var(--accent)}
 @media (min-width: 721px){
@@ -822,7 +828,13 @@ td{border-color:var(--line-2)}
       <button type="button" role="tab" data-view="list" aria-selected="true">Lead list</button>
       <button type="button" role="tab" data-view="summary" aria-selected="false">Summary</button>
     </div>
-    <span class="viewright"><span class="resultbar" id="viewCount"></span>
+    <span class="viewright">
+      <span class="cmpseg" id="creditSeg" role="group" aria-label="Lead owner shown" hidden title="Which owner to show when a lead was moved to another counselor after its application was paid">
+        <span>Owner</span>
+        <button type="button" data-credit="cur" aria-pressed="true">Current owner</button>
+        <button type="button" data-credit="pay" aria-pressed="false">Owner at payment</button>
+      </span>
+      <span class="resultbar" id="viewCount"></span>
       <button type="button" class="csvbtn" id="csvBtn" title="Download what is shown (all filters applied) as a CSV file">⬇ Download CSV</button></span>
   </div>
   <div class="viewopts" id="summaryOnly" hidden>
@@ -1104,6 +1116,8 @@ function assignTeams(rows){
 /* Meritto leads marked High Intent = Yes (saved by the 7 AM lead job). The data service sends only the leads this
    person may see: a counselor their own, a team leader their team's, a coordinator / coach their teams', admins all.
    No student details are sent. "Copy Lead Id" asks the data service for ONE lead's Lead Id (checked and logged). */
+let HI_DATA = null, HAS_PAY = false;
+let CREDIT = (() => { try { return localStorage.getItem("hk_credit") === "pay" ? "pay" : "cur"; } catch (_) { return "cur"; } })();
 let TOTALS_OK = false, HI = [], ACCESS = null, view = "list", groupBy = "owner", pg = 1;
 const sortS = {key: "", dir: -1}, sortL = {key: "", dir: 1};
 const DAYMS = 864e5;
@@ -1167,11 +1181,18 @@ function prepare(data){
   for (const r of data.roster || []) who.set(String(r[R.uid]), {name: r[R.name], coord: r[R.coord] || "", tlUid: String(r[R.tlUid] || ""), tlName: r[R.tlName] || ""});
   setCoaches(data.coaches);
   const D = data.dict;
+  HAS_PAY = F.payUid !== undefined;
+  const nameOf = u => !u || u === "UNASSIGNED" ? "Unassigned" : (who.get(u) ? who.get(u).name : "UID " + u);
   return data.rows.map(r => {
-    const uid = String(r[F.uid] || ""), w = who.get(uid), un = !uid || uid === "UNASSIGNED";
+    // owner shown: the current owner, or (toggle) the owner when the application was paid
+    const cur = String(r[F.uid] || ""), pay = HAS_PAY ? String(r[F.payUid] || "") : "";
+    const moved = !!pay && pay !== cur, uid = CREDIT === "pay" && pay ? pay : cur, other = moved ? (uid === pay ? cur : pay) : "";
+    const w = who.get(uid), un = !uid || uid === "UNASSIGNED";
     const tlUid = w ? (w.tlUid || uid) : "", tlName = w ? (w.tlName || (w.tlUid ? "" : w.name)) : "";
     return {
       reg: r[F.reg] || 0, k: r[F.k], uid: un ? "UNASSIGNED" : uid,
+      moved, otherOwner: moved ? nameOf(other) + (other && other !== "UNASSIGNED" ? " (" + other + ")" : "") : "",
+      curOwner: nameOf(cur), payOwner: pay ? nameOf(pay) : "",
       owner: un ? "Unassigned" : (w ? w.name : "UID " + uid), ownerKnown: !!w,
       tlUid: un ? "" : tlUid, tlName: un ? "" : (tlName || (w ? w.name : "")), coord: un ? "" : (w ? w.coord : ""),
       program: D.program[r[F.program]] || "", discipline: D.discipline[r[F.discipline]] || "",
@@ -1186,7 +1207,7 @@ async function load(isBackground){
   setUpdated("Updating…", true); $("refreshBtn").disabled = true;
   try{
     const data = await fetchHI(!isBackground && !HI.length);
-    HI = prepare(data);
+    HI_DATA = data; HI = prepare(data); paintCredit();
     showNotice("", ""); render();
     setUpdated("Data as of " + data.updated, false);
     if (staleHI){ staleHI = false; setTimeout(() => load(true), 50); }
@@ -1314,7 +1335,8 @@ function render(){
       td("Registered on", '<b>' + dateTxt(a.reg) + '</b><small class="subl">' + timeTxt(a.reg) + ' · ' + agoTxt(a.reg) + '</small>') +
       td("Program", esc(a.program || "–")) + td("Discipline", esc(a.discipline || "–")) + td("Traffic channel", esc(a.channel || "–")) + td("Publisher", esc(a.publisher || "–")) +
       td("Lead owner", a.uid === "UNASSIGNED" ? '<span class="tagx wait">Unassigned</span>'
-        : '<span class="who"><b>' + esc(a.owner) + '</b><small>UID ' + esc(a.uid) + (a.coord ? " · " + esc(a.coord) : "") + '</small></span>') +
+        : '<span class="who"><b>' + esc(a.owner) + '</b><small>UID ' + esc(a.uid) + (a.coord ? " · " + esc(a.coord) : "") + '</small>' +
+          (a.moved ? '<span class="moved">' + (CREDIT === "pay" ? "Now with " : "At payment: ") + esc(a.otherOwner) + '</span>' : '') + '</span>') +
       td("Payment approved", a.paid ? '<span class="tagx ok">Approved</span>' + (a.paidOn ? '<small class="subl">' + dateTxt(a.paidOn) + '</small>' : "") : '<span class="tagx wait">Not yet</span>') +
       td("Enrolment", a.enrolled ? '<span class="tagx ok">Enrolled</span>' + (a.enrolledOn ? '<small class="subl">' + dateTxt(a.enrolledOn) + '</small>' : "") : '<span class="na">' + (a.paid ? "Not yet" : "–") + '</span>') +
       td("Lead Id", canCopy ? '<div class="lidcell"><code class="lid" data-k="' + esc(a.k) + '">' + esc(LID.get(a.k) || "Loading…") + '</code>' +
@@ -1417,10 +1439,10 @@ async function csvDownload(){
       btn.disabled = false; btn.textContent = label; paintIds();
     }
     head = ["Registered on", "Time", "Program", "Discipline", "Traffic channel", "Publisher", "Lead owner", "Owner UID", "Team leader", "Coordinator", "Coach",
-            "Payment approved", "Payment date", "Enrolment", "Enrolment date", "Lead Id"];
+            "Payment approved", "Payment date", "Enrolment", "Enrolment date", "Current owner", "Owner at payment", "Lead Id"];
     lines = LIST_ROWS.map(a => [dateTxt(a.reg), timeTxt(a.reg), a.program, a.discipline, a.channel, a.publisher, a.uid === "UNASSIGNED" ? "Unassigned" : a.owner,
             a.uid === "UNASSIGNED" ? "" : a.uid, a.tlName, a.coord, coachesOf(a.coord).join(", "), a.paidStat, a.paidOn ? dateTxt(a.paidOn) : "",
-            a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : "", LID.get(a.k) || ""]);
+            a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : "", a.curOwner, a.payOwner, LID.get(a.k) || ""]);
     name = "high-intent-leads";
   }
   const csv = "﻿" + [head.map(q).join(",")].concat(lines.map(l => l.map(q).join(","))).join("\r\n");
@@ -1428,6 +1450,17 @@ async function csvDownload(){
   const link = document.createElement("a"); link.href = url; link.download = name + "_" + new Date().toISOString().slice(0, 10) + ".csv";
   document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+/* ---------- Owner shown: current owner or owner at payment ---------- */
+function paintCredit(){
+  $("creditSeg").hidden = !HAS_PAY;
+  document.querySelectorAll("#creditSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.credit === CREDIT ? "true" : "false"));
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("#creditSeg button"); if (!b || !HI_DATA || b.dataset.credit === CREDIT) return;
+  CREDIT = b.dataset.credit; try { localStorage.setItem("hk_credit", CREDIT); } catch (_) {}
+  HI = prepare(HI_DATA); paintCredit(); pg = 1; render();
+});
 
 /* ---------- Events ---------- */
 $("csvBtn").addEventListener("click", csvDownload);
