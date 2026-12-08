@@ -1434,7 +1434,7 @@ function renderTargets(M, admin){
     const weeks = [0, 1, 2, 3].map(w => {
       const t = total ? r.wt[w] : weekTarget(r, w), [, e] = WEEK_DAYS(M.ym, w), done = M.elapsed >= e, started = M.dayNo >= w * 7 + 1;
       const v = r.we[w], cls = !started ? "fut" : t === null ? "" : v >= t ? "g" : done ? "r" : "y";
-      return '<td class="wk ' + cls + '" data-label="Week ' + (w + 1) + '" title="' + (started ? r.wa[w] + ' approved' : '') + '">' + (started ? '<b>~' + fmt(v) + '</b>' : '<b>–</b>') + (t !== null ? '<span class="of">/ ' + fmt(t) + '</span>' : "") + '</td>';
+      return '<td class="wk ' + cls + '" data-label="Week ' + (w + 1) + '" title="' + (started ? r.wa[w] + ' approved' : '') + '">' + (started ? '<b>' + (t ? pctS(pctN(v, t)) : '~' + fmt(v)) + '</b>' : '<b>–</b>') + (t !== null ? '<span class="of">' + (started ? '~' + fmt(v) + ' ' : '') + '/ ' + fmt(t) + '</span>' : "") + '</td>';
     }).join("");
     return '<tr' + (total ? ' class="tot"' : isBucket(r.name) ? ' class="bucket"' : r.k === (ACCESS && ACCESS.mine) ? ' class="mine"' : "") + '><th class="cn" scope="row">' + esc(total ? "Total" : r.name) +
       (!total ? '<small class="rate" title="' + (r.rateOwn ? 'Approved \u00f7 decided Arrow claims of this coordinator, last 60 days' : 'No decided claims in 60 days yet: the approval rate of all coordinators is used') + '">' + pctS(pctN(r.rate, 1)) + ' approval' + (r.rateOwn ? '' : ' (all teams)') + '</small>' : '') +
