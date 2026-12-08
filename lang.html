@@ -855,6 +855,7 @@ dialog textarea{width:100%;min-height:64px;border:1px solid var(--line);border-r
         <label class="f">Status<select id="fStatus">
           <option value="">All</option><option value="Pending">Pending</option><option value="Done">Follow-up done</option><option value="Unassigned">Unassigned</option><option value="LP">LPUNEST paid</option>
         </select></label>
+        <label class="f" title="Outcome the counselor marked when closing the case">Disposition<select id="fDisp"></select></label>
       </div>
     </div>
     <div class="frow">
@@ -1087,21 +1088,22 @@ function buildOptions(){
   fillSelect("fLang", uniq(CASES.map(c => c.lang).concat(TEAM.map(t => t.lang))));
   fillSelect("fCoord", uniq(CASES.map(c => c.coord)));
   fillSelect("fCoun", uniq(CASES.map(c => c.counselor)));
+  fillSelect("fDisp", uniq(OUTCOMES.concat(CASES.map(c => c.status === "Done" ? c.outcome : ""))));
   const ppl = new Map(); TEAM.forEach(t => { const p = ppl.get(t.uid) || {uid: t.uid, name: t.name, langs: []}; p.langs.push(t.lang); ppl.set(t.uid, p); });
   $("lvUid").innerHTML = '<option value="">Choose…</option>' + [...ppl.values()].sort((a, b) => a.name.localeCompare(b.name))
     .map(p => '<option value="' + esc(p.uid) + '">' + esc(p.name) + ' : ' + esc(p.uid) + ' (' + esc(p.langs.join(", ")) + ')</option>').join("");
 }
 function filtered(){
-  const L = $("fLang").value, Co = $("fCoord").value, Cn = $("fCoun").value, S = $("fStatus").value;
+  const L = $("fLang").value, Co = $("fCoord").value, Cn = $("fCoun").value, S = $("fStatus").value, Dp = $("fDisp").value;
   const f = $("dFrom").value, t = $("dTo").value, q = $("q").value.trim().toLowerCase();
-  return CASES.filter(c => (!L || c.lang === L) && (!Co || c.coord === Co) && (!Cn || c.counselor === Cn) && (!S || (S === "LP" ? c.lp === "Yes" : c.status === S)) &&
+  return CASES.filter(c => (!L || c.lang === L) && (!Co || c.coord === Co) && (!Cn || c.counselor === Cn) && (!S || (S === "LP" ? c.lp === "Yes" : c.status === S)) && (!Dp || (c.status === "Done" && c.outcome === Dp)) &&
     (!f || c._day >= f) && (!t || c._day <= t) && (!q || c._search.includes(q)));
 }
-["fLang","fCoord","fCoun","fStatus","dFrom","dTo"].forEach(id => $(id).addEventListener("change", () => { pg = 1; render(); }));
+["fLang","fCoord","fCoun","fStatus","fDisp","dFrom","dTo"].forEach(id => $(id).addEventListener("change", () => { pg = 1; render(); }));
 $("q").addEventListener("input", () => { pg = 1; render(); });
-$("resetBtn").addEventListener("click", () => { ["fLang","fCoord","fCoun","fStatus","dFrom","dTo","q"].forEach(id => $(id).value = ""); pg = 1; render(); });
+$("resetBtn").addEventListener("click", () => { ["fLang","fCoord","fCoun","fStatus","fDisp","dFrom","dTo","q"].forEach(id => $(id).value = ""); pg = 1; render(); });
 /* Drill-down from Summary: remember the filters before it, and put them back when returning to Summary */
-const FILTER_IDS = ["fLang","fCoord","fCoun","fStatus","dFrom","dTo","q"];
+const FILTER_IDS = ["fLang","fCoord","fCoun","fStatus","fDisp","dFrom","dTo","q"];
 let DRILL = null;
 function backToSummary(){ document.querySelector('[data-view="summary"]').click(); }
 document.querySelectorAll(".seg [data-view]").forEach(b => b.addEventListener("click", () => {
@@ -1173,17 +1175,17 @@ function lpTag(c){
 const fmtDay = d => d ? new Date(d + "T00:00:00").toLocaleDateString("en-IN", {day:"2-digit", month:"short", year:"numeric"}) : "";
 function statusCell(c){ return statusCore(c) + lpTag(c); }
 function statusCore(c){
-  if (c.status === "Done") return '<span class="tag ok">' + icon("hit") + 'Done</span><span class="reason">' + esc(c.outcome || "") + (c.fuRemarks ? " · " + esc(c.fuRemarks) : "") + '<br>' + when(c.doneAt) + '</span>';
+  if (c.status === "Done") return '<span class="tag ok">' + icon("hit") + 'Done</span><span class="reason">' + when(c.doneAt) + '</span>';
   if (c.status === "Unassigned") return '<span class="tag bad">' + icon("miss") + 'Unassigned</span><span class="reason">' + esc(c.note || "") + '</span>';
   return '<span class="tag wait">' + icon("pending") + 'Pending</span><span class="age' + (c._age >= 24 ? " old" : "") + '">for ' + ageTxt(c._age) + '</span>';
 }
 function renderCases(rows){
   const list = rows.slice().sort((a, b) => sortL.key === "at" ? (a._at - b._at) * sortL.dir : cmp(a, b, sortL.key, sortL.dir));
-  const cols = [["id","Case"],["at","Received"],["lang","Language"],["counselor","Counselor"],["coord","Coordinator"],["status","Status"],["act",""]];
+  const cols = [["id","Case"],["at","Received"],["lang","Language"],["counselor","Counselor"],["coord","Coordinator"],["status","Status"],["outcome","Disposition"],["act",""]];
   head(cols, sortL);
   $("viewCount").innerHTML = (DRILL ? '<button type="button" class="linkbtn" id="backSum">◀ Back to Summary</button> &nbsp;' : "") + fmt(list.length) + " case" + (list.length === 1 ? "" : "s");
   if (DRILL) $("backSum").addEventListener("click", backToSummary);
-  SHOWN = {cols: ["Case ID","Received","Language","Remarks","Requested by","Counselor","Coordinator","Status","Outcome","Follow-up remarks","Done at","LPUNEST paid","LPUNEST date","Credit basis"],
+  SHOWN = {cols: ["Case ID","Received","Language","Remarks","Requested by","Counselor","Coordinator","Status","Disposition","Follow-up remarks","Done at","LPUNEST paid","LPUNEST date","Credit basis"],
            rows: list.map(c => [c.id, when(c.at), c.lang, c.remarks, c.by, c.counselor, c.coord, c.status, c.outcome, c.fuRemarks, c.doneAt ? when(c.doneAt) : "", c.lp, c.lpDate, c.lpBasis])};
   const shown = page(list);
   $("tbody").innerHTML = shown.length ? shown.map(c => {
@@ -1197,8 +1199,9 @@ function renderCases(rows){
       td("Counselor", c.counselor ? '<span class="who"><b>' + esc(c.counselor) + '</b><small>' + esc(c.uid) + '</small></span>' : "–") +
       td("Coordinator", esc(c.coord || "–")) +
       td("Status", statusCell(c)) +
+      td("Disposition", c.status === "Done" && c.outcome ? '<b>' + esc(c.outcome) + '</b>' + (c.fuRemarks ? '<span class="reason">' + esc(c.fuRemarks) + '</span>' : '') : '<span class="na">–</span>') +
       td("", '<div class="acts">' + acts.join("") + '</div>') + '</tr>';
-  }).join("") : '<tr><td colspan="7" class="empty">No cases for these filters.</td></tr>';
+  }).join("") : '<tr><td colspan="8" class="empty">No cases for these filters.</td></tr>';
 }
 
 function renderSummary(rows){

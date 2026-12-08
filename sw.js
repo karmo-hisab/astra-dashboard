@@ -2,7 +2,7 @@
    Pages: asks GitHub for the newest version, but waits at most ~1 second;
    if GitHub is slow, the saved copy is shown (the newer one is saved for next time).
    Claims and application data are never stored here (they come from the secure data service). */
-const CACHE = "hisab-kitab-v16";
+const CACHE = "hisab-kitab-v17";
 const FILES = ["./", "./index.html", "./teams.html", "./structure.html", "./apps.html", "./highintent.html", "./conv.html", "./nav.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 const WAIT_MS = 1000;
 
