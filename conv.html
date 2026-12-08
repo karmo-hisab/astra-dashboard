@@ -674,7 +674,7 @@ td{border-color:var(--line-2)}
 .cvtop .f.inline{min-width:200px;max-width:260px}
 .cvtop .tip b{color:var(--ink)}
 .cvright{margin-left:auto}
-.cvstats{grid-template-columns:repeat(6,1fr)!important}
+.cvstats{grid-template-columns:repeat(5,1fr)!important}
 .stat.behind .big{color:var(--wait)}
 .cvpanel{padding:16px 18px 12px;margin-bottom:18px}
 .cvhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:10px}
@@ -900,7 +900,6 @@ table.cvt th,table.cvt td{display:table-cell!important} table.cvt td::before,tab
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg><span id="kShouldLbl">Should be at</span></h2><div class="big" id="kShould">–</div><div class="sub" id="kShouldSub">&nbsp;</div></div>
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-pending"/></svg>Needed per day</h2><div class="big" id="kLeft">–</div><div class="sub" id="kLeftSub">&nbsp;</div></div>
     <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-admission"/></svg>Admissions</h2><div class="big" id="kAdm">–</div><div class="sub" id="kAdmSub">&nbsp;</div></div>
-    <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Session till date</h2><div class="big" id="kSess">–</div><div class="sub" id="kSessSub">&nbsp;</div></div>
   </section>
 
   <section class="panel cvpanel" aria-labelledby="tgtTitle">
@@ -1392,8 +1391,6 @@ function render(){
   $("kLeftSub").innerHTML = !T ? "&nbsp;" : !left ? "Target achieved 🎉" : daysLeft ? "for the remaining " + daysLeft + " day" + (daysLeft === 1 ? "" : "s") + " to reach " + fmt(T) : "Month over";
   $("kAdm").textContent = fmt(Am);
   $("kAdmSub").textContent = "Brahmastra Hits this month · " + fmt(Mall) + " claims in all";
-  $("kSess").textContent = fmt(SA);
-  $("kSessSub").textContent = "Arrow Hits since " + dLong(CV.since) + " · Brahmastra Hits " + fmt(SM);
   $("kShould").parentElement.className = "stat " + (T && E < exp ? "behind" : "ok");
 
   renderTargets(M, admin);
