@@ -1441,7 +1441,7 @@ function renderTargets(M, admin){
       (!total && !isBucket(r.name) && coachesOf(r.name).length ? '<small>Coach: ' + esc(coachesOf(r.name).join(", ")) + '</small>' : "") + '</th>' +
       '<td data-label="Month target">' + (r.target !== null ? fmt(r.target) : "–") + '</td>' +
       '<td data-label="Achieved"><b>~' + fmt(r.e) + '</b><span class="of">' + fmt(r.a) + ' approved + ' + fmt(r.e - r.a) + ' likely<br>(' + fmt(r.wait) + ' pending' + (total ? '' : ' × ' + pctS(pctN(r.rate, 1))) + ')</span></td>' +
-      '<td data-label="% of month target">' + (p !== null ? bar(p, pcls, pc) : "–") + '</td>' +
+      '<td data-label="% of month target">' + (p !== null ? bar(p, pcls) : "–") + '</td>' +
       '<td data-label="Should be at">' + (sb !== null ? fmt(sb) : "–") + '</td>' +
       '<td data-label="% achieved">' + (sp !== null ? '<b class="' + (sp >= 100 ? "okt" : sp >= 80 ? "midt" : "badt") + '">' + pctS(sp) + '</b>' : "–") + '</td>' +
       '<td data-label="Gap">' + (gap === null ? "–" : gap >= 0 ? '<b class="okt">+' + fmt(gap) + '</b>' : '<b class="badt">' + fmt(gap) + '</b>') + '</td>' +
