@@ -1389,7 +1389,7 @@ function render(){
   $("kShould").textContent = T ? fmt(exp) : "–";
   $("kShouldSub").innerHTML = !T ? "&nbsp;" : "Achieved ~" + fmt(E) + " (" + pctS(pctN(E, exp)) + " of it)<br>" + (E >= exp ? '<b class="okt">Ahead by ' + fmt(E - exp) + '</b>' : '<b class="badt">Short by ' + fmt(exp - E) + '</b>');
   $("kLeft").textContent = !T ? "–" : !left ? "0" : daysLeft ? fmt(perDay) : "–";
-  $("kLeftSub").innerHTML = !T ? "&nbsp;" : !left ? "Target achieved 🎉" : daysLeft ? (heads ? "<b>" + (Math.round(perDay / heads * 10) / 10) + " per counselor</b> a day (" + fmt(heads) + " counselors)<br>" : "") + "for the remaining " + daysLeft + " day" + (daysLeft === 1 ? "" : "s") + " to reach " + fmt(T) : "Month over";
+  $("kLeftSub").innerHTML = !T ? "&nbsp;" : !left ? "Target achieved 🎉" : daysLeft ? "for the remaining " + daysLeft + " day" + (daysLeft === 1 ? "" : "s") + " to reach " + fmt(T) : "Month over";
   $("kAdm").textContent = fmt(Am);
   $("kAdmSub").textContent = "Brahmastra Hits this month · " + fmt(Mall) + " claims in all";
   $("kSess").textContent = fmt(SA);
@@ -1445,7 +1445,7 @@ function renderTargets(M, admin){
       '<td data-label="Should be at">' + (sb !== null ? fmt(sb) : "–") + '</td>' +
       '<td data-label="% achieved">' + (sp !== null ? '<b class="' + (sp >= 100 ? "okt" : sp >= 80 ? "midt" : "badt") + '">' + pctS(sp) + '</b>' : "–") + '</td>' +
       '<td data-label="Gap">' + (gap === null ? "–" : gap >= 0 ? '<b class="okt">+' + fmt(gap) + '</b>' : '<b class="badt">' + fmt(gap) + '</b>') + '</td>' +
-      '<td data-label="Needed per day">' + (need ? '<b>' + fmt(need) + '</b>' + (heads ? '<span class="of">' + (Math.round(need / heads * 10) / 10) + ' per counselor (' + heads + ')</span>' : '') : left === 0 ? '<span class="okt">0 ✓</span>' : "–") + '</td>' +
+      '<td data-label="Needed per day">' + (need ? '<b>' + fmt(need) + '</b>' : left === 0 ? '<span class="okt">0 ✓</span>' : "–") + '</td>' +
       weeks + '</tr>';
   };
   let body = rows.map(r => line(r, false)).join("");
