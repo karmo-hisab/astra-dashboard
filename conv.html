@@ -674,7 +674,7 @@ td{border-color:var(--line-2)}
 .cvtop .f.inline{min-width:200px;max-width:260px}
 .cvtop .tip b{color:var(--ink)}
 .cvright{margin-left:auto}
-.cvstats{grid-template-columns:repeat(5,1fr)!important}
+.cvstats{grid-template-columns:repeat(6,1fr)!important}
 .stat.behind .big{color:var(--wait)}
 .cvpanel{padding:16px 18px 12px;margin-bottom:18px}
 .cvhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:10px}
@@ -724,6 +724,8 @@ table.cvt .pbar .pt{width:100%}
 .stt{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;border:1px solid currentColor}
 .stt.g{color:var(--ok);background:var(--ok-bg)} .stt.y{color:var(--wait);background:var(--wait-bg)} .stt.r{color:var(--bad);background:var(--bad-bg)} .stt.n{color:var(--faint)}
 .okt{color:var(--ok);font-weight:700}
+.badt{color:var(--bad);font-weight:700}
+.midt{color:var(--wait);font-weight:700}
 table.cvt thead th.srt{cursor:pointer;user-select:none}
 table.cvt thead th.srt:hover,table.cvt thead th.srt.on{color:#FFD58A}
 table.cvt thead th .arr{font-size:9px;margin-left:3px}
@@ -893,9 +895,10 @@ table.cvt th,table.cvt td{display:table-cell!important} table.cvt td::before,tab
   </div>
 
   <section class="stats cvstats" id="cvStats" aria-label="Month summary">
-    <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-hit"/></svg>Target</h2><div class="big" id="kTarget">–</div><div class="sub" id="kTargetSub">&nbsp;</div></div>
-    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>Achieved</h2><div class="big" id="kDone">–</div><div class="sub" id="kDoneSub">&nbsp;</div></div>
-    <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-pending"/></svg>Pending</h2><div class="big" id="kLeft">–</div><div class="sub" id="kLeftSub">&nbsp;</div></div>
+    <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-hit"/></svg>Month target</h2><div class="big" id="kTarget">–</div><div class="sub" id="kTargetSub">&nbsp;</div></div>
+    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>Achieved*</h2><div class="big" id="kDone">–</div><div class="sub" id="kDoneSub">&nbsp;</div></div>
+    <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg><span id="kShouldLbl">Should be at</span></h2><div class="big" id="kShould">–</div><div class="sub" id="kShouldSub">&nbsp;</div></div>
+    <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-pending"/></svg>Needed per day</h2><div class="big" id="kLeft">–</div><div class="sub" id="kLeftSub">&nbsp;</div></div>
     <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-admission"/></svg>Admissions</h2><div class="big" id="kAdm">–</div><div class="sub" id="kAdmSub">&nbsp;</div></div>
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Session till date</h2><div class="big" id="kSess">–</div><div class="sub" id="kSessSub">&nbsp;</div></div>
   </section>
@@ -1255,7 +1258,8 @@ function prepare(d){
     const c = dec.get(k) || [0, 0]; c[0] += v[1]; c[1] += v[4]; dec.set(k, c); if (!isBucket(k)){ H += v[1]; X += v[4]; } }); });
   const allRate = H + X ? H / (H + X) : 1;
   const rates = new Map(); dec.forEach((c, k) => rates.set(k, c[0] + c[1] >= RATE_MIN ? {rate: c[0] / (c[0] + c[1]), own: true, n: c[0] + c[1]} : {rate: allRate, own: false, n: c[0] + c[1]}));
-  return {since: d.since, targets, days, names, asOf, updated: d.updated, rates, allRate};
+  const sizes = new Map((d.sizes || []).map(x => [nameKey(x[0]), x[1]]));   // counselors per coordinator (duty list)
+  return {since: d.since, targets, days, names, asOf, updated: d.updated, rates, allRate, sizes};
 }
 async function load(isBackground){
   if (!isBackground && !CV) showNotice("load", "Loading conversions…<div class='bar'><i></i></div>");
@@ -1332,6 +1336,15 @@ function weekTarget(r, w){
   if (r.target === null) return null;
   const base = Math.floor(r.target / 4); return w < 3 ? base : r.target - base * 3;
 }
+// Should be at (by yesterday): the weekly targets added up, the current week counted day by day
+function shouldBy(r, M){
+  if (r.target === null) return null;
+  const d = Math.min(M.elapsed, M.n); if (d <= 0) return 0;
+  const wi = Math.min(3, Math.floor((d - 1) / 7)), wl = wi < 3 ? 7 : M.n - 21; let s = 0;
+  for (let w = 0; w < wi; w++) s += weekTarget(r, w) || 0;
+  return Math.round(s + (weekTarget(r, wi) || 0) * (d - wi * 7) / wl);
+}
+const teamSize = r => (CV.sizes && CV.sizes.get(nameKey(r.name))) || 0;
 function statusOf(r, M){
   if (r.target === null) return {cls: "n", txt: "No target"};
   if (r.a >= r.target) return {cls: "g", txt: "Target achieved"};
@@ -1342,7 +1355,7 @@ function statusOf(r, M){
   return {cls: r.e >= exp * 0.8 ? "y" : "r", txt: "Behind by " + fmt(-gap)};
 }
 const bar = (v, cls, conf) => '<span class="pbar ' + cls + '"><span class="pv">' + pctS(v) + '</span><span class="pt"><span style="width:' + Math.min(100, v || 0) + '%"></span>' +
-  (conf !== undefined ? '<i style="width:' + Math.min(100, conf || 0) + '%"></i>' : '') + '</span>' + (conf !== undefined ? '<span class="pc">' + pctS(conf) + ' confirmed</span>' : '') + '</span>';
+  (conf !== undefined ? '<i style="width:' + Math.min(100, conf || 0) + '%"></i>' : '') + '</span>' + (conf !== undefined ? '<span class="pc">' + pctS(conf) + ' approved</span>' : '') + '</span>';
 
 /* ---------- Render ---------- */
 function render(){
@@ -1364,19 +1377,24 @@ function render(){
   const At = A;
   const SA = real.reduce((s, r) => s + r.sa, 0), SM = real.reduce((s, r) => s + r.sm, 0);
   const E = real.reduce((s, r) => s + r.e, 0), Wt = real.reduce((s, r) => s + r.wait, 0);
-  const exp = T ? Math.round(T * M.elapsed / M.n) : 0, left = Math.max(0, T - E);
+  const exp = withT.reduce((s, r) => s + shouldBy(r, M), 0), left = Math.max(0, T - E);
+  const byLbl = M.elapsed > 0 ? "by " + +dStr(dUTC(M.first) + (M.elapsed - 1) * DAYMS).slice(8, 10) + " " + MONTHS[+M.ym.slice(5, 7) - 1] : "";
+  const heads = withT.reduce((s, r) => s + teamSize(r), 0), perDay = daysLeft ? Math.ceil(left / daysLeft) : 0;
   $("kTarget").textContent = T ? fmt(T) : "–";
-  $("kTargetSub").textContent = T ? (withT.length === 1 ? "this month" : withT.length + " coordinators") + " · " + fmt(Math.ceil(T / M.n)) + " a day" : "No target set for this month";
-  $("kDone").innerHTML = "~" + fmt(E) + ' <small class="conf">' + fmt(A) + ' confirmed</small>';
+  $("kTargetSub").innerHTML = T ? "<b>" + pctS(pctN(E, T)) + "</b> achieved · " + pctS(pctN(M.elapsed, M.n)) + " of the month gone" : "No target set for this month";
+  $("kDone").textContent = "~" + fmt(E);
   const Aall = real.reduce((s, r) => s + r.aAll, 0), Mall = real.reduce((s, r) => s + r.mAll, 0);
-  $("kDoneSub").innerHTML = (T ? "<b>" + pctS(pctN(E, T)) + "</b> of target expected · should be " + fmt(exp) + " by now" : "expected this month") + "<br>" + fmt(Wt) + " claims still being checked × " + Math.round(CV.allRate * 100) + "% approval";
-  $("kLeft").textContent = T ? fmt(left) : "–";
-  $("kLeftSub").innerHTML = !T ? "&nbsp;" : !left ? "Target achieved 🎉" : daysLeft ? "Need <b>" + fmt(Math.ceil(left / daysLeft)) + " a day</b> for " + daysLeft + " day" + (daysLeft === 1 ? "" : "s") : "Month over";
+  $("kDoneSub").innerHTML = fmt(A) + " approved + " + fmt(E - A) + " likely<br>(" + fmt(Wt) + " pending verification × " + pctS(Wt ? pctN(E - A, Wt) : null) + " approval)";
+  $("kShouldLbl").textContent = "Should be at " + byLbl;
+  $("kShould").textContent = T ? fmt(exp) : "–";
+  $("kShouldSub").innerHTML = !T ? "&nbsp;" : "Achieved ~" + fmt(E) + " (" + pctS(pctN(E, exp)) + " of it)<br>" + (E >= exp ? '<b class="okt">Ahead by ' + fmt(E - exp) + '</b>' : '<b class="badt">Short by ' + fmt(exp - E) + '</b>');
+  $("kLeft").textContent = !T ? "–" : !left ? "0" : daysLeft ? fmt(perDay) : "–";
+  $("kLeftSub").innerHTML = !T ? "&nbsp;" : !left ? "Target achieved 🎉" : daysLeft ? (heads ? "<b>" + (Math.round(perDay / heads * 10) / 10) + " per counselor</b> a day (" + fmt(heads) + " counselors)<br>" : "") + "for the remaining " + daysLeft + " day" + (daysLeft === 1 ? "" : "s") + " to reach " + fmt(T) : "Month over";
   $("kAdm").textContent = fmt(Am);
   $("kAdmSub").textContent = "Brahmastra Hits this month · " + fmt(Mall) + " claims in all";
   $("kSess").textContent = fmt(SA);
   $("kSessSub").textContent = "Arrow Hits since " + dLong(CV.since) + " · Brahmastra Hits " + fmt(SM);
-  $("kDone").parentElement.className = "stat " + (T && E < exp ? "behind" : "ok");
+  $("kShould").parentElement.className = "stat " + (T && E < exp ? "behind" : "ok");
 
   renderTargets(M, admin);
   renderDays(M, admin);
@@ -1387,7 +1405,8 @@ function renderTargets(M, admin){
   const rows = M.list.filter(r => (r.target !== null || r.aAll > 0) && (admin || !isBucket(r.name)));
   const daysLeft0 = Math.max(0, M.n - M.elapsed);
   const SK = {name: r => r.name.toLowerCase(), target: r => r.target, e: r => r.e, pct: r => r.target ? r.e / r.target : null,
-    left: r => r.target !== null ? Math.max(0, r.target - r.e) : null, need: r => r.target !== null && daysLeft0 ? Math.max(0, r.target - r.e) / daysLeft0 : null, m: r => r.m};
+    should: r => shouldBy(r, M), spct: r => { const x = shouldBy(r, M); return x ? r.e / x : null; }, gap: r => r.target !== null ? r.e - shouldBy(r, M) : null,
+    need: r => r.target !== null && daysLeft0 ? Math.max(0, r.target - r.e) / daysLeft0 : null};
   const f = SK[TSORT.key] || SK.pct;
   rows.sort((x, y) => {
     if (isBucket(x.name) !== isBucket(y.name)) return isBucket(x.name) ? 1 : -1;
@@ -1396,41 +1415,43 @@ function renderTargets(M, admin){
     return (a < b ? -1 : a > b ? 1 : 0) * TSORT.dir || x.name.localeCompare(y.name);
   });
   const anyT = rows.some(r => r.target !== null);
-  $("tgtTip").textContent = anyT ? "Expected (~) = Hits + claims still being checked × the coordinator\u2019s approval rate (last 60 days). Rejected claims count 0. Approval % = Hits \u00f7 claims already decided (approved + rejected) in the last 60 days; claims still being checked are left out. Week 1 = 1–7 … Week 4 = 22–" + M.n + "." : "";
+  $("tgtTip").textContent = anyT ? "* Achieved = claims approved at both steps + claims pending verification × that coordinator\u2019s approval % (approved \u00f7 decided claims, last 60 days). Should be at = the weekly targets added up to yesterday (the current week counted day by day). Needed per day = (month target \u2212 achieved) \u00f7 days left. Week 1 = 1–7 … Week 4 = 22–" + M.n + "." : "";
   if (!rows.length){ $("tgtTable").innerHTML = '<tbody><tr><td class="cvempty">No applications or targets for ' + ymLabel(M.ym) + ' yet.</td></tr></tbody>'; $("tgtNote").textContent = ""; return; }
   const daysLeft = Math.max(0, M.n - M.elapsed);
   const curW = M.dayNo ? Math.min(3, Math.floor((M.dayNo - 1) / 7)) : -1;
   const sh = (k, label, cls, title) => '<th class="srt' + (cls ? " " + cls : "") + (TSORT.key === k ? " on" : "") + '" data-k="' + k + '" tabindex="0"' + (title ? ' title="' + title + '"' : '') + '>' + label +
     '<span class="arr">' + (TSORT.key === k ? (TSORT.dir < 0 ? "▼" : "▲") : "") + '</span></th>';
-  const head = '<thead><tr>' + sh("name", "Coordinator", "cn") + sh("target", "Target") + sh("e", "Achieved<small>expected · Hits</small>") + sh("pct", "% achieved") +
-    sh("left", "Pending") + '<th>Should be</th><th>Status</th>' + sh("need", "Need a day") +
-    [0, 1, 2, 3].map(w => { const [a, b] = WEEK_DAYS(M.ym, w); return '<th class="wk' + (w === curW && M.dayNo <= M.n && M.upto === istToday() ? " now" : "") + '">Week ' + (w + 1) + '<small>' + a + '–' + b + '</small></th>'; }).join("") +
-    sh("m", "Adm.", "", "Admissions (Brahmastra Hits)") + '</tr></thead>';
+  const byL = M.elapsed > 0 ? "by " + +dStr(dUTC(M.first) + (M.elapsed - 1) * DAYMS).slice(8, 10) + " " + MONTHS[+M.ym.slice(5, 7) - 1] : "";
+  const head = '<thead><tr>' + sh("name", "Coordinator<small>approval %</small>", "cn") + sh("target", "Month target") + sh("e", "Achieved*<small>approved + (pending × approval %)</small>") + sh("pct", "% of month target") +
+    sh("should", "Should be at<small>" + byL + "</small>") + sh("spct", "% achieved<small>of should be at</small>") + sh("gap", "Gap<small>achieved − should be</small>") + sh("need", "Needed per day<small>rest of month</small>") +
+    [0, 1, 2, 3].map(w => { const [a, b] = WEEK_DAYS(M.ym, w); return '<th class="wk' + (w === curW && M.dayNo <= M.n && M.upto === istToday() ? " now" : "") + '">Week ' + (w + 1) + '<small>' + a + '–' + b + '</small></th>'; }).join("") + '</tr></thead>';
   const line = (r, total) => {
-    const st = total ? null : statusOf(r, M), p = r.target ? pctN(r.e, r.target) : null, pc = r.target ? pctN(r.a, r.target) : null;
-    const exp = r.target !== null ? Math.round(r.target * M.elapsed / M.n) : null, left = r.target !== null ? Math.max(0, r.target - r.e) : null;
-    const pcls = p === null ? "n" : p >= 100 ? "g" : exp && r.e >= exp ? "g" : exp && r.e >= exp * 0.8 ? "y" : "r";
+    const p = r.target ? pctN(r.e, r.target) : null, pc = r.target ? pctN(r.a, r.target) : null;
+    const sb = total ? r.should : shouldBy(r, M), left = r.target !== null ? Math.max(0, r.target - r.e) : null;
+    const sp = sb ? pctN(r.e, sb) : null, gap = r.target !== null && sb !== null ? r.e - sb : null;
+    const pcls = p === null ? "n" : p >= 100 ? "g" : sb && r.e >= sb ? "g" : sb && r.e >= sb * 0.8 ? "y" : "r";
+    const heads = total ? r.heads : teamSize(r), need = left && daysLeft ? Math.ceil(left / daysLeft) : null;
     const weeks = [0, 1, 2, 3].map(w => {
       const t = total ? r.wt[w] : weekTarget(r, w), [, e] = WEEK_DAYS(M.ym, w), done = M.elapsed >= e, started = M.dayNo >= w * 7 + 1;
       const v = r.we[w], cls = !started ? "fut" : t === null ? "" : v >= t ? "g" : done ? "r" : "y";
-      return '<td class="wk ' + cls + '" data-label="Week ' + (w + 1) + '" title="' + (started ? r.wa[w] + ' confirmed Hits' : '') + '">' + (started ? '<b>~' + fmt(v) + '</b>' : '<b>–</b>') + (t !== null ? '<span class="of">/ ' + fmt(t) + '</span>' : "") + '</td>';
+      return '<td class="wk ' + cls + '" data-label="Week ' + (w + 1) + '" title="' + (started ? r.wa[w] + ' approved' : '') + '">' + (started ? '<b>~' + fmt(v) + '</b>' : '<b>–</b>') + (t !== null ? '<span class="of">/ ' + fmt(t) + '</span>' : "") + '</td>';
     }).join("");
     return '<tr' + (total ? ' class="tot"' : isBucket(r.name) ? ' class="bucket"' : r.k === (ACCESS && ACCESS.mine) ? ' class="mine"' : "") + '><th class="cn" scope="row">' + esc(total ? "Total" : r.name) +
-      (!total && !isBucket(r.name) && coachesOf(r.name).length ? '<small>Coach: ' + esc(coachesOf(r.name).join(", ")) + '</small>' : "") +
-      (!total ? '<small class="rate" title="' + (r.rateOwn ? 'Share of this coordinator\u2019s decided Arrow claims (last 60 days) that were approved' : 'No decided claims in 60 days yet: the approval rate of all coordinators is used') + '">' + Math.round(r.rate * 100) + '% approved' + (r.rateOwn ? '' : ' (all teams)') + '</small>' : '') + '</th>' +
-      '<td data-label="Target">' + (r.target !== null ? fmt(r.target) : "–") + '</td>' +
-      '<td data-label="Achieved"><b>~' + fmt(r.e) + '</b><span class="of">' + fmt(r.a) + ' Hits</span></td>' +
-      '<td data-label="% achieved">' + (p !== null ? bar(p, pcls, pc) : "–") + '</td>' +
-      '<td data-label="Pending">' + (left !== null ? (left ? fmt(left) : '<span class="okt">0 ✓</span>') : "–") + '</td>' +
-      '<td data-label="Should be">' + (exp !== null ? fmt(exp) : "–") + '</td>' +
-      '<td data-label="Status">' + (st ? '<span class="stt ' + st.cls + '">' + st.txt + '</span>' : "") + '</td>' +
-      '<td data-label="Need a day">' + (left && daysLeft ? fmt(Math.ceil(left / daysLeft)) : left === 0 ? "–" : left && !daysLeft ? "–" : "–") + '</td>' +
-      weeks + '<td data-label="Admissions">' + fmt(r.m) + '</td></tr>';
+      (!total ? '<small class="rate" title="' + (r.rateOwn ? 'Approved \u00f7 decided Arrow claims of this coordinator, last 60 days' : 'No decided claims in 60 days yet: the approval rate of all coordinators is used') + '">' + pctS(pctN(r.rate, 1)) + ' approval' + (r.rateOwn ? '' : ' (all teams)') + '</small>' : '') +
+      (!total && !isBucket(r.name) && coachesOf(r.name).length ? '<small>Coach: ' + esc(coachesOf(r.name).join(", ")) + '</small>' : "") + '</th>' +
+      '<td data-label="Month target">' + (r.target !== null ? fmt(r.target) : "–") + '</td>' +
+      '<td data-label="Achieved"><b>~' + fmt(r.e) + '</b><span class="of">' + fmt(r.a) + ' approved + ' + fmt(r.e - r.a) + ' likely<br>(' + fmt(r.wait) + ' pending' + (total ? '' : ' × ' + pctS(pctN(r.rate, 1))) + ')</span></td>' +
+      '<td data-label="% of month target">' + (p !== null ? bar(p, pcls, pc) : "–") + '</td>' +
+      '<td data-label="Should be at">' + (sb !== null ? fmt(sb) : "–") + '</td>' +
+      '<td data-label="% achieved">' + (sp !== null ? '<b class="' + (sp >= 100 ? "okt" : sp >= 80 ? "midt" : "badt") + '">' + pctS(sp) + '</b>' : "–") + '</td>' +
+      '<td data-label="Gap">' + (gap === null ? "–" : gap >= 0 ? '<b class="okt">+' + fmt(gap) + '</b>' : '<b class="badt">' + fmt(gap) + '</b>') + '</td>' +
+      '<td data-label="Needed per day">' + (need ? '<b>' + fmt(need) + '</b>' + (heads ? '<span class="of">' + (Math.round(need / heads * 10) / 10) + ' per counselor (' + heads + ')</span>' : '') : left === 0 ? '<span class="okt">0 ✓</span>' : "–") + '</td>' +
+      weeks + '</tr>';
   };
   let body = rows.map(r => line(r, false)).join("");
   if (admin && rows.length > 1){
-    const tr = {target: rows.reduce((s, r) => s + (r.target || 0), 0), a: 0, e: 0, m: 0, aAll: 0, wa: [0, 0, 0, 0], we: [0, 0, 0, 0], wt: [0, 0, 0, 0]};
-    rows.filter(r => !isBucket(r.name)).forEach(r => { tr.a += r.a; tr.e += r.e; tr.aAll += r.aAll; tr.m += r.m; for (let w = 0; w < 4; w++){ tr.wa[w] += r.wa[w]; tr.we[w] += r.we[w]; const t = weekTarget(r, w); if (t !== null) tr.wt[w] += t; } });
+    const tr = {target: rows.reduce((s, r) => s + (r.target || 0), 0), a: 0, e: 0, m: 0, aAll: 0, wait: 0, should: 0, heads: 0, wa: [0, 0, 0, 0], we: [0, 0, 0, 0], wt: [0, 0, 0, 0]};
+    rows.filter(r => !isBucket(r.name)).forEach(r => { tr.a += r.a; tr.e += r.e; tr.aAll += r.aAll; tr.m += r.m; tr.wait += r.wait; if (r.target !== null){ tr.should += shouldBy(r, M); tr.heads += teamSize(r); } for (let w = 0; w < 4; w++){ tr.wa[w] += r.wa[w]; tr.we[w] += r.we[w]; const t = weekTarget(r, w); if (t !== null) tr.wt[w] += t; } });
     if (!tr.target){ tr.target = null; tr.wt = [null, null, null, null]; }
     body += line(tr, true);
   }
@@ -1438,7 +1459,7 @@ function renderTargets(M, admin){
   const noT = rows.filter(r => r.target === null && !isBucket(r.name)).map(r => r.name);
   $("tgtNote").innerHTML = (noT.length ? "No target set for: " + esc(noT.join(", ")) + ". " : "") +
     (rows.some(r => isBucket(r.name)) ? "<b>(No coordinator on the claim)</b> = no Dronacharya chosen and the claimant is not on the duty list; not in the totals. " : "") +
-    'Sorted by ' + ({name: 'coordinator', target: 'target', e: 'achieved', pct: '% achieved', left: 'pending', need: 'need a day', m: 'admissions'})[TSORT.key] + (TSORT.dir < 0 ? ' (highest first)' : ' (lowest first)') + ': click a heading to sort by it. ' + (admin ? 'Targets come from the <b>Targets</b> tab of the claims sheet: add next month’s rows there (Month, Coordinator, Target, and optional Week 1–4).' : "");
+    'Sorted by ' + ({name: 'coordinator', target: 'month target', e: 'achieved', pct: '% of month target', should: 'should be at', spct: '% achieved of should be at', gap: 'gap', need: 'needed per day'})[TSORT.key] + (TSORT.dir < 0 ? ' (highest first)' : ' (lowest first)') + ': click a heading to sort by it. ' + (admin ? 'Targets come from the <b>Targets</b> tab of the claims sheet: add next month’s rows there (Month, Coordinator, Target, and optional Week 1–4).' : "");
 }
 
 function renderDays(M, admin){
