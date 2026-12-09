@@ -699,6 +699,9 @@ table.cvt tr.tot th{background:var(--line-2)}
 table.cvt tbody th.cn small{display:block;font-size:11px;font-weight:400;color:var(--faint)}
 table.cvt tr:last-child td,table.cvt tr:last-child th{border-bottom:none}
 table.cvt td.wk{min-width:74px}
+/* Target table: "% of month target" and Week 1-4 are folded away by default; "Show more columns" opens them (remembered) */
+#tgtTable.cmp .xcol{display:none!important}
+.xtoggle{margin:0 0 10px;display:inline-flex;align-items:center;gap:6px}
 table.cvt td.wk b{font-size:14px}
 table.cvt td.wk .of{display:block;font-size:11px;color:var(--faint)}
 table.cvt td.wk.g{background:var(--ok-bg)} table.cvt td.wk.g b{color:var(--ok)}
@@ -907,7 +910,8 @@ table.cvt th,table.cvt td{display:table-cell!important} table.cvt td::before,tab
       <h2 class="section-title" id="tgtTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-hit"/></svg><span id="tgtTitleTxt">Application target</span></h2>
       <span class="tip" id="tgtTip"></span>
     </div>
-    <div class="cvwrap"><table class="cvt" id="tgtTable"></table></div>
+    <button type="button" class="csvbtn xtoggle" id="xToggle" aria-controls="tgtTable" aria-expanded="false"></button>
+    <div class="cvwrap"><table class="cvt cmp" id="tgtTable"></table></div>
     <p class="cvnote" id="tgtNote"></p>
   </section>
 
@@ -1419,9 +1423,9 @@ function renderTargets(M, admin){
   const sh = (k, label, cls, title) => '<th class="srt' + (cls ? " " + cls : "") + (TSORT.key === k ? " on" : "") + '" data-k="' + k + '" tabindex="0"' + (title ? ' title="' + title + '"' : '') + '>' + label +
     '<span class="arr">' + (TSORT.key === k ? (TSORT.dir < 0 ? "▼" : "▲") : "") + '</span></th>';
   const byL = M.elapsed > 0 ? "by " + +dStr(dUTC(M.first) + (M.elapsed - 1) * DAYMS).slice(8, 10) + " " + MONTHS[+M.ym.slice(5, 7) - 1] : "";
-  const head = '<thead><tr>' + sh("name", "Coordinator<small>approval %</small>", "cn") + sh("target", "Month target") + sh("e", "Achieved*<small>approved + (pending × approval %)</small>") + sh("pct", "% of month target") +
+  const head = '<thead><tr>' + sh("name", "Coordinator<small>approval %</small>", "cn") + sh("target", "Month target") + sh("e", "Achieved*<small>approved + (pending × approval %)</small>") + sh("pct", "% of month target", "xcol") +
     sh("should", "Should be at<small>" + byL + "</small>") + sh("spct", "% achieved<small>of should be at</small>") + sh("gap", "Gap<small>achieved − should be</small>") + sh("need", "Needed per day<small>rest of month</small>") +
-    [0, 1, 2, 3].map(w => { const [a, b] = WEEK_DAYS(M.ym, w); return '<th class="wk' + (w === curW && M.dayNo <= M.n && M.upto === istToday() ? " now" : "") + '">Week ' + (w + 1) + '<small>' + a + '–' + b + '</small></th>'; }).join("") + '</tr></thead>';
+    [0, 1, 2, 3].map(w => { const [a, b] = WEEK_DAYS(M.ym, w); return '<th class="wk xcol' + (w === curW && M.dayNo <= M.n && M.upto === istToday() ? " now" : "") + '">Week ' + (w + 1) + '<small>' + a + '–' + b + '</small></th>'; }).join("") + '</tr></thead>';
   const line = (r, total) => {
     const p = r.target ? pctN(r.e, r.target) : null, pc = r.target ? pctN(r.a, r.target) : null;
     const sb = total ? r.should : shouldBy(r, M), left = r.target !== null ? Math.max(0, r.target - r.e) : null;
@@ -1431,14 +1435,14 @@ function renderTargets(M, admin){
     const weeks = [0, 1, 2, 3].map(w => {
       const t = total ? r.wt[w] : weekTarget(r, w), [, e] = WEEK_DAYS(M.ym, w), done = M.elapsed >= e, started = M.dayNo >= w * 7 + 1;
       const v = r.we[w], cls = !started ? "fut" : t === null ? "" : v >= t ? "g" : done ? "r" : "y";
-      return '<td class="wk ' + cls + '" data-label="Week ' + (w + 1) + '" title="' + (started ? r.wa[w] + ' approved' : '') + '">' + (started ? '<b>' + (t ? pctS(pctN(v, t)) : '~' + fmt(v)) + '</b>' : '<b>–</b>') + (t !== null ? '<span class="of">' + (started ? '~' + fmt(v) + ' ' : '') + '/ ' + fmt(t) + '</span>' : "") + '</td>';
+      return '<td class="wk xcol ' + cls + '" data-label="Week ' + (w + 1) + '" title="' + (started ? r.wa[w] + ' approved' : '') + '">' + (started ? '<b>' + (t ? pctS(pctN(v, t)) : '~' + fmt(v)) + '</b>' : '<b>–</b>') + (t !== null ? '<span class="of">' + (started ? '~' + fmt(v) + ' ' : '') + '/ ' + fmt(t) + '</span>' : "") + '</td>';
     }).join("");
     return '<tr' + (total ? ' class="tot"' : isBucket(r.name) ? ' class="bucket"' : r.k === (ACCESS && ACCESS.mine) ? ' class="mine"' : "") + '><th class="cn" scope="row">' + esc(total ? "Total" : r.name) +
       (!total ? '<small class="rate" title="' + (r.rateOwn ? 'Approved \u00f7 decided Arrow claims of this coordinator, last 60 days' : 'No decided claims in 60 days yet: the approval rate of all coordinators is used') + '">' + pctS(pctN(r.rate, 1)) + ' approval' + (r.rateOwn ? '' : ' (all teams)') + '</small>' : '') +
       (!total && !isBucket(r.name) && coachesOf(r.name).length ? '<small>Coach: ' + esc(coachesOf(r.name).join(", ")) + '</small>' : "") + '</th>' +
       '<td data-label="Month target">' + (r.target !== null ? fmt(r.target) : "–") + '</td>' +
       '<td data-label="Achieved"><b>~' + fmt(r.e) + '</b><span class="of">' + fmt(r.a) + ' approved + ' + fmt(r.e - r.a) + ' likely<br>(' + fmt(r.wait) + ' pending' + (total ? '' : ' × ' + pctS(pctN(r.rate, 1))) + ')</span></td>' +
-      '<td data-label="% of month target">' + (p !== null ? bar(p, pcls) : "–") + '</td>' +
+      '<td class="xcol" data-label="% of month target">' + (p !== null ? bar(p, pcls) : "–") + '</td>' +
       '<td data-label="Should be at">' + (sb !== null ? fmt(sb) : "–") + '</td>' +
       '<td data-label="% achieved">' + (sp !== null ? '<b class="' + (sp >= 100 ? "okt" : sp >= 80 ? "midt" : "badt") + '">' + pctS(sp) + '</b>' : "–") + '</td>' +
       '<td data-label="Gap">' + (gap === null ? "–" : gap >= 0 ? '<b class="okt">+' + fmt(gap) + '</b>' : '<b class="badt">' + fmt(gap) + '</b>') + '</td>' +
@@ -1530,6 +1534,14 @@ function tgtSort(th){
   TSORT.dir = TSORT.key === k ? -TSORT.dir : (k === "name" ? 1 : -1); TSORT.key = k; render();
 }
 $("tgtTable").addEventListener("click", e => { const th = e.target.closest("th.srt"); if (th) tgtSort(th); });
+(function(){
+  const b = $("xToggle"), tbl = $("tgtTable");
+  const set = open => { tbl.classList.toggle("cmp", !open); b.setAttribute("aria-expanded", open ? "true" : "false");
+    b.textContent = open ? "▾ Hide % of month target and weeks" : "▸ Show % of month target and Week 1–4"; };
+  let open = false; try{ open = localStorage.getItem("hk_conv_more") === "1"; }catch(_){}
+  set(open);
+  b.addEventListener("click", () => { open = !open; set(open); try{ localStorage.setItem("hk_conv_more", open ? "1" : "0"); }catch(_){} });
+})();
 $("tgtTable").addEventListener("keydown", e => { const th = e.target.closest("th.srt"); if (th && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); tgtSort(th); } });
 
 /* Coaches (helping hands of a coordinator): shown next to the coordinator's name */
