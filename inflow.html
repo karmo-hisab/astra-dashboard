@@ -797,6 +797,13 @@ table.lft thead .gt{background:var(--navy,#1B2A4A);border-left-color:rgba(255,25
 table.lft tr.tot td{background:var(--line-2);font-weight:700}
 table.lft thead th{white-space:normal;min-width:56px;max-width:96px}
 table.lft .cn{min-width:170px}
+/* Long tables: the table scrolls inside its box, so the skill headings stay on top and the Grand total stays at the bottom */
+.cvwrap.lfwrap{max-height:calc(100vh - 150px);overflow:auto}
+table.lft{font-size:12px}
+table.lft th,table.lft td{padding:5px 8px}
+table.lft thead th{font-size:10.5px}
+table.lft tr.tot th,table.lft tr.tot td{position:sticky;bottom:0;z-index:2;background:var(--line-2);box-shadow:0 -2px 0 var(--line)}
+table.lft tr.tot th.cn{z-index:3}
 .cvtop .f.inline.lftype{min-width:190px;max-width:240px}
 .lfstats .stat.sel{outline:2px solid var(--accent);outline-offset:-2px}
 .lfstats .stat[data-type]{cursor:pointer}
@@ -937,7 +944,7 @@ table.lft th.cn.pub{padding-left:22px;font-weight:500}
       <h2 class="section-title" id="lfTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-table"/></svg><span id="lfTitleTxt">All leads: publisher × skill</span></h2>
       <span class="tip" id="lfTip"></span>
     </div>
-    <div class="cvwrap"><table class="cvt lft" id="lfTable"></table></div>
+    <div class="cvwrap lfwrap"><table class="cvt lft" id="lfTable"></table></div>
     <p class="cvnote" id="lfNote"></p>
   </section>
 
