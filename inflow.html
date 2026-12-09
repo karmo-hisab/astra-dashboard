@@ -797,6 +797,9 @@ table.lft thead .gt{background:var(--navy,#1B2A4A);border-left-color:rgba(255,25
 table.lft tr.tot td{background:var(--line-2);font-weight:700}
 table.lft thead th{white-space:normal;min-width:56px;max-width:96px}
 table.lft .cn{min-width:170px}
+.cvtop .f.inline.lftype{min-width:190px;max-width:240px}
+.lfstats .stat.sel{outline:2px solid var(--accent);outline-offset:-2px}
+.lfstats .stat[data-type]{cursor:pointer}
 table.lft tr.grp th,table.lft tr.grp td{background:var(--line-2);font-weight:700;color:var(--ink);border-top:2px solid var(--line)}
 table.lft tr.grp th small{display:inline;font-weight:500;color:var(--faint);margin-left:4px}
 table.lft th.cn.pub{padding-left:22px;font-weight:500}
@@ -915,6 +918,7 @@ table.lft th.cn.pub{padding-left:22px;font-weight:500}
     <span class="lfquick" role="group" aria-label="Quick dates">
       <button type="button" data-q="last">Latest day</button><button type="button" data-q="7">Last 7 days</button><button type="button" data-q="month">This month</button>
     </span>
+    <label class="f inline lftype">Leads<select id="lfType"><option value="all">All leads</option><option value="hi">High Intent only</option><option value="reg">Regular only (not High Intent)</option></select></label>
     <label class="lfchk" title="Your team's report leaves out numbers that are not Indian (+91) or missing"><input type="checkbox" id="lfDial" checked> Only dialable (+91) numbers</label>
     <span class="cvright"><button type="button" class="csvbtn" id="csvBtn" title="Download both tables as a CSV file">⬇ Download CSV</button></span>
   </div>
@@ -922,26 +926,18 @@ table.lft th.cn.pub{padding-left:22px;font-weight:500}
 
   <section class="stats cvstats lfstats" id="cvStats" aria-label="Lead inflow summary">
     <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Total leads</h2><div class="big" id="kAll">–</div><div class="sub" id="kAllSub">&nbsp;</div></div>
-    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-fired"/></svg>High Intent</h2><div class="big" id="kHi">–</div><div class="sub" id="kHiSub">&nbsp;</div></div>
-    <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg>Regular</h2><div class="big" id="kReg">–</div><div class="sub" id="kRegSub">&nbsp;</div></div>
+    <div class="stat ok" data-type="hi" title="Show High Intent only (select again for all)"><h2><svg class="ic" aria-hidden="true"><use href="#i-fired"/></svg>High Intent</h2><div class="big" id="kHi">–</div><div class="sub" id="kHiSub">&nbsp;</div></div>
+    <div class="stat" data-type="reg" title="Show regular leads only (select again for all)"><h2><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg>Regular</h2><div class="big" id="kReg">–</div><div class="sub" id="kRegSub">&nbsp;</div></div>
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg>Top publisher</h2><div class="big lfname" id="kPub">–</div><div class="sub" id="kPubSub">&nbsp;</div></div>
     <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg>Top skill</h2><div class="big lfname" id="kSkill">–</div><div class="sub" id="kSkillSub">&nbsp;</div></div>
   </section>
 
-  <section class="panel cvpanel" aria-labelledby="hiTitle">
+  <section class="panel cvpanel" aria-labelledby="lfTitle">
     <div class="cvhead">
-      <h2 class="section-title" id="hiTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-fired"/></svg>High Intent leads: publisher × skill</h2>
-      <span class="tip" id="hiTip"></span>
+      <h2 class="section-title" id="lfTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-table"/></svg><span id="lfTitleTxt">All leads: publisher × skill</span></h2>
+      <span class="tip" id="lfTip"></span>
     </div>
-    <div class="cvwrap"><table class="cvt lft" id="hiTable"></table></div>
-  </section>
-
-  <section class="panel cvpanel" aria-labelledby="regTitle">
-    <div class="cvhead">
-      <h2 class="section-title" id="regTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-table"/></svg>Regular leads: publisher × skill</h2>
-      <span class="tip" id="regTip"></span>
-    </div>
-    <div class="cvwrap"><table class="cvt lft" id="regTable"></table></div>
+    <div class="cvwrap"><table class="cvt lft" id="lfTable"></table></div>
     <p class="cvnote" id="lfNote"></p>
   </section>
 
@@ -1274,12 +1270,14 @@ function pick(){
   let a = $("lfFrom").value || LF.last, b = $("lfTo").value || a;
   if (a > b){ const t = a; a = b; b = t; }
   const dial = $("lfDial").checked;
-  const T = {hi: new Map(), reg: new Map()};                     // publisher -> Map(skill -> n)
+  const type = $("lfType").value, T = {hi: new Map(), reg: new Map(), sel: new Map()};   // channel\tpublisher -> Map(skill -> n)
   for (const r of LF.rows){
     if (r[0] < a || r[0] > b || (dial && !r[4])) continue;
-    const m = r[1] ? T.hi : T.reg, key = (r[6] || "Unmapped") + "\t" + r[2], row = m.get(key) || new Map(); row.set(r[3], (row.get(r[3]) || 0) + r[5]); m.set(key, row);
+    const key = (r[6] || "Unmapped") + "\t" + r[2], add = m => { const row = m.get(key) || new Map(); row.set(r[3], (row.get(r[3]) || 0) + r[5]); m.set(key, row); };
+    add(r[1] ? T.hi : T.reg);
+    if (type === "all" || (type === "hi") === !!r[1]) add(T.sel);
   }
-  return {a, b, dial, T};
+  return {a, b, dial, type, T};
 }
 const rowSum = row => [...row.values()].reduce((s, v) => s + v, 0);
 /* Report channel groups (Source Mapping): Paid Ads, Publisher, Internal; Unmapped = publisher not in the mapping */
@@ -1320,16 +1318,23 @@ function render(){
   const P = pick(), days = Math.round((dUTC(P.b) - dUTC(P.a)) / DAYMS) + 1;
   $("lfRange").innerHTML = (P.a === P.b ? "Leads registered on <b>" + dLong(P.a) + "</b>" : "Leads registered <b>" + dLong(P.a) + "</b> to <b>" + dLong(P.b) + "</b> (" + days + " days)") +
     (P.dial ? " · only dialable (+91) numbers" : " · all numbers") + " · data from " + dLong(LF.first) + " to " + dLong(LF.last);
-  const H = table("hiTable", P.T.hi), G = table("regTable", P.T.reg), A = H + G, t = topOf([P.T.hi, P.T.reg]);
+  const sum = m => [...m.values()].reduce((s, row) => s + rowSum(row), 0);
+  const H = sum(P.T.hi), G = sum(P.T.reg), A = H + G, S = table("lfTable", P.T.sel), t = topOf([P.T.sel]);
+  const TL = {all: "All leads", hi: "High Intent leads", reg: "Regular leads (not High Intent)"};
   $("kAll").textContent = fmt(A); $("kAllSub").textContent = days > 1 ? "~" + fmt(Math.round(A / days)) + " a day" : "registered this day";
   $("kHi").textContent = fmt(H); $("kHiSub").textContent = pctS(H, A) + " of all leads";
   $("kReg").textContent = fmt(G); $("kRegSub").textContent = pctS(G, A) + " of all leads";
-  $("kPub").textContent = t.pub[0]; $("kPubSub").textContent = fmt(t.pub[1]) + " leads · " + pctS(t.pub[1], A);
-  $("kSkill").textContent = SHORT.get(t.skill[0]) || t.skill[0]; $("kSkill").title = t.skill[0]; $("kSkillSub").textContent = fmt(t.skill[1]) + " leads · " + pctS(t.skill[1], A);
-  $("hiTip").textContent = fmt(H) + " leads"; $("regTip").textContent = fmt(G) + " leads";
+  $("kPub").textContent = t.pub[0]; $("kPubSub").textContent = fmt(t.pub[1]) + " leads · " + pctS(t.pub[1], S) + (P.type === "all" ? "" : " of " + TL[P.type].toLowerCase());
+  $("kSkill").textContent = SHORT.get(t.skill[0]) || t.skill[0]; $("kSkill").title = t.skill[0]; $("kSkillSub").textContent = fmt(t.skill[1]) + " leads · " + pctS(t.skill[1], S) + (P.type === "all" ? "" : " of " + TL[P.type].toLowerCase());
+  $("lfTitleTxt").textContent = TL[P.type] + ": publisher × skill"; $("lfTip").textContent = fmt(S) + " leads";
+  document.querySelectorAll(".lfstats .stat").forEach(el => el.classList.remove("sel"));
+  if (P.type !== "all") $(P.type === "hi" ? "kHi" : "kReg").closest(".stat").classList.add("sel");
   $("lfNote").innerHTML = "Rows: channel (Paid Ads, Publisher, Internal) with its subtotal, then its publishers, most leads first. Columns: skills with leads in the dates shown (hover a heading for the full name). Darker cells = more leads. <b>NA</b> = no program or discipline that maps to a skill.";
 }
 
+/* High Intent / Regular cards: click to filter the table (click again for all leads) */
+document.addEventListener("click", e => { const c = e.target.closest(".lfstats .stat[data-type]"); if (!c || !LF) return;
+  $("lfType").value = $("lfType").value === c.dataset.type ? "all" : c.dataset.type; render(); });
 /* ---------- Dates ---------- */
 document.addEventListener("click", e => {
   const b = e.target.closest(".lfquick button"); if (!b || !LF) return;
@@ -1339,14 +1344,15 @@ document.addEventListener("click", e => {
   if (q === "month"){ $("lfFrom").value = last.slice(0, 8) + "01" < LF.first ? LF.first : last.slice(0, 8) + "01"; $("lfTo").value = last; }
   render();
 });
-["lfFrom", "lfTo", "lfDial"].forEach(id => $(id).addEventListener("change", render));
+["lfFrom", "lfTo", "lfDial", "lfType"].forEach(id => $(id).addEventListener("change", render));
 
-/* ---------- CSV: both tables for the dates shown ---------- */
+/* ---------- CSV: the table shown ---------- */
 function csvCell(v){ v = String(v ?? ""); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 $("csvBtn").addEventListener("click", () => {
   if (!LF) return;
   const P = pick(), out = [];
-  [["High Intent leads", P.T.hi], ["Regular leads", P.T.reg]].forEach(([title, m]) => {
+  const TL = {all: "All leads", hi: "High Intent leads", reg: "Regular leads (not High Intent)"};
+  [[TL[P.type], P.T.sel]].forEach(([title, m]) => {
     const G = grouped(m), pubs = G.flatMap(x => x.list);
     const col = new Map(); pubs.forEach(x => x.row.forEach((v, k) => col.set(k, (col.get(k) || 0) + v)));
     const cols = SKILLS.map(s => s[0]).filter(k => col.get(k)).concat([...col.keys()].filter(k => !SHORT.has(k)));
@@ -1358,7 +1364,7 @@ $("csvBtn").addEventListener("click", () => {
     out.push([]);
   });
   const blob = new Blob(["﻿" + out.map(r => r.map(csvCell).join(",")).join("\n")], {type: "text/csv;charset=utf-8"});
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "lead-inflow-" + P.a + (P.a === P.b ? "" : "_" + P.b) + ".csv";
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "lead-inflow-" + (P.type === "all" ? "" : P.type + "-") + P.a + (P.a === P.b ? "" : "_" + P.b) + ".csv";
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 });
 /* Coaches (helping hands of a coordinator): shown next to the coordinator's name */
