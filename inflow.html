@@ -810,6 +810,18 @@ table.lft tr.tot th.cn{z-index:3}
 table.lft tr.grp th,table.lft tr.grp td{background:var(--line-2);font-weight:700;color:var(--ink);border-top:2px solid var(--line)}
 table.lft tr.grp th small{display:inline;font-weight:500;color:var(--faint);margin-left:4px}
 table.lft th.cn.pub{padding-left:22px;font-weight:500}
+/* Heat cells: 4 clear steps, readable in light and dark */
+:root{--h1:#FFF7E3;--h2:#FDE6AE;--h3:#F7C95E;--h4:#E39B0B;--h4t:#1B1206;--grpbg:#E9EDF5}
+:root[data-theme="dark"]{--h1:#2A2516;--h2:#4A3B12;--h3:#8A6512;--h4:#E8A317;--h4t:#121212;--grpbg:#22304D}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--h1:#2A2516;--h2:#4A3B12;--h3:#8A6512;--h4:#E8A317;--h4t:#121212;--grpbg:#22304D} }
+table.lft td{color:var(--ink);font-variant-numeric:tabular-nums}
+table.lft td.z{color:transparent}
+table.lft td.h1{background:var(--h1)} table.lft td.h2{background:var(--h2)} table.lft td.h3{background:var(--h3)}
+table.lft td.h4{background:var(--h4)} table.lft td.h4 b{color:var(--h4t)}
+table.lft tr.grp th,table.lft tr.grp td{background:var(--grpbg)!important}
+table.lft tr.grp th{box-shadow:inset 4px 0 0 var(--accent)}
+table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not(.tot):hover td:not([class*="h"]){background:var(--line-2)}
+
 @media (max-width:720px){ .lfquick{flex-wrap:wrap} .cvstats.lfstats{grid-template-columns:1fr 1fr!important} }
 </style>
 <script>
@@ -1218,7 +1230,7 @@ const dLong = s => +s.slice(8, 10) + " " + MONTHS[+s.slice(5, 7) - 1] + " " + s.
 const pctS = (a, b) => b ? (Math.round(a * 1000 / b) / 10) + "%" : "–";
 // skills in the report's order, with the report's short headings
 const SKILLS = [["Agriculture","Agri"],["Architecture, Planning & Design","Archi"],["Bioengineering and Biosciences","Bioeng Biosc"],
-  ["Civil Engineering, Chemical Engineering and Physical Sciences","Civil Chem & Physical Sciences"],["Commerce and Economics","Comm & Eco"],
+  ["Civil Engineering, Chemical Engineering and Physical Sciences","Civil Chem & Phy Sci"],["Commerce and Economics","Comm & Eco"],
   ["Computer Applications","Comp App."],["Computer Science and Engineering","CSE"],["Education & Physical Education","Edu & Phy Edu"],
   ["Electronics and Electrical Engineering","EEE"],["Fashion Design","Fashion"],["Global Immersion","GIP"],["Hotel Management and Tourism","HMT"],
   ["Journalism and Mass Communication, Multimedia & Animation","JMC"],["Law","Law"],["Management","Mgmt"],["Mechanical Engineering","Mech Engg"],
@@ -1305,7 +1317,7 @@ function table(id, m){
   if (!N){ $(id).innerHTML = '<tbody><tr><td class="cvempty">No leads for these dates.</td></tr></tbody>'; return 0; }
   const head = '<thead><tr><th class="cn">Channel / publisher</th>' + cols.map(k => '<th title="' + esc(k) + '">' + esc(SHORT.get(k) || k) + '</th>').join("") + '<th class="gt">Grand total</th></tr></thead>';
   const max = Math.max(...pubs.flatMap(x => cols.map(k => x.row.get(k) || 0)));
-  const cell = v => { if (!v) return '<td class="z">0</td>'; const a = Math.min(.55, .08 + .47 * v / max); return '<td style="background:rgba(232,163,23,' + a.toFixed(2) + ')"><b>' + fmt(v) + '</b></td>'; };
+  const cell = v => { if (!v) return '<td class="z" aria-label="0">0</td>'; const f = v / max, h = f >= .5 ? 4 : f >= .2 ? 3 : f >= .06 ? 2 : 1; return '<td class="h' + h + '"><b>' + fmt(v) + '</b></td>'; };
   const body = G.map(gr => '<tr class="grp"><th class="cn" scope="row">' + esc(gr.g) + ' <small>' + pctS(gr.n, N) + ' of leads</small></th>' + cols.map(k => '<td>' + fmt(gr.sub.get(k) || 0) + '</td>').join("") + '<td class="gt">' + fmt(gr.n) + '</td></tr>' +
     gr.list.map(x => '<tr><th class="cn pub" scope="row">' + esc(x.p) + '</th>' + cols.map(k => cell(x.row.get(k) || 0)).join("") + '<td class="gt"><b>' + fmt(x.n) + '</b></td></tr>').join("")).join("");
   const foot = '<tr class="tot"><th class="cn" scope="row">Grand total</th>' + cols.map(k => '<td>' + fmt(col.get(k)) + '</td>').join("") + '<td class="gt">' + fmt(N) + '</td></tr>';
@@ -1336,7 +1348,7 @@ function render(){
   $("lfTitleTxt").textContent = TL[P.type] + ": publisher × skill"; $("lfTip").textContent = fmt(S) + " leads";
   document.querySelectorAll(".lfstats .stat").forEach(el => el.classList.remove("sel"));
   if (P.type !== "all") $(P.type === "hi" ? "kHi" : "kReg").closest(".stat").classList.add("sel");
-  $("lfNote").innerHTML = "Rows: channel (Paid Ads, Publisher, Internal) with its subtotal, then its publishers, most leads first. Columns: skills with leads in the dates shown (hover a heading for the full name). Darker cells = more leads. <b>NA</b> = no program or discipline that maps to a skill.";
+  $("lfNote").innerHTML = "Rows: channel (Paid Ads, Publisher, Internal) with its subtotal, then its publishers, most leads first. Columns: skills with leads in the dates shown (hover a heading for the full name). Darker cells = more leads; empty cells = 0. <b>NA</b> = no program or discipline that maps to a skill.";
 }
 
 /* High Intent / Regular cards: click to filter the table (click again for all leads) */
@@ -1394,22 +1406,22 @@ $("pdfBtn").addEventListener("click", async () => {
       gr.list.forEach(x => { body.push(["   " + x.p].concat(cols.map(k => x.row.get(k) || 0)).concat([x.n])); kind.push(""); }); });
     body.push(["Grand Total"].concat(cols.map(k => col.get(k) || 0)).concat([N])); kind.push("tot");
     body.forEach(r => { for (let i = 1; i < r.length; i++) r[i] = r[i] ? fmt(r[i]) : 0; });
-    const {jsPDF} = window.jspdf, doc = new jsPDF({orientation: "landscape", unit: "pt", format: cols.length > 16 ? "a3" : "a4"});
+    const {jsPDF} = window.jspdf, doc = new jsPDF({orientation: "landscape", unit: "pt", format: cols.length > 12 ? "a3" : "a4"});
     const range = P.a === P.b ? dLong(P.a) : dLong(P.a) + " to " + dLong(P.b);
     doc.setFontSize(13); doc.setFont("helvetica", "bold");
     doc.text("Skill and Publisher Wise " + TL[P.type] + " Leads: " + range, 30, 32);
-    doc.setFontSize(8.5); doc.setFont("helvetica", "normal"); doc.setTextColor(90);
+    doc.setFontSize(8.5); doc.setFont("helvetica", "normal"); doc.setTextColor(40);
     doc.text(fmt(N) + " leads · by registration date (IST)" + (P.dial ? " · only dialable (+91) numbers" : " · all numbers") + " · Karmo Ka HisabKitab · LPU internal use only", 30, 46);
     doc.autoTable({head, body, startY: 56, margin: {left: 24, right: 24}, theme: "grid",
-      styles: {fontSize: cols.length > 18 ? 6.5 : 7.5, cellPadding: 2.5, halign: "center", valign: "middle", lineColor: [210, 214, 222], lineWidth: .4, textColor: 30},
-      headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold", fontSize: 7},
-      columnStyles: {0: {halign: "left", cellWidth: 130}},
+      styles: {fontSize: 9, cellPadding: 3.5, halign: "center", valign: "middle", lineColor: [150, 158, 172], lineWidth: .5, textColor: 0, overflow: "linebreak"},
+      headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold", fontSize: 8.5},
+      columnStyles: Object.assign({0: {halign: "left", cellWidth: 150}}, Object.fromEntries(cols.concat(["t"]).map((_, i) => [i + 1, {cellWidth: (doc.internal.pageSize.getWidth() - 48 - 150) / (cols.length + 1)}]))),
       didParseCell: d => { if (d.section !== "body") return; const k = kind[d.row.index];
-        if (k === "grp"){ d.cell.styles.fillColor = [232, 236, 243]; d.cell.styles.fontStyle = "bold"; }
+        if (k === "grp"){ d.cell.styles.fillColor = [214, 222, 236]; d.cell.styles.fontStyle = "bold"; }
         if (k === "tot"){ d.cell.styles.fillColor = [27, 42, 74]; d.cell.styles.textColor = 255; d.cell.styles.fontStyle = "bold"; }
         if (d.column.index === cols.length + 1) d.cell.styles.fontStyle = "bold";
-        if (!k && d.column.index > 0 && d.column.index <= cols.length && d.cell.raw === 0) d.cell.styles.textColor = 170; },
-      didDrawPage: d => { doc.setFontSize(7); doc.setTextColor(140); doc.text("Page " + doc.internal.getNumberOfPages(), doc.internal.pageSize.getWidth() - 60, doc.internal.pageSize.getHeight() - 14); }});
+        if (!k && d.column.index > 0 && d.column.index <= cols.length && d.cell.raw === 0) d.cell.text = [""]; },
+      didDrawPage: d => { doc.setFontSize(8); doc.setTextColor(60); doc.text("Page " + doc.internal.getNumberOfPages(), doc.internal.pageSize.getWidth() - 60, doc.internal.pageSize.getHeight() - 14); }});
     doc.save("lead-inflow-" + (P.type === "all" ? "" : P.type + "-") + P.a + (P.a === P.b ? "" : "_" + P.b) + ".pdf");
   }catch(e){ showNotice("err", "<b>Couldn't make the PDF.</b> " + esc(e.message)); }
   finally{ btn.disabled = false; btn.textContent = was; }
