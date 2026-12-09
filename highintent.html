@@ -805,6 +805,7 @@ td{border-color:var(--line-2)}
     <div class="frow">
       <span class="flabel"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg>What</span>
       <div class="cfilters">
+        <label class="f">Skill<select id="fSkill"></select></label>
         <label class="f">Program<select id="fProg"></select></label>
         <label class="f">Discipline<select id="fDisc"></select></label>
         <label class="f">Traffic channel<select id="fChan"></select></label>
@@ -841,7 +842,7 @@ td{border-color:var(--line-2)}
     <label class="f inline">Group by
       <select id="groupBy">
         <option value="owner">Lead owner</option><option value="tl">Team leader</option><option value="coord">Coordinator</option>
-        <option value="program">Program</option><option value="discipline">Discipline</option><option value="channel">Traffic channel</option><option value="publisher">Publisher</option>
+        <option value="skill">Skill</option><option value="program">Program</option><option value="discipline">Discipline</option><option value="channel">Traffic channel</option><option value="publisher">Publisher</option>
       </select>
     </label>
     <span class="tip">Select a row to see those leads in the Lead list.</span>
@@ -1174,6 +1175,20 @@ async function fetchHI(useShared){
   ACCESS = access;
   return data;
 }
+/* Skill of a lead: the course's skill from the Program Wise mapping; if the program is missing, NA or not listed,
+   the Discipline mapping; else "NA" (same rule as the Lead Inflow page). skillmap.json holds only course names. */
+let SKM = null;
+async function loadSkillMap(){
+  if (SKM) return SKM;
+  try{ const r = await fetch("skillmap.json", {cache: "no-cache"}); SKM = r.ok ? await r.json() : null; }catch(_){ SKM = null; }
+  return SKM;
+}
+const skKey = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+function skillOf(program, discipline){
+  if (!SKM) return "";
+  const p = SKM.program[skKey(program)], d = SKM.discipline[skKey(discipline)];
+  return p !== undefined ? SKM.skills[p] : d !== undefined ? SKM.skills[d] : "NA";
+}
 function prepare(data){
   const F = {}; data.fields.forEach((f, i) => F[f] = i);
   const R = {}; (data.rosterFields || []).forEach((f, i) => R[f] = i);
@@ -1196,6 +1211,7 @@ function prepare(data){
       owner: un ? "Unassigned" : (w ? w.name : "UID " + uid), ownerKnown: !!w,
       tlUid: un ? "" : tlUid, tlName: un ? "" : (tlName || (w ? w.name : "")), coord: un ? "" : (w ? w.coord : ""),
       program: D.program[r[F.program]] || "", discipline: D.discipline[r[F.discipline]] || "",
+      skill: skillOf(D.program[r[F.program]], D.discipline[r[F.discipline]]),
       channel: D.channel[r[F.channel]] || "", publisher: D.publisher[r[F.publisher]] || "",
       paid: !!r[F.paid], paidOn: r[F.paidOn] || 0, enrolled: !!r[F.enrolled], enrolledOn: r[F.enrolledOn] || 0,
       paidStat: r[F.paid] ? "Approved" : "Not yet", enrStat: r[F.enrolled] ? "Enrolled" : "Not yet"
@@ -1207,6 +1223,7 @@ async function load(isBackground){
   setUpdated("Updating…", true); $("refreshBtn").disabled = true;
   try{
     const data = await fetchHI(!isBackground && !HI.length);
+    await loadSkillMap();
     HI_DATA = data; HI = prepare(data); paintCredit();
     showNotice("", ""); render();
     setUpdated("Data as of " + data.updated, false);
@@ -1223,6 +1240,7 @@ const FL = [
   {id:"fCoord", key:"coord", blank:"(No coordinator)", label:a => a.coord ? withCoach(a.coord) : "(No coordinator)"},
   {id:"fTeam",  key:"tlUid", blank:"", label:a => a.tlUid ? (a.tlName || "UID " + a.tlUid) + " (" + a.tlUid + ")" : "(No team leader)"},
   {id:"fOwner", key:"uid", label:a => a.uid === "UNASSIGNED" ? "Unassigned" : a.owner + " (" + a.uid + ")"},
+  {id:"fSkill", key:"skill", blank:"NA"},
   {id:"fProg",  key:"program", blank:"(Not given)"},
   {id:"fDisc",  key:"discipline", blank:"(Not given)"},
   {id:"fChan",  key:"channel", blank:"(Not given)"},
@@ -1266,6 +1284,7 @@ const GROUPS = {
   owner:      {title: "Lead owner", key: a => a.uid, label: a => a.uid === "UNASSIGNED" ? "<b>Unassigned</b><small class=\"subl\">needs an owner</small>" : "<b>" + esc(a.owner) + "</b><small class=\"subl\">UID " + esc(a.uid) + (a.coord ? " · " + esc(a.coord) : "") + "</small>", text: a => a.uid === "UNASSIGNED" ? "Unassigned" : a.owner + " (" + a.uid + ")", filter: "fOwner"},
   tl:         {title: "Team leader", key: a => a.tlUid || "", label: a => a.tlUid ? "<b>" + esc(a.tlName || "UID " + a.tlUid) + "</b><small class=\"subl\">UID " + esc(a.tlUid) + (a.coord ? " · " + esc(a.coord) : "") + "</small>" : "<b>(No team leader)</b>", text: a => a.tlUid ? (a.tlName || "") + " (" + a.tlUid + ")" : "(No team leader)", filter: "fTeam"},
   coord:      {title: "Coordinator", key: a => a.coord || "(No coordinator)", label: a => "<b>" + esc(a.coord || "(No coordinator)") + "</b>" + (coachesOf(a.coord).length ? '<small class="subl">Coach: ' + esc(coachesOf(a.coord).join(", ")) + "</small>" : ""), text: a => a.coord || "(No coordinator)", filter: "fCoord"},
+  skill:      {title: "Skill", key: a => a.skill || "NA", filter: "fSkill"},
   program:    {title: "Program", key: a => a.program || "(Not given)", filter: "fProg"},
   discipline: {title: "Discipline", key: a => a.discipline || "(Not given)", filter: "fDisc"},
   channel:    {title: "Traffic channel", key: a => a.channel || "(Not given)", filter: "fChan"},
@@ -1324,16 +1343,16 @@ function render(){
     SUM_ROWS = {title: G.title, rows: rows.slice()};
   } else {
     rows = base.slice();
-    head = [["reg", "Registered on"], ["program", "Program"], ["discipline", "Discipline"], ["channel", "Traffic channel"], ["publisher", "Publisher"],
+    head = [["reg", "Registered on"], ["skill", "Skill"], ["program", "Program"], ["discipline", "Discipline"], ["channel", "Traffic channel"], ["publisher", "Publisher"],
             ["owner", "Lead owner"], ["paid", "Payment approved"], ["enr", "Enrolment"], ["", "Lead Id"]];
-    const get = {reg: a => a.reg, program: a => a.program, discipline: a => a.discipline, channel: a => a.channel, publisher: a => a.publisher,
+    const get = {reg: a => a.reg, skill: a => a.skill, program: a => a.program, discipline: a => a.discipline, channel: a => a.channel, publisher: a => a.publisher,
                  owner: a => a.owner, paid: a => a.paid ? (a.paidOn || 1) : 0, enr: a => a.enrolled ? (a.enrolledOn || 1) : 0};
     if (S.key && get[S.key]) rows.sort((x, y) => { const p = get[S.key](x), q = get[S.key](y); return (typeof p === "number" ? p - q : String(p).localeCompare(String(q))) * S.dir; });
     else rows.sort((x, y) => (x.paid - y.paid) || (y.reg - x.reg));          // not applied yet first, newest first
     const canCopy = !pv;
     toRow = a => '<tr>' +
       td("Registered on", '<b>' + dateTxt(a.reg) + '</b><small class="subl">' + timeTxt(a.reg) + ' · ' + agoTxt(a.reg) + '</small>') +
-      td("Program", esc(a.program || "–")) + td("Discipline", esc(a.discipline || "–")) + td("Traffic channel", esc(a.channel || "–")) + td("Publisher", esc(a.publisher || "–")) +
+      td("Skill", '<b>' + esc(a.skill || "–") + '</b>') + td("Program", esc(a.program || "–")) + td("Discipline", esc(a.discipline || "–")) + td("Traffic channel", esc(a.channel || "–")) + td("Publisher", esc(a.publisher || "–")) +
       td("Lead owner", a.uid === "UNASSIGNED" ? '<span class="tagx wait">Unassigned</span>'
         : '<span class="who"><b>' + esc(a.owner) + '</b><small>UID ' + esc(a.uid) + (a.coord ? " · " + esc(a.coord) : "") + '</small>' +
           (a.moved ? '<span class="moved">' + (CREDIT === "pay" ? "Now with " : "At payment: ") + esc(a.otherOwner) + '</span>' : '') + '</span>') +
@@ -1438,9 +1457,9 @@ async function csvDownload(){
       }catch(e){ btn.disabled = false; btn.textContent = label; alert("Lead Ids could not be loaded (" + e.message + "). Please try again."); return; }
       btn.disabled = false; btn.textContent = label; paintIds();
     }
-    head = ["Registered on", "Time", "Program", "Discipline", "Traffic channel", "Publisher", "Lead owner", "Owner UID", "Team leader", "Coordinator", "Coach",
+    head = ["Registered on", "Time", "Skill", "Program", "Discipline", "Traffic channel", "Publisher", "Lead owner", "Owner UID", "Team leader", "Coordinator", "Coach",
             "Payment approved", "Payment date", "Enrolment", "Enrolment date", "Current owner", "Owner at payment", "Lead Id"];
-    lines = LIST_ROWS.map(a => [dateTxt(a.reg), timeTxt(a.reg), a.program, a.discipline, a.channel, a.publisher, a.uid === "UNASSIGNED" ? "Unassigned" : a.owner,
+    lines = LIST_ROWS.map(a => [dateTxt(a.reg), timeTxt(a.reg), a.skill, a.program, a.discipline, a.channel, a.publisher, a.uid === "UNASSIGNED" ? "Unassigned" : a.owner,
             a.uid === "UNASSIGNED" ? "" : a.uid, a.tlName, a.coord, coachesOf(a.coord).join(", "), a.paidStat, a.paidOn ? dateTxt(a.paidOn) : "",
             a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : "", a.curOwner, a.payOwner, LID.get(a.k) || ""]);
     name = "high-intent-leads";
@@ -1568,6 +1587,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") msClose(); }
 msEnhance("fCoord");
 msEnhance("fTeam");
 msEnhance("fOwner");
+msEnhance("fSkill");
 msEnhance("fProg");
 msEnhance("fDisc");
 msEnhance("fChan");
