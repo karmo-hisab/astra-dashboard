@@ -927,7 +927,7 @@ table.lft th.cn.pub{padding-left:22px;font-weight:500}
     </span>
     <label class="f inline lftype">Leads<select id="lfType"><option value="all">All leads</option><option value="hi">High Intent only</option><option value="reg">Regular only (not High Intent)</option></select></label>
     <label class="lfchk" title="Your team's report leaves out numbers that are not Indian (+91) or missing"><input type="checkbox" id="lfDial" checked> Only dialable (+91) numbers</label>
-    <span class="cvright"><button type="button" class="csvbtn" id="csvBtn" title="Download both tables as a CSV file">⬇ Download CSV</button></span>
+    <span class="cvright"><button type="button" class="csvbtn" id="pdfBtn" title="Download the table shown as a PDF file">⬇ Download PDF</button> <button type="button" class="csvbtn" id="csvBtn" title="Download the table shown as a CSV file">⬇ Download CSV</button></span>
   </div>
   <p class="tip lfrange" id="lfRange"></p>
 
@@ -1373,6 +1373,46 @@ $("csvBtn").addEventListener("click", () => {
   const blob = new Blob(["﻿" + out.map(r => r.map(csvCell).join(",")).join("\n")], {type: "text/csv;charset=utf-8"});
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "lead-inflow-" + (P.type === "all" ? "" : P.type + "-") + P.a + (P.a === P.b ? "" : "_" + P.b) + ".csv";
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+});
+
+/* ---------- PDF: the table shown, landscape, like the team's report ---------- */
+function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); }); }
+$("pdfBtn").addEventListener("click", async () => {
+  if (!LF) return;
+  const btn = $("pdfBtn"), was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing PDF…";
+  try{
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+    const P = pick(), TL = {all: "All", hi: "High Intent", reg: "Regular"};
+    const G = grouped(P.T.sel), pubs = G.flatMap(x => x.list);
+    const col = new Map(); pubs.forEach(x => x.row.forEach((v, k) => col.set(k, (col.get(k) || 0) + v)));
+    const cols = SKILLS.map(s => s[0]).filter(k => col.get(k)).concat([...col.keys()].filter(k => !SHORT.has(k)));
+    const N = pubs.reduce((s, x) => s + x.n, 0);
+    const head = [["Publisher Name"].concat(cols.map(k => SHORT.get(k) || k)).concat(["Grand Total"])];
+    const body = [], kind = [];
+    G.forEach(gr => { body.push([gr.g + " (" + pctS(gr.n, N) + ")"].concat(cols.map(k => gr.sub.get(k) || 0)).concat([gr.n])); kind.push("grp");
+      gr.list.forEach(x => { body.push(["   " + x.p].concat(cols.map(k => x.row.get(k) || 0)).concat([x.n])); kind.push(""); }); });
+    body.push(["Grand Total"].concat(cols.map(k => col.get(k) || 0)).concat([N])); kind.push("tot");
+    body.forEach(r => { for (let i = 1; i < r.length; i++) r[i] = r[i] ? fmt(r[i]) : 0; });
+    const {jsPDF} = window.jspdf, doc = new jsPDF({orientation: "landscape", unit: "pt", format: cols.length > 16 ? "a3" : "a4"});
+    const range = P.a === P.b ? dLong(P.a) : dLong(P.a) + " to " + dLong(P.b);
+    doc.setFontSize(13); doc.setFont("helvetica", "bold");
+    doc.text("Skill and Publisher Wise " + TL[P.type] + " Leads: " + range, 30, 32);
+    doc.setFontSize(8.5); doc.setFont("helvetica", "normal"); doc.setTextColor(90);
+    doc.text(fmt(N) + " leads · by registration date (IST)" + (P.dial ? " · only dialable (+91) numbers" : " · all numbers") + " · Karmo Ka HisabKitab · LPU internal use only", 30, 46);
+    doc.autoTable({head, body, startY: 56, margin: {left: 24, right: 24}, theme: "grid",
+      styles: {fontSize: cols.length > 18 ? 6.5 : 7.5, cellPadding: 2.5, halign: "center", valign: "middle", lineColor: [210, 214, 222], lineWidth: .4, textColor: 30},
+      headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold", fontSize: 7},
+      columnStyles: {0: {halign: "left", cellWidth: 130}},
+      didParseCell: d => { if (d.section !== "body") return; const k = kind[d.row.index];
+        if (k === "grp"){ d.cell.styles.fillColor = [232, 236, 243]; d.cell.styles.fontStyle = "bold"; }
+        if (k === "tot"){ d.cell.styles.fillColor = [27, 42, 74]; d.cell.styles.textColor = 255; d.cell.styles.fontStyle = "bold"; }
+        if (d.column.index === cols.length + 1) d.cell.styles.fontStyle = "bold";
+        if (!k && d.column.index > 0 && d.column.index <= cols.length && d.cell.raw === 0) d.cell.styles.textColor = 170; },
+      didDrawPage: d => { doc.setFontSize(7); doc.setTextColor(140); doc.text("Page " + doc.internal.getNumberOfPages(), doc.internal.pageSize.getWidth() - 60, doc.internal.pageSize.getHeight() - 14); }});
+    doc.save("lead-inflow-" + (P.type === "all" ? "" : P.type + "-") + P.a + (P.a === P.b ? "" : "_" + P.b) + ".pdf");
+  }catch(e){ showNotice("err", "<b>Couldn't make the PDF.</b> " + esc(e.message)); }
+  finally{ btn.disabled = false; btn.textContent = was; }
 });
 /* Coaches (helping hands of a coordinator): shown next to the coordinator's name */
 let COACHES = new Map();
