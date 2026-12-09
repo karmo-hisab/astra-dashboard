@@ -797,6 +797,9 @@ table.lft thead .gt{background:var(--navy,#1B2A4A);border-left-color:rgba(255,25
 table.lft tr.tot td{background:var(--line-2);font-weight:700}
 table.lft thead th{white-space:normal;min-width:56px;max-width:96px}
 table.lft .cn{min-width:170px}
+table.lft tr.grp th,table.lft tr.grp td{background:var(--line-2);font-weight:700;color:var(--ink);border-top:2px solid var(--line)}
+table.lft tr.grp th small{display:inline;font-weight:500;color:var(--faint);margin-left:4px}
+table.lft th.cn.pub{padding-left:22px;font-weight:500}
 @media (max-width:720px){ .lfquick{flex-wrap:wrap} .cvstats.lfstats{grid-template-columns:1fr 1fr!important} }
 </style>
 <script>
@@ -944,7 +947,7 @@ table.lft .cn{min-width:170px}
 
   <footer>
     <span><b>For LPU internal use only.</b> Heads and admins only. Counts only: no student data is shown or stored.</span>
-    <span>Leads by registration date (IST, midnight to midnight). Skill = the course's skill from the Program Wise mapping; if the program is missing, NA or not in the list, the Discipline mapping; else NA. Dialable = Meritto country dial code +91.</span>
+    <span>Leads by registration date (IST, midnight to midnight). Channel as in the Source Mapping: an agency publisher (AGL, Adglobal, SRV) = Paid Ads; otherwise Meritto's traffic channel (Paid Ads; Publisher Campaign = Publisher; all others Internal). DOT is shown as Outreach. Skill = the course's skill from the Program Wise mapping; if the program is missing, NA or not in the list, the Discipline mapping; else NA. Dialable = Meritto country dial code +91.</span>
   </footer>
 </div>
 </div>
@@ -1274,29 +1277,39 @@ function pick(){
   const T = {hi: new Map(), reg: new Map()};                     // publisher -> Map(skill -> n)
   for (const r of LF.rows){
     if (r[0] < a || r[0] > b || (dial && !r[4])) continue;
-    const m = r[1] ? T.hi : T.reg, row = m.get(r[2]) || new Map(); row.set(r[3], (row.get(r[3]) || 0) + r[5]); m.set(r[2], row);
+    const m = r[1] ? T.hi : T.reg, key = (r[6] || "Unmapped") + "\t" + r[2], row = m.get(key) || new Map(); row.set(r[3], (row.get(r[3]) || 0) + r[5]); m.set(key, row);
   }
   return {a, b, dial, T};
 }
 const rowSum = row => [...row.values()].reduce((s, v) => s + v, 0);
+/* Report channel groups (Source Mapping): Paid Ads, Publisher, Internal; Unmapped = publisher not in the mapping */
+const GROUPS = ["Paid Ads", "Publisher", "Internal", "Unmapped"];
+function grouped(m){
+  const pubs = [...m.entries()].map(([key, row]) => { const i = key.indexOf("\t"); return {g: key.slice(0, i), p: key.slice(i + 1), row, n: rowSum(row)}; });
+  const order = GROUPS.concat([...new Set(pubs.map(x => x.g))].filter(g => !GROUPS.includes(g)).sort());
+  return order.map(g => { const list = pubs.filter(x => x.g === g).sort((x, y) => y.n - x.n || x.p.localeCompare(y.p));
+    const sub = new Map(); list.forEach(x => x.row.forEach((v, k) => sub.set(k, (sub.get(k) || 0) + v)));
+    return {g, list, sub, n: list.reduce((s, x) => s + x.n, 0)}; }).filter(G => G.n);
+}
 function table(id, m){
-  const pubs = [...m.entries()].map(([p, row]) => ({p, row, n: rowSum(row)})).sort((x, y) => y.n - x.n || x.p.localeCompare(y.p));
+  const G = grouped(m), pubs = G.flatMap(x => x.list);
   const col = new Map(); pubs.forEach(x => x.row.forEach((v, k) => col.set(k, (col.get(k) || 0) + v)));
   const known = SKILLS.map(s => s[0]), extra = [...col.keys()].filter(k => !known.includes(k)).sort();
   const cols = known.filter(k => col.get(k)).concat(extra);       // skills with leads in this table only
   const N = pubs.reduce((s, x) => s + x.n, 0);
   if (!N){ $(id).innerHTML = '<tbody><tr><td class="cvempty">No leads for these dates.</td></tr></tbody>'; return 0; }
-  const head = '<thead><tr><th class="cn">Publisher</th>' + cols.map(k => '<th title="' + esc(k) + '">' + esc(SHORT.get(k) || k) + '</th>').join("") + '<th class="gt">Grand total</th></tr></thead>';
+  const head = '<thead><tr><th class="cn">Channel / publisher</th>' + cols.map(k => '<th title="' + esc(k) + '">' + esc(SHORT.get(k) || k) + '</th>').join("") + '<th class="gt">Grand total</th></tr></thead>';
   const max = Math.max(...pubs.flatMap(x => cols.map(k => x.row.get(k) || 0)));
   const cell = v => { if (!v) return '<td class="z">0</td>'; const a = Math.min(.55, .08 + .47 * v / max); return '<td style="background:rgba(232,163,23,' + a.toFixed(2) + ')"><b>' + fmt(v) + '</b></td>'; };
-  const body = pubs.map(x => '<tr><th class="cn" scope="row">' + esc(x.p) + '</th>' + cols.map(k => cell(x.row.get(k) || 0)).join("") + '<td class="gt"><b>' + fmt(x.n) + '</b></td></tr>').join("");
+  const body = G.map(gr => '<tr class="grp"><th class="cn" scope="row">' + esc(gr.g) + ' <small>' + pctS(gr.n, N) + ' of leads</small></th>' + cols.map(k => '<td>' + fmt(gr.sub.get(k) || 0) + '</td>').join("") + '<td class="gt">' + fmt(gr.n) + '</td></tr>' +
+    gr.list.map(x => '<tr><th class="cn pub" scope="row">' + esc(x.p) + '</th>' + cols.map(k => cell(x.row.get(k) || 0)).join("") + '<td class="gt"><b>' + fmt(x.n) + '</b></td></tr>').join("")).join("");
   const foot = '<tr class="tot"><th class="cn" scope="row">Grand total</th>' + cols.map(k => '<td>' + fmt(col.get(k)) + '</td>').join("") + '<td class="gt">' + fmt(N) + '</td></tr>';
   $(id).innerHTML = head + '<tbody>' + body + foot + '</tbody>';
   return N;
 }
 function topOf(maps){
   const pub = new Map(), sk = new Map();
-  maps.forEach(m => m.forEach((row, p) => row.forEach((v, k) => { pub.set(p, (pub.get(p) || 0) + v); sk.set(k, (sk.get(k) || 0) + v); })));
+  maps.forEach(m => m.forEach((row, key) => { const p = key.slice(key.indexOf("\t") + 1); row.forEach((v, k) => { pub.set(p, (pub.get(p) || 0) + v); sk.set(k, (sk.get(k) || 0) + v); }); }));
   const best = mm => [...mm.entries()].filter(e => e[0] !== "NA").sort((x, y) => y[1] - x[1])[0] || ["–", 0];
   return {pub: best(pub), skill: best(sk)};
 }
@@ -1314,7 +1327,7 @@ function render(){
   $("kPub").textContent = t.pub[0]; $("kPubSub").textContent = fmt(t.pub[1]) + " leads · " + pctS(t.pub[1], A);
   $("kSkill").textContent = SHORT.get(t.skill[0]) || t.skill[0]; $("kSkill").title = t.skill[0]; $("kSkillSub").textContent = fmt(t.skill[1]) + " leads · " + pctS(t.skill[1], A);
   $("hiTip").textContent = fmt(H) + " leads"; $("regTip").textContent = fmt(G) + " leads";
-  $("lfNote").innerHTML = "Rows: publishers, most leads first. Columns: skills with leads in the dates shown (hover a heading for the full name). Darker cells = more leads. <b>NA</b> = no program or discipline that maps to a skill.";
+  $("lfNote").innerHTML = "Rows: channel (Paid Ads, Publisher, Internal) with its subtotal, then its publishers, most leads first. Columns: skills with leads in the dates shown (hover a heading for the full name). Darker cells = more leads. <b>NA</b> = no program or discipline that maps to a skill.";
 }
 
 /* ---------- Dates ---------- */
@@ -1334,13 +1347,14 @@ $("csvBtn").addEventListener("click", () => {
   if (!LF) return;
   const P = pick(), out = [];
   [["High Intent leads", P.T.hi], ["Regular leads", P.T.reg]].forEach(([title, m]) => {
-    const pubs = [...m.entries()].map(([p, row]) => ({p, row, n: rowSum(row)})).sort((x, y) => y.n - x.n);
+    const G = grouped(m), pubs = G.flatMap(x => x.list);
     const col = new Map(); pubs.forEach(x => x.row.forEach((v, k) => col.set(k, (col.get(k) || 0) + v)));
     const cols = SKILLS.map(s => s[0]).filter(k => col.get(k)).concat([...col.keys()].filter(k => !SHORT.has(k)));
     out.push([title + " · " + (P.a === P.b ? P.a : P.a + " to " + P.b) + (P.dial ? " · dialable (+91) only" : "")]);
-    out.push(["Publisher"].concat(cols.map(k => SHORT.get(k) || k)).concat(["Grand total"]));
-    pubs.forEach(x => out.push([x.p].concat(cols.map(k => x.row.get(k) || 0)).concat([x.n])));
-    out.push(["Grand total"].concat(cols.map(k => col.get(k))).concat([pubs.reduce((s, x) => s + x.n, 0)]));
+    out.push(["Channel", "Publisher"].concat(cols.map(k => SHORT.get(k) || k)).concat(["Grand total"]));
+    G.forEach(gr => { out.push([gr.g, "All " + gr.g].concat(cols.map(k => gr.sub.get(k) || 0)).concat([gr.n]));
+      gr.list.forEach(x => out.push([gr.g, x.p].concat(cols.map(k => x.row.get(k) || 0)).concat([x.n]))); });
+    out.push(["Grand total", ""].concat(cols.map(k => col.get(k))).concat([pubs.reduce((s, x) => s + x.n, 0)]));
     out.push([]);
   });
   const blob = new Blob(["﻿" + out.map(r => r.map(csvCell).join(",")).join("\n")], {type: "text/csv;charset=utf-8"});
