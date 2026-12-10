@@ -251,6 +251,9 @@ th.sortable{cursor:pointer;user-select:none}
 th.sortable:hover{color:var(--ink)}
 th .arr{margin-left:4px;font-size:10px;color:var(--accent)}
 .medal{font-size:20px;line-height:1}
+tr.tlown td,tr.tlown th{background:var(--line-2)}
+tr.tltot td,tr.tltot th{background:var(--line-2);border-top:2px solid var(--line);font-weight:600}
+.tltag{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
 tbody tr.podium td .who b{font-weight:700}
 tbody tr.hl td{background:var(--wait-bg)!important}
 tbody tr.hl td:first-child{border-left-color:var(--accent)!important}
@@ -1125,6 +1128,7 @@ async function load(isBackground){
     ROSTER = roster || [];
     LEADS = leads; LEADS_INFO = {asOf: leadsAsOf, stale: leadsStale};
     buildOptions();
+    restoreState();
     render();
     showNotice("", "");
     setUpdated("Data as of " + updated, false);
@@ -1571,6 +1575,32 @@ function movement(prevMap, key, i, score){
   return p.i - i;
 }
 
+/* Filters stay as they were when you come back to this page (same browser tab): saved on every change, restored once. */
+const STATE_IDS = ["fShow","fCoord","fTeam","fPerson","fSkill","fSim","fPeriod","fMonth","fBand","fAct","pFrom","pTo","q"];
+let stateRestored = false;
+function saveState(){
+  if (!stateRestored) return;
+  try{
+    const s = {view, mode, pg};
+    STATE_IDS.forEach(id => { const el = $(id); if (!el) return; s[id] = el.multiple ? msVals(el) : el.value; });
+    sessionStorage.setItem("hk_teams_state", JSON.stringify(s));
+  }catch(_){}
+}
+function restoreState(){
+  if (stateRestored) return; stateRestored = true;
+  let s = null; try{ s = JSON.parse(sessionStorage.getItem("hk_teams_state") || "null"); }catch(_){}
+  if (!s) return;
+  STATE_IDS.forEach(id => {
+    const el = $(id), v = s[id]; if (!el || v === undefined || v === null) return;
+    if (el.tagName !== "SELECT"){ el.value = v; return; }
+    const vals = Array.isArray(v) ? v : [v];
+    for (const x of vals) if (x !== "" && ![...el.options].some(o => o.value === x)){ const o = document.createElement("option"); o.value = x; o.textContent = x; el.appendChild(o); }
+    if (el.multiple) msSet(el, vals); else el.value = vals[0] || "";
+  });
+  if (s.view) view = s.view; if (s.mode) mode = s.mode; if (s.pg) pg = s.pg;
+  const custom = $("fPeriod").value === "custom"; $("pFromWrap").hidden = $("pToWrap").hidden = !custom;
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view ? "true" : "false"));
+}
 function render(){
   if (!ALL.length && !ROSTER.length) return;
   if (ALL !== lastAllRef){ lastAllRef = ALL; dataStamp++; }
@@ -1924,11 +1954,29 @@ function render(){
       label + '<span class="arr">' + (on ? (sv.dir === 1 ? "▲" : "▼") : "") + '</span></th>';
   }).join("");
   $("tbody").innerHTML = items.map(x => toRow(x)).join("") || '<tr><td class="empty" colspan="' + head.length + '">Nothing matches these filters.</td></tr>';
+  /* Team leader(s) chosen, Counselors view: add each team leader's OWN row (their own claims and leads, not ranked) and the
+     team total (counselors + team leader), so the list adds up to the team leader's line in the Team leaders view. */
+  if (view === "people" && sts.length && !sps.length && !showF && !q && pg === pages){
+    const extra = sts.map(u => d.teams.get(u)).filter(Boolean).map(tm => {
+      const me = d.people.get(String(tm.uid)) || {uid: tm.uid, name: tm.name, h: {app: 0, adm: 0, post: 0, hostel: 0, mess: 0}};
+      const mine = LT ? sumLeads(LT, [tm.uid]) : null, all = tLead(tm);
+      const tlRow = '<tr class="tlown"><td data-label="Rank"><span class="tltag">TL</span></td>' +
+        td("Counselor", '<span class="who"><b>' + esc(me.name || tm.name) + '</b><small>Team leader · own claims and leads (not ranked)</small><small>UID ' + esc(tm.uid) + '</small></span>') +
+        td("Approved claims", claimsCell(me, null, ' ')) + td("Lead → Application", convCell(mine, null, "c", "peers")) + td("Lead → Admission", convCell(mine, null, "a", "peers")) + '</tr>';
+      const hh = {app: tm.h.app, adm: tm.h.adm, post: tm.h.post, hostel: tm.h.hostel || 0, mess: tm.h.mess || 0};
+      const totRow = '<tr class="tltot"><td data-label="Rank"></td>' +
+        td("Counselor", '<span class="who"><b>Team total: ' + esc(tm.name) + '</b><small>' + fmt(tm.counselors) + ' counselors + team leader (same as the Team leaders view)</small></span>') +
+        td("Approved claims", claimsCell({h: hh}, null, ' ')) + td("Lead → Application", convCell(all, null, "c", "peers")) + td("Lead → Admission", convCell(all, null, "a", "peers")) + '</tr>';
+      return tlRow + totRow;
+    }).join("");
+    if (items.length) $("tbody").insertAdjacentHTML("beforeend", extra); else $("tbody").innerHTML = extra;
+  }
   const noun = view === "people" ? "counselor" : view === "teams" ? "team" : "coordinator";
   const nHl = level ? rows.filter(hlFn).length : 0;
   $("viewCount").textContent = (showF ? fmt(rows.length) + " of " + fmt(baseN) : fmt(rows.length)) + " " + noun + (rows.length === 1 && !showF ? "" : "s") +
     (showF ? " " + ({hits: "below peers on approved claims", app: "below peers on Lead → Application", adm: "below peers on Lead → Admission", idle: "idle 7 days"})[showF] : "") +
     (nHl ? ", " + fmt(nHl) + " highlighted" : "");
+  saveState();
   // What is counted, and which filters are on (so numbers can be checked against other pages)
   {
     const txt = id => { const el = $(id); if (!el) return []; return [...el.options].filter(o => o.selected && o.value !== "").map(o => o.textContent.replace(/\s*\(\d[\d,]*\)\s*$/, "")); };
