@@ -16,9 +16,79 @@
       document.body.insertBefore(box.firstChild, document.body.firstChild);
     }
     nav.innerHTML = "<!-- built by nav.js -->" + MENU;
-    // phone bottom bar: one equal column per menu item, however many there are
+    /* Pages grouped by category. Computer: each group folds open/closed (the group of the open page is always open; the rest
+       are remembered). Phone: the bottom bar shows one tab per group; tapping it opens a small sheet with that group's pages.
+       A group whose pages are all hidden for this person (rights) is not shown at all. */
+    var GROUPS = [
+      {id: "claims", label: "Claims", icon: "i-table", pages: ["claim", "index", "report"]},
+      {id: "teams", label: "Teams", icon: "i-chart", pages: ["structure", "teams", "apps"]},
+      {id: "leads", label: "Leads & Targets", short: "Leads", icon: "i-target", pages: ["conv", "highintent", "inflow", "telephonic"]},
+      {id: "follow", label: "Follow-up", icon: "i-check", pages: ["lang", "tasks"]}
+    ];
+    var here = (location.pathname.split("/").pop() || "index.html").replace(/\.html$/, "") || "index";
+    var links = Array.prototype.slice.call(nav.querySelectorAll("a[data-page]")), used = {};
+    var openSaved = {}; try{ openSaved = JSON.parse(localStorage.getItem("hk_nav_groups") || "{}") || {}; }catch(_){}
+    var frag = document.createDocumentFragment();
+    GROUPS.concat([{id: "other", label: "More", icon: "i-check", pages: null}]).forEach(function(g){
+      var mine = links.filter(function(a){ var pg = a.getAttribute("data-page"); return g.pages ? g.pages.indexOf(pg) >= 0 : !used[pg]; });
+      if (!mine.length) return;
+      mine.forEach(function(a){ used[a.getAttribute("data-page")] = 1; });
+      var cur = mine.some(function(a){ return a.getAttribute("data-page") === here; });
+      var box = document.createElement("div"); box.className = "ngrp" + (cur ? " cur" : ""); box.setAttribute("data-g", g.id);
+      var open = cur || openSaved[g.id] === 1;
+      if (!open) box.classList.add("shut");
+      box.innerHTML = '<button type="button" class="nghead" aria-expanded="' + (open ? "true" : "false") + '" data-short="' + (g.short || g.label) + '">' +
+        '<svg class="ic lg ngico" aria-hidden="true"><use href="#' + g.icon + '"/></svg><span class="nglab">' + g.label + '</span>' +
+        '<svg class="ngarr" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="ngitems"></div>';
+      mine.forEach(function(a){ box.lastChild.appendChild(a); });
+      frag.appendChild(box);
+    });
+    nav.innerHTML = "<!-- built by nav.js -->"; nav.appendChild(frag);
+    var phone = function(){ return window.matchMedia("(max-width: 720px)").matches; };
+    var closeSheets = function(except){ Array.prototype.forEach.call(nav.querySelectorAll(".ngrp.sheet"), function(b){ if (b !== except){ b.classList.remove("sheet"); b.firstChild.setAttribute("aria-expanded", "false"); } }); };
+    nav.addEventListener("click", function(e){
+      var h = e.target.closest(".nghead"); if (!h) return;
+      var box = h.parentNode;
+      if (phone()){
+        var vis = box.querySelectorAll("a[data-page]:not([hidden])");
+        if (vis.length === 1){ location.href = vis[0].getAttribute("href"); return; }   // one page in the group: go straight there
+        var on = !box.classList.contains("sheet"); closeSheets(box); box.classList.toggle("sheet", on); h.setAttribute("aria-expanded", on ? "true" : "false");
+        return;
+      }
+      if (document.documentElement.classList.contains("nav-mini")) return;   // icons-only menu: groups stay open
+      var shut = box.classList.toggle("shut"); h.setAttribute("aria-expanded", shut ? "false" : "true");
+      try{ var s = JSON.parse(localStorage.getItem("hk_nav_groups") || "{}") || {}; s[box.getAttribute("data-g")] = shut ? 0 : 1; localStorage.setItem("hk_nav_groups", JSON.stringify(s)); }catch(_){}
+    });
+    document.addEventListener("click", function(e){ if (phone() && !e.target.closest("#sidenav nav")) closeSheets(null); });
+    document.addEventListener("keydown", function(e){ if (e.key === "Escape") closeSheets(null); });
+    // hide a group when none of its pages is allowed for this person (the menu items below are hidden by rights checks)
+    var tidy = function(){ Array.prototype.forEach.call(nav.querySelectorAll(".ngrp"), function(b){ b.hidden = !b.querySelector("a[data-page]:not([hidden])"); }); };
+    tidy(); try{ new MutationObserver(tidy).observe(nav, {subtree: true, attributes: true, attributeFilter: ["hidden"]}); }catch(_){}
     var st = document.createElement("style");
-    st.textContent = "@media (max-width: 720px){ .sidenav nav{grid-template-columns:none!important;grid-auto-flow:column!important;grid-auto-columns:minmax(0,1fr)!important} }";
+    st.textContent =
+      ".sidenav nav{gap:2px!important}" +
+      ".ngrp{display:flex;flex-direction:column;gap:2px}.ngrp[hidden]{display:none!important}" +
+      ".nghead{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:#8C97B3;font:inherit;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:12px 12px 6px;cursor:pointer;text-align:left;border-radius:8px}" +
+      ".nghead:hover{color:#fff}.nghead .ngico{display:none}.nghead .nglab{flex:1}" +
+      ".ngarr{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}" +
+      ".ngrp.shut .ngarr{transform:rotate(-90deg)}.ngrp.shut .ngitems{display:none}" +
+      ".ngrp.cur.shut .nghead{color:#fff}" +
+      ".ngitems{display:flex;flex-direction:column;gap:4px}" +
+      "html.nav-mini .nghead{padding:6px 0;justify-content:center;pointer-events:none}html.nav-mini .nghead .nglab,html.nav-mini .nghead .ngarr{display:none}" +
+      "html.nav-mini .nghead::before{content:'';display:block;width:60%;border-top:1px solid rgba(255,255,255,.15)}" +
+      "html.nav-mini .ngrp.shut .ngitems{display:flex}" +
+      "@media (max-width: 720px){" +
+        ".sidenav nav{display:flex!important;flex-direction:row!important;grid-template-columns:none!important;gap:0!important;width:100%}" +
+        ".ngrp{flex:1 1 0;min-width:0;position:static}" +
+        ".nghead{flex-direction:column;justify-content:center;gap:2px;height:64px;padding:6px 2px;border-radius:0;color:var(--muted);text-transform:none;letter-spacing:0;font-size:10.5px;font-weight:600;text-align:center}" +
+        ".nghead .ngico{display:block}.nghead .nglab,.nghead .ngarr{display:none}.nghead::after{content:attr(data-short);line-height:1.1}" +
+        ".ngrp.cur .nghead{color:var(--accent)}.ngrp.sheet .nghead{color:var(--ink);background:var(--line-2)}" +
+        ".ngrp .ngitems,.ngrp.shut .ngitems{display:none;position:fixed;left:10px;right:10px;bottom:calc(72px + env(safe-area-inset-bottom,0px));background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 -6px 24px rgba(0,0,0,.25);padding:8px;z-index:40;flex-direction:column;gap:2px}" +
+        ".ngrp.sheet .ngitems{display:flex!important}" +
+        ".sidenav .ngitems a,.sidenav .ngitems a[aria-current=\"page\"]{flex-direction:row!important;justify-content:flex-start!important;gap:12px!important;min-height:48px!important;padding:8px 12px!important;border-radius:10px!important;font-size:14px!important;color:var(--ink)!important}" +
+        ".sidenav .ngitems a[aria-current=\"page\"]{background:var(--line-2)!important;color:var(--accent)!important}" +
+        ".sidenav .ngitems a > span{display:inline!important}.sidenav .ngitems a > span.two{display:flex!important}.sidenav .ngitems a::after{content:none!important}" +
+      "}";
     document.head.appendChild(st);
   }catch(e){}
 })();
