@@ -964,7 +964,7 @@ table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not
       <span class="tip">Select a month to open its dates.</span>
     </div>
     <div class="cvwrap tlwrap"><table class="cvt tlt" id="tlTable"></table></div>
-    <p class="cvnote">Changes compare the 2027 session with 2026 and with 2025; the % change is under each number. Codes used = how many different telephonic coupon codes were used.</p>
+    <p class="cvnote">Changes compare the 2027 session with 2026 and with 2025; the % change is under each number.</p>
   </section>
 
   <section class="panel cvpanel" aria-labelledby="tlSerTitle">
@@ -1353,25 +1353,22 @@ function render(){
   $("kShare").textContent = sh(2027); $("kShareSub").textContent = "2026: " + sh(2026) + " · 2025: " + sh(2025);
   $("kCodes").textContent = fmt(T.k[2027].size); $("kCodesSub").textContent = "2026: " + fmt(T.k[2026].size) + " · 2025: " + fmt(T.k[2025].size);
 
-  const head = '<thead><tr><th class="cn" rowspan="2">Period</th><th class="grp gs" colspan="5">LPUNEST applications</th><th class="grp gs" colspan="5">Converted with telephonic coupon</th><th class="grp gs" colspan="3">Codes used</th></tr>' +
+  const head = '<thead><tr><th class="cn" rowspan="2">Period</th><th class="grp gs" colspan="5">LPUNEST applications</th><th class="grp gs" colspan="5">Converted with telephonic coupon</th></tr>' +
     '<tr><th class="gs">2027</th><th>2026</th><th>2025</th><th>vs 2026<small>(%)</small></th><th>vs 2025<small>(%)</small></th>' +
-    '<th class="gs">2027</th><th>2026</th><th>2025</th><th>vs 2026<small>(%)</small></th><th>vs 2025<small>(%)</small></th>' +
-    '<th class="gs">2027</th><th>2026</th><th>2025</th></tr></thead>';
+    '<th class="gs">2027</th><th>2026</th><th>2025</th><th>vs 2026<small>(%)</small></th><th>vs 2025<small>(%)</small></th></tr></thead>';
   const row = o => {
     if (o.level === "day" && !OPEN.has(o.month)) return "";
     const lab = o.level === "month" ? '<span class="tltog">' + (OPEN.has(o.month) ? "−" : "+") + '</span>' + esc(o.label) : esc(o.label);
     return '<tr class="' + (o.level === "month" ? "tlmon" : o.level === "day" ? "tlday" : "tot") + '"' + (o.level === "month" ? ' data-m="' + o.month + '"' : "") + '><th class="cn" scope="row">' + lab + '</th>' +
       nCell(o.a[2027], 1) + nCell(o.a[2026]) + nCell(o.a[2025]) + dCell(o.a[2027], o.a[2026]) + dCell(o.a[2027], o.a[2025]) +
-      nCell(o.t[2027], 1) + nCell(o.t[2026]) + nCell(o.t[2025]) + dCell(o.t[2027], o.t[2026]) + dCell(o.t[2027], o.t[2025]) +
-      nCell(o.k[2027].size, 1) + nCell(o.k[2026].size) + nCell(o.k[2025].size) + '</tr>';
+      nCell(o.t[2027], 1) + nCell(o.t[2026]) + nCell(o.t[2025]) + dCell(o.t[2027], o.t[2026]) + dCell(o.t[2027], o.t[2025]) + '</tr>';
   };
   $("tlTable").innerHTML = R.rows.length ? head + '<tbody>' + R.rows.map(row).join("") + '</tbody>' : '<tbody><tr><td class="cvempty">No applications for these filters.</td></tr></tbody>';
 
-  const sHead = '<thead><tr><th class="cn" rowspan="2">Coupon series</th><th class="grp gs" colspan="5">Converted with telephonic coupon</th><th class="grp gs" colspan="3">Codes used</th></tr>' +
-    '<tr><th class="gs">2027</th><th>2026</th><th>2025</th><th>vs 2026<small>(%)</small></th><th>vs 2025<small>(%)</small></th><th class="gs">2027</th><th>2026</th><th>2025</th></tr></thead>';
+  const sHead = '<thead><tr><th class="cn" rowspan="2">Coupon series</th><th class="grp gs" colspan="5">Converted with telephonic coupon</th></tr>' +
+    '<tr><th class="gs">2027</th><th>2026</th><th>2025</th><th>vs 2026<small>(%)</small></th><th>vs 2025<small>(%)</small></th></tr></thead>';
   const sRow = o => '<tr' + (o.id === "ALL" ? ' class="tot"' : "") + '><th class="cn" scope="row">' + esc(o.label) + '</th>' +
-    nCell(o.t[2027], 1) + nCell(o.t[2026]) + nCell(o.t[2025]) + dCell(o.t[2027], o.t[2026]) + dCell(o.t[2027], o.t[2025]) +
-    nCell(o.k[2027].size, 1) + nCell(o.k[2026].size) + nCell(o.k[2025].size) + '</tr>';
+    nCell(o.t[2027], 1) + nCell(o.t[2026]) + nCell(o.t[2025]) + dCell(o.t[2027], o.t[2026]) + dCell(o.t[2027], o.t[2025]) + '</tr>';
   $("tlSeries").innerHTML = R.ser.length ? sHead + '<tbody>' + R.ser.map(sRow).join("") + '</tbody>' : '<tbody><tr><td class="cvempty">No telephonic coupons used to date for these filters.</td></tr></tbody>';
 }
 document.addEventListener("click", e => {
@@ -1387,11 +1384,10 @@ $("csvBtn").addEventListener("click", () => {
   const R = compute(), out = [];
   out.push(["Telephonic report: every session up to " + R.C.label + " · " + $("tlCh").selectedOptions[0].text + " · " + $("tlProg").selectedOptions[0].text]);
   out.push(["Period", "Applications 2027", "Applications 2026", "Applications 2025", "Apps 2027 vs 2026", "% vs 2026", "Apps 2027 vs 2025", "% vs 2025",
-    "Telephonic 2027", "Telephonic 2026", "Telephonic 2025", "Tel 2027 vs 2026", "% vs 2026", "Tel 2027 vs 2025", "% vs 2025", "Codes used 2027", "Codes used 2026", "Codes used 2025"]);
+    "Telephonic 2027", "Telephonic 2026", "Telephonic 2025", "Tel 2027 vs 2026", "% vs 2026", "Tel 2027 vs 2025", "% vs 2025"]);
   R.rows.forEach(o => out.push([o.level === "day" ? "  " + o.label : o.label,
     o.a[2027], o.a[2026], o.a[2025], o.a[2027] - o.a[2026], sgnP(pctN(o.a[2027], o.a[2026])), o.a[2027] - o.a[2025], sgnP(pctN(o.a[2027], o.a[2025])),
-    o.t[2027], o.t[2026], o.t[2025], o.t[2027] - o.t[2026], sgnP(pctN(o.t[2027], o.t[2026])), o.t[2027] - o.t[2025], sgnP(pctN(o.t[2027], o.t[2025])),
-    o.k[2027].size, o.k[2026].size, o.k[2025].size]));
+    o.t[2027], o.t[2026], o.t[2025], o.t[2027] - o.t[2026], sgnP(pctN(o.t[2027], o.t[2026])), o.t[2027] - o.t[2025], sgnP(pctN(o.t[2027], o.t[2025]))]));
   const blob = new Blob(["﻿" + out.map(r => r.map(csvCell).join(",")).join("\n")], {type: "text/csv;charset=utf-8"});
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "telephonic-report-upto-" + R.C.label.replace(" ", "-") + ".csv";
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
