@@ -1965,7 +1965,7 @@ function render(){
         td("Approved claims", claimsCell(me, null, ' ')) + td("Lead → Application", convCell(mine, null, "c", "peers")) + td("Lead → Admission", convCell(mine, null, "a", "peers")) + '</tr>';
       const hh = {app: tm.h.app, adm: tm.h.adm, post: tm.h.post, hostel: tm.h.hostel || 0, mess: tm.h.mess || 0};
       const totRow = '<tr class="tltot"><td data-label="Rank"></td>' +
-        td("Counselor", '<span class="who"><b>Team total: ' + esc(tm.name) + '</b><small>' + fmt(tm.counselors) + ' counselors + team leader (same as the Team leaders view)</small></span>') +
+        td("Counselor", '<span class="who"><b>Team total: ' + esc(tm.name) + '</b><small>' + fmt(tm.counselors) + (tm.counselors === 1 ? ' counselor' : ' counselors') + ' + team leader (same as the Team leaders view)</small></span>') +
         td("Approved claims", claimsCell({h: hh}, null, ' ')) + td("Lead → Application", convCell(all, null, "c", "peers")) + td("Lead → Admission", convCell(all, null, "a", "peers")) + '</tr>';
       return tlRow + totRow;
     }).join("");
@@ -1985,7 +1985,7 @@ function render(){
     const per = $("fPeriod").value;
     on.unshift("Period: " + (per === "custom" ? ($("pFrom").value || "…") + " to " + ($("pTo").value || "…") : $("fPeriod").options[$("fPeriod").selectedIndex].textContent));
     if ($("q").value.trim()) on.push('Search: "' + $("q").value.trim() + '"');
-    const what = view === "people" ? "Counselors = active people in TL Bifurcation (team leaders not included). Hits = approved claims in the period."
+    const what = view === "people" ? "Counselors = active people in TL Bifurcation; with a team leader chosen, that team leader's own claims and leads and the team total are added at the end. Hits = approved claims in the period."
       : view === "teams" ? "Teams = team leaders in TL Bifurcation. Team hits = approved claims credited to the Sarathi written in each claim."
       : "Coordinators = from TL Bifurcation. Hits = approved claims credited to the Dronacharya written in each claim.";
     $("scopeNote").innerHTML = '<b>Filters:</b> ' + esc(on.join(" · ")) + '<br><b>Counted:</b> ' + esc(what) +
