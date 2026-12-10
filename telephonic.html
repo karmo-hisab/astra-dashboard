@@ -789,7 +789,7 @@ table.tlt tr.tlday th.cn{padding-left:34px;font-weight:500;color:var(--muted)}
 table.tlt tr.tlday td{color:var(--muted)}
 .tltog{display:inline-block;width:18px;color:var(--faint);font-weight:700}
 .cvwrap.tlwrap{max-height:calc(100vh - 150px);overflow:auto}
-.cvstats.tlstats{grid-template-columns:repeat(3,1fr)!important}
+.cvstats.tlstats{grid-template-columns:repeat(2,1fr)!important}
 .tlstats .sub b{font-weight:700}
 @media (max-width:720px){ .cvstats.tlstats{grid-template-columns:1fr 1fr!important} }
 /* Lead Inflow */
@@ -953,7 +953,6 @@ table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not
 
   <section class="stats cvstats tlstats" id="tlStats" aria-label="Telephonic summary to date">
     <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>LPUNEST applications 2027</h2><div class="big" id="kApps">–</div><div class="sub" id="kAppsSub">&nbsp;</div></div>
-    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg>Telephonic conversions 2027</h2><div class="big" id="kTel">–</div><div class="sub" id="kTelSub">&nbsp;</div></div>
     <div class="stat wait" title="Arrow claims that are Hits (Step 1 and Step 2 approved), by LPUNEST payment date, as a share of online (A / C) applications in the same days"><h2><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg>Telephonic counselors' share 2027</h2><div class="big" id="kClaim">–</div><div class="sub" id="kClaimSub">Loading claims…</div></div>
   </section>
 
@@ -1371,7 +1370,6 @@ function render(){
     ($("tlCh").value === "all" ? "online + offline" : $("tlCh").value.toLowerCase() + " only") + " · " + ($("tlProg").value === "all" ? "including Ph.D." : "excluding Ph.D.");
   const vs = (o, k) => "vs 2026: <b class='" + tone(o[k][2027] - o[k][2026]) + "'>" + sgn(o[k][2027] - o[k][2026]) + " (" + sgnP(pctN(o[k][2027], o[k][2026])) + ")</b> · vs 2025: <b class='" + tone(o[k][2027] - o[k][2025]) + "'>" + sgn(o[k][2027] - o[k][2025]) + " (" + sgnP(pctN(o[k][2027], o[k][2025])) + ")</b>";
   $("kApps").textContent = fmt(T.a[2027]); $("kAppsSub").innerHTML = vs(T, "a");
-  $("kTel").textContent = fmt(T.t[2027]); $("kTelSub").innerHTML = vs(T, "t");
   const CS = claimShare(R.C);
   if (!CS){ $("kClaim").textContent = "–"; $("kClaimSub").textContent = "Loading claims…"; }
   else if (CLAIMS_ERR && !CLAIMS.length){ $("kClaim").textContent = "–"; $("kClaimSub").textContent = "Couldn't load the claims (" + CLAIMS_ERR + ")"; }
@@ -1440,7 +1438,6 @@ $("pdfBtn").addEventListener("click", async () => {
     const sh = s => T.a[s] ? (Math.round(T.t[s] * 1000 / T.a[s]) / 10).toFixed(1) + "%" : "–";
     doc.setFontSize(10); doc.setTextColor(0);
     doc.text(asc("Applications 2027: " + fmt(T.a[2027]) + " (vs 2026 " + sgn(T.a[2027] - T.a[2026]) + ", " + sgnP(pctN(T.a[2027], T.a[2026])) + "; vs 2025 " + sgn(T.a[2027] - T.a[2025]) + ", " + sgnP(pctN(T.a[2027], T.a[2025])) + ")" +
-      "    Telephonic 2027: " + fmt(T.t[2027]) + " (vs 2026 " + sgn(T.t[2027] - T.t[2026]) + ", " + sgnP(pctN(T.t[2027], T.t[2026])) + "; vs 2025 " + sgn(T.t[2027] - T.t[2025]) + ", " + sgnP(pctN(T.t[2027], T.t[2025])) + ")" +
       (CSp && CSp.online ? "    Telephonic counselors: " + fmt(CSp.hits) + " Arrow Hits of " + fmt(CSp.online) + " online applications (" + (Math.round(CSp.hits * 1000 / CSp.online) / 10).toFixed(1) + "%)" : "")), 30, 64, {maxWidth: W - 60});
     const navy = [27, 42, 74], grp = [214, 222, 236];
     const styles = {fontSize: 8.5, cellPadding: 3, halign: "center", valign: "middle", lineColor: [150, 158, 172], lineWidth: .5, textColor: 0};
