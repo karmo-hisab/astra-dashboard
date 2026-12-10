@@ -947,7 +947,7 @@ table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not
   <div class="cvtop tlbar">
     <label class="f inline">Application type<select id="tlCh"><option value="all">Online + Offline</option><option value="Online">Online (A / C)</option><option value="Offline">Offline (N)</option></select></label>
     <label class="f inline">Programmes<select id="tlProg"><option value="nonphd">Excluding Ph.D.</option><option value="all">Including Ph.D.</option></select></label>
-    <span class="cvright"><button type="button" class="csvbtn" id="csvBtn" title="Download the month and date table as a CSV file">⬇ Download CSV</button></span>
+    <span class="cvright"><button type="button" class="csvbtn" id="pdfBtn" title="Download the report shown as a PDF file">⬇ Download PDF</button> <button type="button" class="csvbtn" id="csvBtn" title="Download the month and date table as a CSV file">⬇ Download CSV</button></span>
   </div>
   <p class="tip lfrange" id="tlRange"></p>
 
@@ -1393,6 +1393,65 @@ $("csvBtn").addEventListener("click", () => {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 });
 
+/* ---------- PDF: the report shown (opened months with their dates), landscape ---------- */
+function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); }); }
+$("pdfBtn").addEventListener("click", async () => {
+  if (!TL) return;
+  const btn = $("pdfBtn"), was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing PDF…";
+  try{
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+    const R = compute(), T = R.total;
+    const {jsPDF} = window.jspdf, doc = new jsPDF({orientation: "landscape", unit: "pt", format: "a4"});
+    const W = doc.internal.pageSize.getWidth();
+    const filt = $("tlCh").selectedOptions[0].text + " · " + $("tlProg").selectedOptions[0].text;
+    doc.setFontSize(14); doc.setFont("helvetica", "bold");
+    doc.text("Telephonic Report: LPUNEST applications, 2027 vs 2026 vs 2025", 30, 32);
+    doc.setFontSize(9); doc.setFont("helvetica", "normal"); doc.setTextColor(40);
+    doc.text("Every session counted from 1 Sep up to " + R.C.label + " (yesterday) · " + filt + " · data as of " + TL.updated + " · Karmo Ka HisabKitab · LPU internal use only", 30, 47);
+    const asc = t => String(t).replace(/\u2212/g, "-");        // PDF fonts have no minus sign: use a hyphen
+    const dTxt = (a, b) => asc(sgn(a - b) + "\n" + sgnP(pctN(a, b)));
+    const sh = s => T.a[s] ? (Math.round(T.t[s] * 1000 / T.a[s]) / 10).toFixed(1) + "%" : "–";
+    doc.setFontSize(10); doc.setTextColor(0);
+    doc.text(asc("Applications 2027: " + fmt(T.a[2027]) + " (vs 2026 " + sgn(T.a[2027] - T.a[2026]) + ", " + sgnP(pctN(T.a[2027], T.a[2026])) + "; vs 2025 " + sgn(T.a[2027] - T.a[2025]) + ", " + sgnP(pctN(T.a[2027], T.a[2025])) + ")" +
+      "    Telephonic 2027: " + fmt(T.t[2027]) + " (vs 2026 " + sgn(T.t[2027] - T.t[2026]) + ", " + sgnP(pctN(T.t[2027], T.t[2026])) + "; vs 2025 " + sgn(T.t[2027] - T.t[2025]) + ", " + sgnP(pctN(T.t[2027], T.t[2025])) + ")" +
+      "    Telephonic share: " + sh(2027) + " (2026: " + sh(2026) + ", 2025: " + sh(2025) + ")"), 30, 64, {maxWidth: W - 60});
+    const navy = [27, 42, 74], grp = [214, 222, 236];
+    const styles = {fontSize: 8.5, cellPadding: 3, halign: "center", valign: "middle", lineColor: [150, 158, 172], lineWidth: .5, textColor: 0};
+    const headStyles = {fillColor: navy, textColor: 255, fontStyle: "bold", fontSize: 8.5, halign: "center"};
+    const sub = ["2027", "2026", "2025", "vs 2026 (%)", "vs 2025 (%)"];
+    const tone = (d, v) => { if (v > 0) d.cell.styles.textColor = [30, 107, 69]; if (v < 0) d.cell.styles.textColor = [163, 39, 29]; };
+    const shown = R.rows.filter(o => o.level !== "day" || OPEN.has(o.month));
+    const main = shown.map(o => [o.level === "day" ? "    " + o.label : o.label,
+      fmt(o.a[2027]), fmt(o.a[2026]), fmt(o.a[2025]), dTxt(o.a[2027], o.a[2026]), dTxt(o.a[2027], o.a[2025]),
+      fmt(o.t[2027]), fmt(o.t[2026]), fmt(o.t[2025]), dTxt(o.t[2027], o.t[2026]), dTxt(o.t[2027], o.t[2025])]);
+    const mainV = shown.map(o => [o.a[2027] - o.a[2026], o.a[2027] - o.a[2025], o.t[2027] - o.t[2026], o.t[2027] - o.t[2025]]);
+    doc.autoTable({startY: 80, margin: {left: 24, right: 24}, theme: "grid", styles, headStyles,
+      head: [[{content: "Period", rowSpan: 2, styles: {halign: "left", valign: "bottom"}}, {content: "LPUNEST applications", colSpan: 5}, {content: "Converted with telephonic coupon", colSpan: 5}], sub.concat(sub)],
+      body: main, columnStyles: {0: {halign: "left", cellWidth: 90}},
+      didParseCell: d => { if (d.section !== "body") return; const o = shown[d.row.index];
+        if (o.level === "month"){ d.cell.styles.fillColor = grp; d.cell.styles.fontStyle = "bold"; }
+        if (o.level === "total"){ d.cell.styles.fillColor = navy; d.cell.styles.textColor = 255; d.cell.styles.fontStyle = "bold"; }
+        const k = [4, 5, 9, 10].indexOf(d.column.index); if (k >= 0 && o.level !== "total") tone(d, mainV[d.row.index][k]); },
+      didDrawPage: () => { doc.setFontSize(8); doc.setTextColor(60); doc.text("Page " + doc.internal.getNumberOfPages(), W - 60, doc.internal.pageSize.getHeight() - 14); }});
+    if (R.ser.length){
+      const y = doc.lastAutoTable.finalY + 26;
+      doc.setFontSize(11); doc.setFont("helvetica", "bold"); doc.setTextColor(0);
+      doc.text("Telephonic coupon series, to date", 30, y);
+      doc.setFont("helvetica", "normal");
+      const serV = R.ser.map(o => [o.t[2027] - o.t[2026], o.t[2027] - o.t[2025]]);
+      doc.autoTable({startY: y + 8, margin: {left: 24, right: 24}, theme: "grid", styles, headStyles, tableWidth: 460,
+        head: [["Coupon series"].concat(sub)],
+        body: R.ser.map(o => [o.label, fmt(o.t[2027]), fmt(o.t[2026]), fmt(o.t[2025]), dTxt(o.t[2027], o.t[2026]), dTxt(o.t[2027], o.t[2025])]),
+        columnStyles: {0: {halign: "left", cellWidth: 90}},
+        didParseCell: d => { if (d.section !== "body") return; const o = R.ser[d.row.index];
+          if (o.id === "ALL"){ d.cell.styles.fillColor = navy; d.cell.styles.textColor = 255; d.cell.styles.fontStyle = "bold"; return; }
+          const k = [4, 5].indexOf(d.column.index); if (k >= 0) tone(d, serV[d.row.index][k]); }});
+    }
+    doc.save("telephonic-report-upto-" + R.C.label.replace(" ", "-") + ".pdf");
+  }catch(e){ showNotice("err", "<b>Couldn't make the PDF.</b> " + esc(e.message)); }
+  finally{ btn.disabled = false; btn.textContent = was; }
+});
 /* Coaches (helping hands of a coordinator): shown next to the coordinator's name */
 let COACHES = new Map();
 const coachKey = s => String(s || "").toLowerCase().replace(/\bdr\.?\s*/g, "").replace(/[^a-z]/g, "");
