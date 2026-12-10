@@ -22,8 +22,7 @@
     var GROUPS = [
       {id: "claims", label: "Claims", icon: "i-table", pages: ["claim", "index"]},
       {id: "teams", label: "Telephonic Team", short: "Telephonic", icon: "i-chart", pages: ["structure", "teams", "apps", "conv", "highintent", "lang"]},
-      {id: "leads", label: "Leads & Targets", short: "Leads", icon: "i-target", pages: ["inflow"]},
-      {id: "backend", label: "Backend Support Team", short: "Backend", icon: "i-check", pages: ["report", "telephonic", "tasks"]}
+      {id: "backend", label: "Backend Support Team", short: "Backend", icon: "i-check", pages: ["report", "telephonic", "inflow", "tasks"]}
     ];
     /* Computer: point at a category to see its pages beside the menu (click also opens it, for touch screens).
        Phone: the bottom bar shows one tab per category; tapping it opens a small sheet with that category's pages.
