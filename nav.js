@@ -3,7 +3,7 @@
    Every page loads this file right after its menu, so a page uploaded with an older menu still shows the full one. */
 (function(){
   var MENU = "    <a href=\"structure.html\" data-page=\"structure\" data-short=\"Structure\" title=\"Team Structure\"><svg class=\"ic lg\" aria-hidden=\"true\"><use href=\"#i-tree\"/></svg><span>Team Structure</span></a>\n    <a href=\"claim.html\" data-page=\"claim\" data-short=\"Claim\" title=\"Submit a Claim\"><svg class=\"ic lg\" aria-hidden=\"true\"><use href=\"#i-send\"/></svg><span>Submit a Claim</span></a>\n    <a href=\"./\" data-page=\"index\" data-short=\"Claims\" title=\"Astra Claim Status\"><svg class=\"ic lg\" aria-hidden=\"true\"><use href=\"#i-table\"/></svg><span>Astra Claim Status</span></a>\n    <a href=\"teams.html\" data-page=\"teams\" data-short=\"Teams\" title=\"Team Performance\"><svg class=\"ic lg\" aria-hidden=\"true\"><use href=\"#i-chart\"/></svg><span>Team Performance</span></a>\n    <a href=\"conv.html\" data-page=\"conv\" data-short=\"Targets\" title=\"Conversions & Targets\"><svg class=\"ic lg\" aria-hidden=\"true\"><use href=\"#i-target\"/></svg><span class=\"two\">Conversions<small>Daily &amp; targets</small></span></a>\n    <a href=\"report.html\" data-page=\"report\" data-short=\"Report\" title=\"Verification Report\"><svg class=\"ic lg\" aria-hidden=\"true\"><use href=\"#i-hit\"/></svg><span>Verification Report</span></a>\n    <a href=\"apps.html\" data-page=\"apps\" data-short=\"TL Stats\" title=\"Team Leaders Stats (Application Follow Up)\"><svg class=\"ic lg\" aria-hidden=\"true\"><use href=\"#i-app\"/></svg><span class=\"two\">Team Leaders Stats<small>Application Follow Up</small></span></a>\n    <a href=\"highintent.html\" data-page=\"highintent\" data-short=\"Intent\" title=\"High Intent Leads\"><svg class=\"ic lg\" aria-hidden=\"true\"><use href=\"#i-fired\"/></svg><span>High Intent Leads</span></a>\n    <a href=\"inflow.html\" data-page=\"inflow\" data-short=\"Inflow\" title=\"Lead Inflow (publisher × skill)\"><svg class=\"ic lg\" aria-hidden=\"true\"><use href=\"#i-inflow\"/></svg><span class=\"two\">Lead Inflow<small>Publisher × skill</small></span></a>\n    <a href=\"telephonic.html\" data-page=\"telephonic\" data-short=\"Telephonic\" title=\"Telephonic Report (2027 vs 2026 vs 2025)\"><svg class=\"ic lg\" aria-hidden=\"true\"><use href=\"#i-phone\"/></svg><span class=\"two\">Telephonic Report<small>2027 vs 2026 vs 2025</small></span></a>\n    <a href=\"lang.html\" data-page=\"lang\" data-short=\"Languages\" title=\"Language Follow-up\"><svg class=\"ic lg\" aria-hidden=\"true\"><use href=\"#i-lang\"/></svg><span class=\"two\">Language Follow-up<small>Other-language cases</small></span></a>\n    <a href=\"tasks.html\" data-page=\"tasks\" data-short=\"Tasks\" title=\"Daily Tasks (Backend Operations)\"><svg class=\"ic lg\" aria-hidden=\"true\"><use href=\"#i-check\"/></svg><span class=\"two\">Daily Tasks<small>Backend operations</small></span></a>\n";
-  var ICONS = "<symbol id=\"i-phone\" viewBox=\"0 0 24 24\"><path d=\"M5 3h3.5l1.8 4.6-2.3 1.4a11 11 0 0 0 7 7l1.4-2.3L21 15.5V19a2 2 0 0 1-2 2C10.7 21 3 13.3 3 5a2 2 0 0 1 2-2z\"/></symbol><symbol id=\"i-target\" viewBox=\"0 0 24 24\"><path d=\"M3 20h18\"/><path d=\"M6 20v-6M11 20V9M16 20v-9\"/><path d=\"M15 4h5v5\"/><path d=\"M20 4l-7 7\"/></symbol><symbol id=\"i-tree\" viewBox=\"0 0 24 24\"><rect x=\"9\" y=\"3\" width=\"6\" height=\"5\" rx=\"1\"/><rect x=\"3\" y=\"16\" width=\"6\" height=\"5\" rx=\"1\"/><rect x=\"15\" y=\"16\" width=\"6\" height=\"5\" rx=\"1\"/><path d=\"M12 8v4M6 16v-2h12v2\"/></symbol><symbol id=\"i-send\" viewBox=\"0 0 24 24\"><path d=\"M22 2 11 13\"/><path d=\"M22 2 15 22l-4-9-9-4z\"/></symbol><symbol id=\"i-table\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"1.5\"/><path d=\"M3 9h18M3 14h18M9 9v11\"/></symbol><symbol id=\"i-chart\" viewBox=\"0 0 24 24\"><path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/></symbol><symbol id=\"i-hit\" viewBox=\"0 0 24 24\"><path d=\"M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.9-4.3-1.6-7.5-5.3-7.5-9.9V6z\"/><path d=\"M8.8 12.2l2.3 2.3 4.2-4.4\"/></symbol><symbol id=\"i-app\" viewBox=\"0 0 24 24\"><path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5M9 13h6M9 17h4\"/></symbol><symbol id=\"i-fired\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1.2\"/></symbol><symbol id=\"i-lang\" viewBox=\"0 0 24 24\"><path d=\"M4 5h9M8.5 3v2M6 5c.6 3.4 2.8 6 6 7.5M11 5c-.8 3.6-3.4 6.7-7 8.5\"/><path d=\"M12.5 21l4-10 4 10M14 17.5h5\"/></symbol><symbol id=\"i-inflow\" viewBox=\"0 0 24 24\"><path d=\"M12 3v11\"/><path d=\"M7.5 9.5 12 14l4.5-4.5\"/><path d=\"M3 14v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5\"/><path d=\"M3 14h5l1.5 2h5L16 14h5\"/></symbol><symbol id=\"i-check\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M8 12.5l2.8 2.8L16.5 9\"/></symbol>";
+  var ICONS = "<symbol id=\"i-search\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M20 20l-3.5-3.5\"/></symbol><symbol id=\"i-phone\" viewBox=\"0 0 24 24\"><path d=\"M5 3h3.5l1.8 4.6-2.3 1.4a11 11 0 0 0 7 7l1.4-2.3L21 15.5V19a2 2 0 0 1-2 2C10.7 21 3 13.3 3 5a2 2 0 0 1 2-2z\"/></symbol><symbol id=\"i-target\" viewBox=\"0 0 24 24\"><path d=\"M3 20h18\"/><path d=\"M6 20v-6M11 20V9M16 20v-9\"/><path d=\"M15 4h5v5\"/><path d=\"M20 4l-7 7\"/></symbol><symbol id=\"i-tree\" viewBox=\"0 0 24 24\"><rect x=\"9\" y=\"3\" width=\"6\" height=\"5\" rx=\"1\"/><rect x=\"3\" y=\"16\" width=\"6\" height=\"5\" rx=\"1\"/><rect x=\"15\" y=\"16\" width=\"6\" height=\"5\" rx=\"1\"/><path d=\"M12 8v4M6 16v-2h12v2\"/></symbol><symbol id=\"i-send\" viewBox=\"0 0 24 24\"><path d=\"M22 2 11 13\"/><path d=\"M22 2 15 22l-4-9-9-4z\"/></symbol><symbol id=\"i-table\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"1.5\"/><path d=\"M3 9h18M3 14h18M9 9v11\"/></symbol><symbol id=\"i-chart\" viewBox=\"0 0 24 24\"><path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/></symbol><symbol id=\"i-hit\" viewBox=\"0 0 24 24\"><path d=\"M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.9-4.3-1.6-7.5-5.3-7.5-9.9V6z\"/><path d=\"M8.8 12.2l2.3 2.3 4.2-4.4\"/></symbol><symbol id=\"i-app\" viewBox=\"0 0 24 24\"><path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5M9 13h6M9 17h4\"/></symbol><symbol id=\"i-fired\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"1.2\"/></symbol><symbol id=\"i-lang\" viewBox=\"0 0 24 24\"><path d=\"M4 5h9M8.5 3v2M6 5c.6 3.4 2.8 6 6 7.5M11 5c-.8 3.6-3.4 6.7-7 8.5\"/><path d=\"M12.5 21l4-10 4 10M14 17.5h5\"/></symbol><symbol id=\"i-inflow\" viewBox=\"0 0 24 24\"><path d=\"M12 3v11\"/><path d=\"M7.5 9.5 12 14l4.5-4.5\"/><path d=\"M3 14v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5\"/><path d=\"M3 14h5l1.5 2h5L16 14h5\"/></symbol><symbol id=\"i-check\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M8 12.5l2.8 2.8L16.5 9\"/></symbol>";
   var nav = document.querySelector("#sidenav nav");
   if (!nav) return;
   try{
@@ -43,7 +43,34 @@
       mine.forEach(function(a){ box.lastChild.appendChild(a); });
       frag.appendChild(box);
     });
-    nav.innerHTML = "<!-- built by nav.js -->"; nav.appendChild(frag);
+    var sbox = document.createElement("div"); sbox.className = "ngsearch";
+    sbox.innerHTML = '<button type="button" class="ngsbtn" title="Find a page (press /)" aria-haspopup="true" aria-expanded="false"><svg class="ic lg" aria-hidden="true"><use href="#i-search"/></svg><span class="nglab">Find a page</span><kbd>/</kbd></button>' +
+      '<div class="ngspop" hidden><input type="search" placeholder="Find a page…" aria-label="Find a page" autocomplete="off"><div class="ngslist" role="listbox"></div></div>';
+    nav.innerHTML = "<!-- built by nav.js -->"; nav.appendChild(sbox); nav.appendChild(frag);
+    /* Computer: the menu opens as a slim icon bar (as before, the arrow at the bottom widens it, and the choice is remembered) */
+    try{ if (!localStorage.getItem("hk_nav")) document.documentElement.classList.add("nav-mini"); }catch(_){}
+    // Find a page: type to filter every page this person can open, Enter opens the first
+    (function(){
+      var btn = sbox.firstChild, pop = sbox.lastChild, inp = pop.firstChild, list = pop.lastChild;
+      var pages = function(){ return Array.prototype.slice.call(nav.querySelectorAll(".ngrp:not([hidden]) a[data-page]:not([hidden])")).map(function(a){
+        var g = a.closest(".ngrp"); return {href: a.getAttribute("href"), name: a.getAttribute("title") || a.textContent.trim(), group: g ? g.querySelector(".ngtitle").textContent : ""}; }); };
+      var draw = function(){
+        var q = inp.value.trim().toLowerCase(), hits = pages().filter(function(p){ return !q || (p.name + " " + p.group).toLowerCase().indexOf(q) >= 0; });
+        list.innerHTML = hits.length ? hits.map(function(p, i){ return '<a href="' + p.href + '" class="ngsitem' + (i ? "" : " first") + '"><b>' + p.name.replace(/[<&]/g, "") + '</b><small>' + p.group + '</small></a>'; }).join("") : '<div class="ngsnone">No page matches</div>';
+      };
+      var show = function(on){
+        pop.hidden = !on; btn.setAttribute("aria-expanded", on ? "true" : "false");
+        if (on){ var r = btn.getBoundingClientRect(), side = document.getElementById("sidenav").getBoundingClientRect();
+          pop.style.left = (side.right + 6) + "px"; pop.style.top = Math.max(8, r.top - 4) + "px"; inp.value = ""; draw(); setTimeout(function(){ inp.focus(); }, 0); }
+      };
+      btn.addEventListener("click", function(e){ e.stopPropagation(); show(pop.hidden); });
+      inp.addEventListener("input", draw);
+      inp.addEventListener("keydown", function(e){ if (e.key === "Enter"){ var f = list.querySelector("a"); if (f) location.href = f.getAttribute("href"); } if (e.key === "Escape") show(false); });
+      document.addEventListener("click", function(e){ if (!pop.hidden && !e.target.closest(".ngsearch")) show(false); });
+      document.addEventListener("keydown", function(e){
+        if (e.key === "/" && !/input|textarea|select/i.test((document.activeElement || {}).tagName || "") && !window.matchMedia("(max-width: 720px)").matches){ e.preventDefault(); show(true); }
+      });
+    })();
     var phone = function(){ return window.matchMedia("(max-width: 720px)").matches; };
     var closeAll = function(except){ Array.prototype.forEach.call(nav.querySelectorAll(".ngrp.sheet,.ngrp.fly"), function(b){ if (b !== except){ b.classList.remove("sheet", "fly"); b.firstChild.setAttribute("aria-expanded", "false"); } }); };
     // computer: place the pop-out next to its category, inside the window
@@ -86,10 +113,34 @@
       ".ngtitle{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8C97B3;padding:6px 12px 6px}" +
       ".sidenav .ngitems a{white-space:nowrap}" +
       ".sidenav .ngitems a[aria-current=\"page\"]{background:#fff;color:#0B1B3F}" +
-      "html.nav-mini .nghead{justify-content:center;padding-left:0;padding-right:0}html.nav-mini .nghead .nglab,html.nav-mini .nghead .ngarr{display:none}" +
+      "html.nav-mini{--navw:76px}" +
+      "html.nav-mini .sidenav{padding-left:12px;padding-right:12px}" +
+      "html.nav-mini .sidenav nav{gap:10px!important;align-items:center}" +
+      "html.nav-mini .ngrp{width:48px}" +
+      "html.nav-mini .nghead{justify-content:center;width:48px;height:48px;min-height:48px;padding:0;border-radius:12px;color:#C3CBE0;border:1px solid transparent}" +
+      "html.nav-mini .nghead .ic{width:22px;height:22px}" +
+      "html.nav-mini .nghead .nglab,html.nav-mini .nghead .ngarr{display:none}" +
+      "html.nav-mini .ngrp.cur .nghead{background:rgba(59,130,246,.16)!important;color:#93C5FD!important;border-color:rgba(96,165,250,.55);box-shadow:0 0 14px rgba(59,130,246,.35)}" +
+      "html.nav-mini .ngrp:hover .nghead,html.nav-mini .ngrp.fly .nghead{background:rgba(255,255,255,.08);color:#fff}" +
+      ".ngsearch{margin-bottom:6px}" +
+      ".ngsbtn{display:flex;align-items:center;gap:10px;width:100%;height:42px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#AEB8D0;font:inherit;font-size:13.5px;padding:0 12px;cursor:pointer;text-align:left}" +
+      ".ngsbtn:hover{color:#fff;border-color:rgba(255,255,255,.3)}.ngsbtn .nglab{flex:1}" +
+      ".ngsbtn kbd{font:inherit;font-size:11px;border:1px solid rgba(255,255,255,.2);border-radius:5px;padding:0 6px;opacity:.75}" +
+      "html.nav-mini .ngsbtn{width:48px;height:48px;justify-content:center;padding:0;border-radius:12px}html.nav-mini .ngsbtn .nglab,html.nav-mini .ngsbtn kbd{display:none}" +
+      ".ngspop{position:fixed;z-index:70;width:300px;background:#13234A;border:1px solid rgba(255,255,255,.14);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);padding:8px}" +
+      ".ngspop[hidden]{display:none}" +
+      ".ngspop input{width:100%;box-sizing:border-box;height:38px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;padding:0 10px;font:inherit;font-size:14px;outline:none}" +
+      ".ngspop input:focus{border-color:#60A5FA}" +
+      ".ngslist{display:flex;flex-direction:column;gap:2px;margin-top:6px;max-height:60vh;overflow:auto}" +
+      ".ngsitem{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:1px!important;padding:8px 10px!important;border-radius:8px;color:#E3E8F3!important;text-decoration:none;min-height:0!important}" +
+      ".ngsitem:hover,.ngsitem.first{background:rgba(255,255,255,.08)}.ngsitem b{font-weight:600;font-size:14px}.ngsitem small{font-size:11.5px;color:#8C97B3}" +
+      ".ngsnone{padding:10px;color:#8C97B3;font-size:13px}" +
+      "html.nav-mini .sidenav .ngsitem span,html.nav-mini .sidenav .ngsitem b{display:inline}" +
+      "html.nav-mini .sidenav .ngitems a{justify-content:flex-start;padding:10px 12px}" +
       "html.nav-mini .sidenav .ngitems span{display:inline}html.nav-mini .sidenav .ngitems span.two{display:flex}" +
       "@media (max-width: 720px){" +
         ".sidenav nav{display:flex!important;flex-direction:row!important;grid-template-columns:none!important;gap:0!important;width:100%}" +
+        ".ngsearch{display:none!important}html.nav-mini{--navw:0px}" +
         ".ngrp{flex:1 1 0;min-width:0;position:static}" +
         ".nghead,.ngrp.cur .nghead,.ngrp:hover .nghead{flex-direction:column;justify-content:center;gap:2px;height:64px;padding:6px 2px;border-radius:0;background:none!important;color:var(--muted)!important;font-size:10.5px;font-weight:600;text-align:center}" +
         ".nghead .nglab,.nghead .ngarr{display:none}.nghead::after{content:attr(data-short);line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}" +
