@@ -789,7 +789,7 @@ table.tlt tr.tlday th.cn{padding-left:34px;font-weight:500;color:var(--muted)}
 table.tlt tr.tlday td{color:var(--muted)}
 .tltog{display:inline-block;width:18px;color:var(--faint);font-weight:700}
 .cvwrap.tlwrap{max-height:calc(100vh - 150px);overflow:auto}
-.cvstats.tlstats{grid-template-columns:repeat(2,1fr)!important}
+.cvstats.tlstats{grid-template-columns:repeat(3,1fr)!important}
 .tlstats .sub b{font-weight:700}
 @media (max-width:720px){ .cvstats.tlstats{grid-template-columns:1fr 1fr!important} }
 /* Lead Inflow */
@@ -954,6 +954,7 @@ table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not
   <section class="stats cvstats tlstats" id="tlStats" aria-label="Telephonic summary to date">
     <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>LPUNEST applications 2027</h2><div class="big" id="kApps">–</div><div class="sub" id="kAppsSub">&nbsp;</div></div>
     <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg>Telephonic conversions 2027</h2><div class="big" id="kTel">–</div><div class="sub" id="kTelSub">&nbsp;</div></div>
+    <div class="stat wait" title="Arrow claims that are Hits (Step 1 and Step 2 approved), by LPUNEST payment date, as a share of online (A / C) applications in the same days"><h2><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg>Telephonic counselors' share 2027</h2><div class="big" id="kClaim">–</div><div class="sub" id="kClaimSub">Loading claims…</div></div>
   </section>
 
   <section class="panel cvpanel" aria-labelledby="tlTitle">
@@ -975,7 +976,7 @@ table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not
 
   <footer>
     <span><b>For LPU internal use only.</b> Heads and admins only. Counts only: no student data or coupon code names are shown.</span>
-    <span>A conversion is an application with an LPUNEST payment, counted on its LPUNEST Payment Date. Sessions run from 1 Sep to 31 Aug, and every session is counted up to yesterday's day and month (IST). Online = application numbers starting with A or C; offline = N. Telephonic = a discount coupon of a month's first three letters, two letters and four digits (e.g. DEC + 2 letters + 4 digits); NOVA100 is not counted. Data from the Telephonic Summary tab of the Applications Comparison sheet.</span>
+    <span>A conversion is an application with an LPUNEST payment, counted on its LPUNEST Payment Date. Sessions run from 1 Sep to 31 Aug, and every session is counted up to yesterday's day and month (IST). Online = application numbers starting with A or C; offline = N. Telephonic = a discount coupon of a month's first three letters, two letters and four digits (e.g. DEC + 2 letters + 4 digits); NOVA100 is not counted. Telephonic counselors' share = Arrow claims that are Hits (Step 1 and Step 2 approved), by LPUNEST payment date, one per application, outreach (N) applications left out, as a share of online (A / C) applications in the same days. Data from the Telephonic Summary tab of the Applications Comparison sheet.</span>
   </footer>
 </div>
 </div>
@@ -1251,7 +1252,9 @@ function cycKey(d, session){
 /* Yesterday (IST): every session is counted up to this day and month */
 function cutoff(){
   const t = new Date(Date.now() + 5.5 * 3600e3 - 864e5), m = t.getUTCMonth() + 1, d = t.getUTCDate();
-  return {key: (m >= 9 ? m - 9 : m + 3) * 100 + d, month: m >= 9 ? m - 9 : m + 3, label: d + " " + MONTHS[m - 1]};
+  const y = t.getUTCFullYear(), session = m >= 9 ? y + 1 : y;
+  return {key: (m >= 9 ? m - 9 : m + 3) * 100 + d, month: m >= 9 ? m - 9 : m + 3, label: d + " " + MONTHS[m - 1],
+    iso: t.toISOString().slice(0, 10), start: (session - 1) + "-09-01"};
 }
 const pctN = (a, b) => b ? Math.round((a - b) * 1000 / b) / 10 : null;
 const sgn = n => (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n));
@@ -1289,6 +1292,7 @@ async function load(isBackground){
     const data = await fetchTL(!isBackground && !TL);
     if (data.denied){ TL = null; showNotice("", ""); renderDenied(); setUpdated("Signed in", false); return; }
     TL = data; showNotice("", ""); render();
+    if (CLAIMS === null || isBackground) loadClaimsCard(!isBackground);
     setUpdated("Data as of " + data.updated, false);
     if (staleTL){ staleTL = false; setTimeout(() => load(true), 50); }
   }catch(e){
@@ -1296,6 +1300,27 @@ async function load(isBackground){
     if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
     if (!TL || !isBackground) showNotice("err", "<b>Couldn't load the telephonic report.</b><br>Select Refresh to try again. (" + esc(e.message) + ")");
   }finally{ $("refreshBtn").disabled = false; }
+}
+/* Claims (Astra): telephonic counselors' Arrow Hits, for the share card */
+let CLAIMS = null, CLAIMS_ERR = "";
+async function loadClaimsCard(useShared){
+  try{ const {rows} = await fetchClaims(useShared); CLAIMS = rows; CLAIMS_ERR = ""; }
+  catch(e){ if (CLAIMS === null) CLAIMS = []; CLAIMS_ERR = e.message || "couldn't load"; }
+  render();
+}
+function claimShare(C){
+  if (CLAIMS === null) return null;
+  const istDay = ms => new Date(ms + 330 * 60000).toISOString().slice(0, 10), hits = new Set();
+  for (const r of CLAIMS){
+    if (!/arrow/i.test(r.claim || "") || statusClass(r.final) !== "ok" || !r._paidTs) continue;
+    const d = istDay(r._paidTs); if (d < C.start || d > C.iso) continue;
+    const app = String(r.app || "").trim().toUpperCase();
+    if (/^N/.test(app)) continue;                                 // outreach applications are not telephonic
+    hits.add(app || ("#" + (r.astra || r._ts)));
+  }
+  let online = 0; const prog = $("tlProg").value;
+  for (const r of TL.summary) if (r[1] === "2027" && r[2] === "Online" && r[6] <= C.key && (prog === "all" || !r[4])) online += r[5];
+  return {hits: hits.size, online};
 }
 function renderDenied(){
   document.querySelectorAll(".tlbar, #tlStats, .cvpanel, #tlRange").forEach(el => el.hidden = true);
@@ -1347,6 +1372,11 @@ function render(){
   const vs = (o, k) => "vs 2026: <b class='" + tone(o[k][2027] - o[k][2026]) + "'>" + sgn(o[k][2027] - o[k][2026]) + " (" + sgnP(pctN(o[k][2027], o[k][2026])) + ")</b> · vs 2025: <b class='" + tone(o[k][2027] - o[k][2025]) + "'>" + sgn(o[k][2027] - o[k][2025]) + " (" + sgnP(pctN(o[k][2027], o[k][2025])) + ")</b>";
   $("kApps").textContent = fmt(T.a[2027]); $("kAppsSub").innerHTML = vs(T, "a");
   $("kTel").textContent = fmt(T.t[2027]); $("kTelSub").innerHTML = vs(T, "t");
+  const CS = claimShare(R.C);
+  if (!CS){ $("kClaim").textContent = "–"; $("kClaimSub").textContent = "Loading claims…"; }
+  else if (CLAIMS_ERR && !CLAIMS.length){ $("kClaim").textContent = "–"; $("kClaimSub").textContent = "Couldn't load the claims (" + CLAIMS_ERR + ")"; }
+  else { $("kClaim").textContent = CS.online ? (Math.round(CS.hits * 1000 / CS.online) / 10).toFixed(1) + "%" : "–";
+    $("kClaimSub").innerHTML = "<b>" + fmt(CS.hits) + "</b> Arrow Hits of <b>" + fmt(CS.online) + "</b> online applications"; }
   const sh = s => T.a[s] ? (Math.round(T.t[s] * 1000 / T.a[s]) / 10).toFixed(1) + "%" : "–";
 
   const head = '<thead><tr><th class="cn" rowspan="2">Period</th><th class="grp gs" colspan="5">LPUNEST applications</th><th class="grp gs" colspan="5">Converted with telephonic coupon</th></tr>' +
@@ -1397,7 +1427,7 @@ $("pdfBtn").addEventListener("click", async () => {
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
-    const R = compute(), T = R.total;
+    const R = compute(), T = R.total, CSp = claimShare(R.C);
     const {jsPDF} = window.jspdf, doc = new jsPDF({orientation: "landscape", unit: "pt", format: "a4"});
     const W = doc.internal.pageSize.getWidth();
     const filt = $("tlCh").selectedOptions[0].text + " · " + $("tlProg").selectedOptions[0].text;
@@ -1410,7 +1440,8 @@ $("pdfBtn").addEventListener("click", async () => {
     const sh = s => T.a[s] ? (Math.round(T.t[s] * 1000 / T.a[s]) / 10).toFixed(1) + "%" : "–";
     doc.setFontSize(10); doc.setTextColor(0);
     doc.text(asc("Applications 2027: " + fmt(T.a[2027]) + " (vs 2026 " + sgn(T.a[2027] - T.a[2026]) + ", " + sgnP(pctN(T.a[2027], T.a[2026])) + "; vs 2025 " + sgn(T.a[2027] - T.a[2025]) + ", " + sgnP(pctN(T.a[2027], T.a[2025])) + ")" +
-      "    Telephonic 2027: " + fmt(T.t[2027]) + " (vs 2026 " + sgn(T.t[2027] - T.t[2026]) + ", " + sgnP(pctN(T.t[2027], T.t[2026])) + "; vs 2025 " + sgn(T.t[2027] - T.t[2025]) + ", " + sgnP(pctN(T.t[2027], T.t[2025])) + ")" ), 30, 64, {maxWidth: W - 60});
+      "    Telephonic 2027: " + fmt(T.t[2027]) + " (vs 2026 " + sgn(T.t[2027] - T.t[2026]) + ", " + sgnP(pctN(T.t[2027], T.t[2026])) + "; vs 2025 " + sgn(T.t[2027] - T.t[2025]) + ", " + sgnP(pctN(T.t[2027], T.t[2025])) + ")" +
+      (CSp && CSp.online ? "    Telephonic counselors: " + fmt(CSp.hits) + " Arrow Hits of " + fmt(CSp.online) + " online applications (" + (Math.round(CSp.hits * 1000 / CSp.online) / 10).toFixed(1) + "%)" : "")), 30, 64, {maxWidth: W - 60});
     const navy = [27, 42, 74], grp = [214, 222, 236];
     const styles = {fontSize: 8.5, cellPadding: 3, halign: "center", valign: "middle", lineColor: [150, 158, 172], lineWidth: .5, textColor: 0};
     const headStyles = {fillColor: navy, textColor: 255, fontStyle: "bold", fontSize: 8.5, halign: "center"};
