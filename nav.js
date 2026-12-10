@@ -36,6 +36,8 @@
       mine.forEach(function(a){ used[a.getAttribute("data-page")] = 1; });
       var cur = mine.some(function(a){ return a.getAttribute("data-page") === here; });
       var box = document.createElement("div"); box.className = "ngrp" + (cur ? " cur" : ""); box.setAttribute("data-g", g.id);
+      var saved = {}; try{ saved = JSON.parse(localStorage.getItem("hk_nav_groups") || "{}") || {}; }catch(_){}
+      if (saved[g.id] === 1 || (cur && saved[g.id] !== 0)) box.classList.add("open");
       box.innerHTML = '<button type="button" class="nghead" aria-haspopup="true" aria-expanded="false" title="' + g.label + '" data-short="' + (g.short || g.label) + '">' +
         '<svg class="ic lg ngico" aria-hidden="true"><use href="#' + g.icon + '"/></svg><span class="nglab">' + g.label + '</span>' +
         '<svg class="ngarr" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>' +
@@ -44,8 +46,8 @@
       frag.appendChild(box);
     });
     var sbox = document.createElement("div"); sbox.className = "ngsearch";
-    sbox.innerHTML = '<button type="button" class="ngsbtn" title="Find a page (press /)" aria-haspopup="true" aria-expanded="false"><svg class="ic lg" aria-hidden="true"><use href="#i-search"/></svg><span class="nglab">Find a page</span><kbd>/</kbd></button>' +
-      '<div class="ngspop" hidden><input type="search" placeholder="Find a page…" aria-label="Find a page" autocomplete="off"><div class="ngslist" role="listbox"></div></div>';
+    sbox.innerHTML = '<button type="button" class="ngsbtn" title="Search for menu (Ctrl+K)" aria-haspopup="true" aria-expanded="false"><svg class="ic lg" aria-hidden="true"><use href="#i-search"/></svg><span class="nglab">Search for menu</span><kbd>Ctrl K</kbd></button>' +
+      '<div class="ngspop" hidden><input type="search" placeholder="Search for menu…" aria-label="Search for menu" autocomplete="off"><div class="ngslist" role="listbox"></div></div>';
     nav.innerHTML = "<!-- built by nav.js -->"; nav.appendChild(sbox); nav.appendChild(frag);
     /* Computer: the menu opens as a slim icon bar (as before, the arrow at the bottom widens it, and the choice is remembered) */
     try{ if (!localStorage.getItem("hk_nav")) document.documentElement.classList.add("nav-mini"); }catch(_){}
@@ -56,22 +58,26 @@
         var g = a.closest(".ngrp"); return {href: a.getAttribute("href"), name: a.getAttribute("title") || a.textContent.trim(), group: g ? g.querySelector(".ngtitle").textContent : ""}; }); };
       var draw = function(){
         var q = inp.value.trim().toLowerCase(), hits = pages().filter(function(p){ return !q || (p.name + " " + p.group).toLowerCase().indexOf(q) >= 0; });
-        list.innerHTML = hits.length ? hits.map(function(p, i){ return '<a href="' + p.href + '" class="ngsitem' + (i ? "" : " first") + '"><b>' + p.name.replace(/[<&]/g, "") + '</b><small>' + p.group + '</small></a>'; }).join("") : '<div class="ngsnone">No page matches</div>';
+        list.innerHTML = hits.length ? hits.map(function(p, i){ return '<a href="' + p.href + '" class="ngsitem' + (i ? "" : " first") + '"><b>' + p.name.replace(/&/g, "&amp;").replace(/</g, "&lt;") + '</b><small>' + p.group + '</small></a>'; }).join("") : '<div class="ngsnone">No page matches</div>';
       };
       var show = function(on){
         pop.hidden = !on; btn.setAttribute("aria-expanded", on ? "true" : "false");
         if (on){ var r = btn.getBoundingClientRect(), side = document.getElementById("sidenav").getBoundingClientRect();
-          pop.style.left = (side.right + 6) + "px"; pop.style.top = Math.max(8, r.top - 4) + "px"; inp.value = ""; draw(); setTimeout(function(){ inp.focus(); }, 0); }
+          if (mini()){ pop.style.left = (side.right + 6) + "px"; pop.style.top = Math.max(8, r.top - 4) + "px"; pop.style.width = ""; }
+          else { pop.style.left = r.left + "px"; pop.style.top = r.top + "px"; pop.style.width = Math.max(r.width, 260) + "px"; }
+          inp.value = ""; draw(); setTimeout(function(){ inp.focus(); }, 0); }
       };
       btn.addEventListener("click", function(e){ e.stopPropagation(); show(pop.hidden); });
       inp.addEventListener("input", draw);
       inp.addEventListener("keydown", function(e){ if (e.key === "Enter"){ var f = list.querySelector("a"); if (f) location.href = f.getAttribute("href"); } if (e.key === "Escape") show(false); });
       document.addEventListener("click", function(e){ if (!pop.hidden && !e.target.closest(".ngsearch")) show(false); });
       document.addEventListener("keydown", function(e){
-        if (e.key === "/" && !/input|textarea|select/i.test((document.activeElement || {}).tagName || "") && !window.matchMedia("(max-width: 720px)").matches){ e.preventDefault(); show(true); }
+        if (window.matchMedia("(max-width: 720px)").matches) return;
+        if (((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) || (e.key === "/" && !/input|textarea|select/i.test((document.activeElement || {}).tagName || ""))){ e.preventDefault(); show(true); }
       });
     })();
     var phone = function(){ return window.matchMedia("(max-width: 720px)").matches; };
+    var mini = function(){ return document.documentElement.classList.contains("nav-mini"); };
     var closeAll = function(except){ Array.prototype.forEach.call(nav.querySelectorAll(".ngrp.sheet,.ngrp.fly"), function(b){ if (b !== except){ b.classList.remove("sheet", "fly"); b.firstChild.setAttribute("aria-expanded", "false"); } }); };
     // computer: place the pop-out next to its category, inside the window
     var place = function(box){
@@ -81,15 +87,20 @@
       var r = it.getBoundingClientRect(); if (r.bottom > innerHeight - 8) it.style.top = Math.max(8, innerHeight - 8 - r.height) + "px";
     };
     Array.prototype.forEach.call(nav.querySelectorAll(".ngrp"), function(box){
-      box.addEventListener("mouseenter", function(){ if (!phone()){ closeAll(box); box.classList.add("fly"); place(box); box.firstChild.setAttribute("aria-expanded", "true"); } });
-      box.addEventListener("mouseleave", function(){ if (!phone()){ box.classList.remove("fly"); box.firstChild.setAttribute("aria-expanded", "false"); } });
-      box.addEventListener("focusin", function(){ if (!phone()){ closeAll(box); box.classList.add("fly"); place(box); } });
+      box.addEventListener("mouseenter", function(){ if (!phone() && mini()){ closeAll(box); box.classList.add("fly"); place(box); box.firstChild.setAttribute("aria-expanded", "true"); } });
+      box.addEventListener("mouseleave", function(){ if (!phone() && mini()){ box.classList.remove("fly"); box.firstChild.setAttribute("aria-expanded", "false"); } });
+      box.addEventListener("focusin", function(){ if (!phone() && mini()){ closeAll(box); box.classList.add("fly"); place(box); } });
       box.addEventListener("focusout", function(e){ if (!phone() && !box.contains(e.relatedTarget)) box.classList.remove("fly"); });
     });
     nav.addEventListener("click", function(e){
       var h = e.target.closest(".nghead"); if (!h) return;
       var box = h.parentNode, vis = box.querySelectorAll("a[data-page]:not([hidden])");
       if (vis.length === 1){ location.href = vis[0].getAttribute("href"); return; }   // one page in the category: go straight there
+      if (!phone() && !mini()){                                                   // wide menu: open/close the category in place
+        var op = box.classList.toggle("open"); h.setAttribute("aria-expanded", op ? "true" : "false");
+        try{ var s = JSON.parse(localStorage.getItem("hk_nav_groups") || "{}") || {}; s[box.getAttribute("data-g")] = op ? 1 : 0; localStorage.setItem("hk_nav_groups", JSON.stringify(s)); }catch(_){}
+        return;
+      }
       var cls = phone() ? "sheet" : "fly", on = !box.classList.contains(cls) || !phone();
       closeAll(box); box.classList.toggle(cls, on); h.setAttribute("aria-expanded", on ? "true" : "false"); if (on) place(box);
     });
@@ -113,6 +124,23 @@
       ".ngtitle{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8C97B3;padding:6px 12px 6px}" +
       ".sidenav .ngitems a{white-space:nowrap}" +
       ".sidenav .ngitems a[aria-current=\"page\"]{background:#fff;color:#0B1B3F}" +
+      "@media (min-width: 721px){" +
+        ":root:not(.nav-mini){--navw:268px}html:not(.nav-mini) .ngsbtn .nglab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+        "html:not(.nav-mini) .ngtitle{display:none}" +
+        "html:not(.nav-mini) .ngrp .ngitems{position:static;display:none;min-width:0;background:none;border:0;box-shadow:none;padding:4px 0 8px 0;margin:2px 0 0 21px;border-left:1px solid rgba(255,255,255,.16);border-radius:0;flex-direction:column;gap:2px}" +
+        "html:not(.nav-mini) .ngrp.open .ngitems{display:flex}" +
+        "html:not(.nav-mini) .ngrp .ngarr{transform:rotate(90deg);transition:transform .15s}html:not(.nav-mini) .ngrp.open .ngarr{transform:rotate(-90deg)}" +
+        "html:not(.nav-mini) .ngrp.cur .nghead,html:not(.nav-mini) .ngrp.open .nghead{background:rgba(255,255,255,.06)!important;color:#fff!important;font-weight:600}" +
+        "html:not(.nav-mini) .ngrp.cur .nghead .ngico{color:#3B82F6}" +
+        "html:not(.nav-mini) .ngrp:hover .nghead{background:rgba(255,255,255,.08)}" +
+        "html:not(.nav-mini) .sidenav .ngitems a{margin-left:14px;padding:9px 12px!important;min-height:0!important;border-radius:8px!important;font-size:14px;font-weight:500;color:#C9D1E3;background:none}" +
+        "html:not(.nav-mini) .sidenav .ngitems a .ic{display:none}" +
+        "html:not(.nav-mini) .sidenav .ngitems a:hover{background:rgba(255,255,255,.07);color:#fff}" +
+        "html:not(.nav-mini) .sidenav .ngitems a[aria-current=\"page\"]{background:rgba(59,130,246,.16)!important;color:#60A5FA!important;font-weight:600}" +
+        "html:not(.nav-mini) .sidenav .ngitems a[aria-current=\"page\"] small{color:#93C5FD}" +
+        ".ngsbtn{height:46px!important}html:not(.nav-mini) .ngsbtn{border:1.5px solid rgba(96,165,250,.55);background:rgba(255,255,255,.04)}" +
+        "html:not(.nav-mini) .ngsbtn:focus-visible,html:not(.nav-mini) .ngsbtn[aria-expanded=\"true\"]{border-color:#60A5FA;box-shadow:0 0 0 3px rgba(59,130,246,.25)}" +
+      "}" +
       "html.nav-mini{--navw:76px}" +
       "html.nav-mini .sidenav{padding-left:12px;padding-right:12px}" +
       "html.nav-mini .sidenav nav{gap:10px!important;align-items:center}" +
