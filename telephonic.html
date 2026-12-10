@@ -782,7 +782,7 @@ table.cvt th,table.cvt td{display:table-cell!important} table.cvt td::before,tab
 }
 /* Telephonic report */
 table.tlt td.tld{min-width:78px}
-table.tlt td.tld .of{font-weight:600}
+table.tlt td.tld .of{font-weight:500;font-size:10.5px;opacity:.9}
 table.tlt tr.tlmon th.cn{cursor:pointer}
 table.tlt tr.tlmon:hover th,table.tlt tr.tlmon:hover td{background:var(--line-2)}
 table.tlt tr.tlday th.cn{padding-left:34px;font-weight:500;color:var(--muted)}
@@ -1358,7 +1358,7 @@ function compute(){
 
 /* ---------- Drawing ---------- */
 let OPEN = null;                       // months opened in the table (the current month opens by itself)
-const dCell = (a, b, sep) => '<td class="tld' + (sep ? " gs" : "") + '"><b class="' + tone(a - b) + '">' + sgn(a - b) + '</b><span class="of ' + tone(a - b) + '">' + sgnP(pctN(a, b)) + '</span></td>';
+const dCell = (a, b, sep) => '<td class="tld' + (sep ? " gs" : "") + '"><b class="' + tone(a - b) + '">' + sgn(a - b) + '</b><span class="of ' + tone(a - b) + '">(' + sgnP(pctN(a, b)) + ')</span></td>';
 const nCell = (v, sep) => '<td' + (sep ? ' class="gs"' : "") + '>' + fmt(v) + '</td>';
 function render(){
   if (!TL) return;
@@ -1427,7 +1427,7 @@ $("pdfBtn").addEventListener("click", async () => {
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
     const R = compute(), {jsPDF} = window.jspdf;
     const asc = t => String(t).replace(/−/g, "-");        // PDF fonts have no minus sign: use a hyphen
-    const dTxt = (a, b) => asc(sgn(a - b) + "\n" + sgnP(pctN(a, b)));
+    const dTxt = (a, b) => asc(sgn(a - b) + "\n(" + sgnP(pctN(a, b)) + ")");
     const filt = ($("tlCh").value === "all" ? "" : " · " + $("tlCh").selectedOptions[0].text) + ($("tlProg").value === "all" ? " · incl. Ph.D." : "");
     const title = "Telephonic Report: 2027 vs 2026 vs 2025 (up to " + R.C.label + ")" + filt;
     const navy = [27, 42, 74], grp = [214, 222, 236];
@@ -1439,6 +1439,13 @@ $("pdfBtn").addEventListener("click", async () => {
     const mainV = shown.map(o => [o.a[2027] - o.a[2026], o.a[2027] - o.a[2025], o.t[2027] - o.t[2026], o.t[2027] - o.t[2025]]);
     const serV = R.ser.map(o => [o.t[2027] - o.t[2026], o.t[2027] - o.t[2025]]);
     const tone = (d, v) => { if (v > 0) d.cell.styles.textColor = [30, 107, 69]; if (v < 0) d.cell.styles.textColor = [163, 39, 29]; };
+    /* The (%) line under each change is drawn by hand, smaller than the number */
+    const small = (doc, fs, cols) => ({
+      willDrawCell: d => { if (d.section === "body" && cols.includes(d.column.index) && d.cell.text.length > 1){ d.cell._pct = d.cell.text[1]; d.cell.text = [d.cell.text[0]]; } },
+      didDrawCell: d => { if (!d.cell._pct) return; const c = d.cell.styles.textColor;
+        doc.setFontSize(fs * .78); doc.setFont("helvetica", "normal"); doc.setTextColor(...(Array.isArray(c) ? c : [c, c, c]));
+        doc.text(d.cell._pct, d.cell.x + d.cell.width / 2, d.cell.y + d.cell.padding("top") + fs * 1.15 + fs * .7, {align: "center"}); }
+    });
     /* Lay the report out at a font size on a page of the given height; returns the document and where it ends */
     const build = (fs, pageH) => {
       const doc = new jsPDF({orientation: pageH > 841.89 ? "portrait" : "landscape", unit: "pt", format: [841.89, pageH]}), W = doc.internal.pageSize.getWidth();
@@ -1451,7 +1458,8 @@ $("pdfBtn").addEventListener("click", async () => {
         didParseCell: d => { if (d.section !== "body") return; const o = shown[d.row.index];
           if (o.level === "month"){ d.cell.styles.fillColor = grp; d.cell.styles.fontStyle = "bold"; }
           if (o.level === "total"){ d.cell.styles.fillColor = navy; d.cell.styles.textColor = 255; d.cell.styles.fontStyle = "bold"; }
-          const k = [4, 5, 9, 10].indexOf(d.column.index); if (k >= 0 && o.level !== "total") tone(d, mainV[d.row.index][k]); }});
+          const k = [4, 5, 9, 10].indexOf(d.column.index); if (k >= 0){ d.cell.styles.valign = "top"; if (o.level !== "total") tone(d, mainV[d.row.index][k]); } },
+        ...small(doc, fs, [4, 5, 9, 10])});
       let end = doc.lastAutoTable.finalY;
       if (R.ser.length){
         doc.setFontSize(fs + 2); doc.setFont("helvetica", "bold"); doc.setTextColor(0);
@@ -1462,8 +1470,10 @@ $("pdfBtn").addEventListener("click", async () => {
           body: R.ser.map(o => [o.label, fmt(o.t[2027]), fmt(o.t[2026]), fmt(o.t[2025]), dTxt(o.t[2027], o.t[2026]), dTxt(o.t[2027], o.t[2025])]),
           columnStyles: {0: {halign: "left", cellWidth: 80}},
           didParseCell: d => { if (d.section !== "body") return; const o = R.ser[d.row.index];
+            const k = [4, 5].indexOf(d.column.index); if (k >= 0) d.cell.styles.valign = "top";
             if (o.id === "ALL"){ d.cell.styles.fillColor = navy; d.cell.styles.textColor = 255; d.cell.styles.fontStyle = "bold"; return; }
-            const k = [4, 5].indexOf(d.column.index); if (k >= 0) tone(d, serV[d.row.index][k]); }});
+            if (k >= 0) tone(d, serV[d.row.index][k]); },
+          ...small(doc, fs, [4, 5])});
         end = doc.lastAutoTable.finalY;
       }
       return {doc, end};
