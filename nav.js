@@ -67,7 +67,7 @@
         pop.hidden = !on; btn.setAttribute("aria-expanded", on ? "true" : "false");
         if (on){ var r = btn.getBoundingClientRect(), side = document.getElementById("sidenav").getBoundingClientRect();
           if (mini()){ pop.style.left = (side.right + 6) + "px"; pop.style.top = Math.max(8, r.top - 4) + "px"; pop.style.width = ""; }
-          else { pop.style.left = r.left + "px"; pop.style.top = r.top + "px"; pop.style.width = Math.max(r.width, 260) + "px"; }
+          else { pop.style.left = r.left + "px"; pop.style.top = r.top + "px"; pop.style.width = Math.max(r.width, 340) + "px"; }
           inp.value = ""; draw(); setTimeout(function(){ inp.focus(); }, 0); }
       };
       btn.addEventListener("click", function(e){ e.stopPropagation(); show(pop.hidden); });
