@@ -1200,7 +1200,7 @@ const pctN = (a, b) => b ? Math.round(a * 1000 / b) / 10 : null;
 const pctS = v => v === null ? "–" : v + "%";
 /* Coordinators left off this page (owner's choice) */
 const HIDE_COORDS = ["Dr. Pawan Kumar"].map(n => String(n).toLowerCase().replace(/\bdr\.?\s*/g, "").replace(/[^a-z]/g, ""));
-const TSORT = {key: "pct", dir: -1};                           // target table: best % achieved first
+const TSORT = {key: "spct", dir: -1};                          // target table: best % achieved (of should be at) first
 const RATE_MIN = 1;                                          // each coordinator's own approval rate (all teams only when none decided)
 const istToday = () => dStr(Date.now() + 330 * 60000);
 
