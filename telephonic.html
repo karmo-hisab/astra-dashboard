@@ -789,7 +789,7 @@ table.tlt tr.tlday th.cn{padding-left:34px;font-weight:500;color:var(--muted)}
 table.tlt tr.tlday td{color:var(--muted)}
 .tltog{display:inline-block;width:18px;color:var(--faint);font-weight:700}
 .cvwrap.tlwrap{max-height:calc(100vh - 150px);overflow:auto}
-.cvstats.tlstats{grid-template-columns:repeat(3,1fr)!important}
+.cvstats.tlstats{grid-template-columns:repeat(2,1fr)!important}
 .tlstats .sub b{font-weight:700}
 @media (max-width:720px){ .cvstats.tlstats{grid-template-columns:1fr 1fr!important} }
 /* Lead Inflow */
@@ -954,7 +954,6 @@ table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not
   <section class="stats cvstats tlstats" id="tlStats" aria-label="Telephonic summary to date">
     <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>LPUNEST applications 2027</h2><div class="big" id="kApps">–</div><div class="sub" id="kAppsSub">&nbsp;</div></div>
     <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg>Telephonic conversions 2027</h2><div class="big" id="kTel">–</div><div class="sub" id="kTelSub">&nbsp;</div></div>
-    <div class="stat"><h2><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Telephonic share 2027</h2><div class="big" id="kShare">–</div><div class="sub" id="kShareSub">&nbsp;</div></div>
   </section>
 
   <section class="panel cvpanel" aria-labelledby="tlTitle">
@@ -1349,7 +1348,6 @@ function render(){
   $("kApps").textContent = fmt(T.a[2027]); $("kAppsSub").innerHTML = vs(T, "a");
   $("kTel").textContent = fmt(T.t[2027]); $("kTelSub").innerHTML = vs(T, "t");
   const sh = s => T.a[s] ? (Math.round(T.t[s] * 1000 / T.a[s]) / 10).toFixed(1) + "%" : "–";
-  $("kShare").textContent = sh(2027); $("kShareSub").textContent = "2026: " + sh(2026) + " · 2025: " + sh(2025);
 
   const head = '<thead><tr><th class="cn" rowspan="2">Period</th><th class="grp gs" colspan="5">LPUNEST applications</th><th class="grp gs" colspan="5">Converted with telephonic coupon</th></tr>' +
     '<tr><th class="gs">2027</th><th>2026</th><th>2025</th><th>vs 2026<small>(%)</small></th><th>vs 2025<small>(%)</small></th>' +
@@ -1412,8 +1410,7 @@ $("pdfBtn").addEventListener("click", async () => {
     const sh = s => T.a[s] ? (Math.round(T.t[s] * 1000 / T.a[s]) / 10).toFixed(1) + "%" : "–";
     doc.setFontSize(10); doc.setTextColor(0);
     doc.text(asc("Applications 2027: " + fmt(T.a[2027]) + " (vs 2026 " + sgn(T.a[2027] - T.a[2026]) + ", " + sgnP(pctN(T.a[2027], T.a[2026])) + "; vs 2025 " + sgn(T.a[2027] - T.a[2025]) + ", " + sgnP(pctN(T.a[2027], T.a[2025])) + ")" +
-      "    Telephonic 2027: " + fmt(T.t[2027]) + " (vs 2026 " + sgn(T.t[2027] - T.t[2026]) + ", " + sgnP(pctN(T.t[2027], T.t[2026])) + "; vs 2025 " + sgn(T.t[2027] - T.t[2025]) + ", " + sgnP(pctN(T.t[2027], T.t[2025])) + ")" +
-      "    Telephonic share: " + sh(2027) + " (2026: " + sh(2026) + ", 2025: " + sh(2025) + ")"), 30, 64, {maxWidth: W - 60});
+      "    Telephonic 2027: " + fmt(T.t[2027]) + " (vs 2026 " + sgn(T.t[2027] - T.t[2026]) + ", " + sgnP(pctN(T.t[2027], T.t[2026])) + "; vs 2025 " + sgn(T.t[2027] - T.t[2025]) + ", " + sgnP(pctN(T.t[2027], T.t[2025])) + ")" ), 30, 64, {maxWidth: W - 60});
     const navy = [27, 42, 74], grp = [214, 222, 236];
     const styles = {fontSize: 8.5, cellPadding: 3, halign: "center", valign: "middle", lineColor: [150, 158, 172], lineWidth: .5, textColor: 0};
     const headStyles = {fillColor: navy, textColor: 255, fontStyle: "bold", fontSize: 8.5, halign: "center"};
