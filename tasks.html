@@ -771,6 +771,19 @@ details.checks > summary::-webkit-details-marker{display:none}
 .chkopen::after{content:"Show ▼"} details.checks[open] .chkopen::after{content:"Hide ▲"}
 .chkkey{margin:8px 16px}
 .upf select{min-width:250px}
+.upms{position:relative;min-width:250px}
+.upms-lbl{font-size:12.5px;font-weight:600;color:var(--muted)}
+.upms-btn{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:13.5px;text-align:left;padding:6px 30px 6px 12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+.upms-pop{position:absolute;z-index:50;top:calc(100% + 4px);left:0;min-width:100%;max-height:320px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.25);padding:6px}
+.upms-pop[hidden]{display:none}
+.upms-opt{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:7px;font-size:13.5px;font-weight:500;color:var(--ink);cursor:pointer;white-space:nowrap}
+.upms-opt:hover{background:var(--line-2)}
+.upms-opt input{width:16px;height:16px;min-height:0;padding:0;margin:0;flex:none;accent-color:var(--accent)}
+.upms-opt.all{border-bottom:1px solid var(--line);border-radius:7px 7px 0 0;margin-bottom:4px}
+.upms-acts{display:flex;justify-content:space-between;gap:8px;padding:6px 4px 2px;border-top:1px solid var(--line);margin-top:4px}
+.upms-acts button{background:none;border:0;color:var(--accent);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:4px 6px}
+.chkfilter .upms{width:auto;max-width:340px}
 .chkfilter{margin:10px 16px 0}
 .chkfilter label{display:flex !important;flex-direction:row !important;align-items:center;gap:10px;margin:0}
 .chkfilter select{width:auto !important;min-width:250px;max-width:340px}
@@ -943,7 +956,7 @@ details.checks > summary::-webkit-details-marker{display:none}
       <button type="button" role="tab" data-view="manage" aria-selected="false" hidden id="tabManage">Manage</button>
     </div>
     <span class="viewright">
-      <label class="f inline upf" id="upfBox" hidden>Uploaded on<select id="upDate"></select></label>
+      <div class="f inline upf" id="upfBox" hidden><span class="upms-lbl">Uploaded on</span><div id="upDateBox"></div></div>
       <button type="button" class="alertbtn" id="alertBtn" hidden title="Beep and notification when your task is due">🔔 Alerts off</button>
       <label class="f inline dayf">Day<input id="day" type="date"></label>
       <button type="button" class="linkbtn" id="todayBtn" hidden>Back to today</button>
@@ -1110,7 +1123,7 @@ async function load(isBackground){
   }finally{ $("refreshBtn").disabled = false; }
 }
 $("refreshBtn").addEventListener("click", () => load(false));
-$("day").addEventListener("change", () => { REPORT = null; chkDate = null; load(false); });
+$("day").addEventListener("change", () => { REPORT = null; chkDates = null; load(false); });
 $("todayBtn").addEventListener("click", () => { $("day").value = todayKey(); REPORT = null; load(false); });
 
 /* ---------- Day's task list ---------- */
@@ -1159,25 +1172,45 @@ document.querySelectorAll(".seg [data-view]").forEach(b => b.addEventListener("c
   if (view === "report" && !REPORT) loadReport();
 }));
 
-function upDateOptions(){
+/* "Uploaded on": tick one or more upload dates, or "All open uploads" (none ticked) */
+let upOpen = null;   // which "Uploaded on" box is open ("top" or "chk"), kept open while ticking
+function upDropdown(id){
   const open5 = D.uploads.filter(u => u.date <= D.date && u.date >= addDays(D.date, -(D.openDays - 1)));
   const dates = [...new Set(D.uploads.map(u => u.date))].sort().reverse();
-  const n = d => D.uploads.filter(u => u.date === d).length;
-  return '<option value=""' + (chkDate === "" ? " selected" : "") + '>All open uploads (last ' + D.openDays + ' days) – ' + open5.length + '</option>' +
-    dates.map(d => '<option value="' + d + '"' + (d === chkDate ? " selected" : "") + '>' + esc(dShort(d)) + (d === D.today ? " (today)" : "") + " – " + n(d) + (n(d) === 1 ? " upload" : " uploads") + '</option>').join("");
+  const n = d => D.uploads.filter(u => u.date === d).length, sel = chkDates || [];
+  const lbl = !sel.length ? "All open uploads (last " + D.openDays + " days) – " + open5.length
+    : sel.length === 1 ? dShort(sel[0]) + (sel[0] === D.today ? " (today)" : "") + " – " + n(sel[0]) + (n(sel[0]) === 1 ? " upload" : " uploads")
+    : sel.length + " dates – " + sel.reduce((a, d) => a + n(d), 0) + " uploads";
+  return '<div class="upms" data-up="' + id + '"><button type="button" class="upms-btn" aria-haspopup="true" aria-expanded="' + (upOpen === id) + '">' + esc(lbl) + '</button>' +
+    '<div class="upms-pop"' + (upOpen === id ? "" : " hidden") + '>' +
+    '<label class="upms-opt all"><input type="checkbox" data-upall' + (sel.length ? "" : " checked") + '> All open uploads (last ' + D.openDays + ' days) – ' + open5.length + '</label>' +
+    dates.map(d => '<label class="upms-opt"><input type="checkbox" value="' + d + '"' + (sel.includes(d) ? " checked" : "") + '> ' + esc(dShort(d)) + (d === D.today ? " (today)" : "") + " – " + n(d) + (n(d) === 1 ? " upload" : " uploads") + '</label>').join("") +
+    '<div class="upms-acts"><button type="button" data-upclear>Clear</button><button type="button" data-updone>Done</button></div></div></div>';
 }
+document.addEventListener("click", e => {
+  const box = e.target.closest(".upms");
+  if (!box){ if (upOpen){ upOpen = null; document.querySelectorAll(".upms-pop").forEach(p => p.hidden = true); } return; }
+  if (e.target.closest(".upms-btn")){ upOpen = upOpen === box.dataset.up ? null : box.dataset.up; document.querySelectorAll(".upms").forEach(b => { b.querySelector(".upms-pop").hidden = b.dataset.up !== upOpen; }); return; }
+  if (e.target.closest("[data-updone]")){ upOpen = null; box.querySelector(".upms-pop").hidden = true; return; }
+  if (e.target.closest("[data-upclear]")){ chkDates = []; chkOpen = true; renderAll(); }
+});
+document.addEventListener("change", e => {
+  const box = e.target.closest && e.target.closest(".upms"); if (!box || e.target.type !== "checkbox") return;
+  if (e.target.hasAttribute("data-upall")) chkDates = [];
+  else { const s = new Set(chkDates || []); if (e.target.checked) s.add(e.target.value); else s.delete(e.target.value); chkDates = [...s].sort().reverse(); }
+  chkOpen = true; renderAll();
+});
+const inUp = d => chkDates.includes(d);
 /* "Uploaded on" dropdown: drives the lead cards and the Dialling checks grid */
 function fillUpDate(){
   const open5 = D.uploads.filter(u => u.date <= D.date && u.date >= addDays(D.date, -(D.openDays - 1)));
   const dates = [...new Set(D.uploads.map(u => u.date))].sort().reverse();
-  if (chkDate === null) chkDate = open5.some(u => u.date === D.date) ? D.date : "";
-  if (chkDate && !dates.includes(chkDate)) chkDate = "";
-  $("upDate").innerHTML = upDateOptions();
-  $("upDate").value = chkDate;
+  if (chkDates === null) chkDates = open5.some(u => u.date === D.date) ? [D.date] : [];
+  chkDates = chkDates.filter(d => dates.includes(d));
+  $("upDateBox").innerHTML = upDropdown("top");
   $("upfBox").hidden = view !== "tasks" || !D.uploads.length;
 }
-$("upDate").addEventListener("change", () => { chkDate = $("upDate").value; chkOpen = true; renderAll(); });
-document.addEventListener("change", e => { if (e.target && e.target.id === "chkUp"){ chkDate = e.target.value; chkOpen = true; renderAll(); } });
+
 function renderStats(){
   const list = dayTasks();
   const done = list.filter(t => t.done).length, late = list.filter(t => !t.done && t.st !== "Pending").length;
@@ -1188,12 +1221,12 @@ function renderStats(){
   $("kPendSub").textContent = (late ? late + (D.date < D.today ? " not done" : " past due time") : "all tasks") + (ch.length ? " · checks " + chDone + "/" + ch.length + " done" : "");
   /* lead cards follow the "Uploaded on" choice: one upload date, or all open uploads (last 5 days) */
   const open5 = D.uploads.filter(u => u.date <= D.date && u.date >= addDays(D.date, -(D.openDays - 1)));
-  if (chkDate === null) chkDate = open5.some(u => u.date === D.date) ? D.date : "";
-  const win = chkDate ? D.uploads.filter(u => u.date === chkDate) : open5;
+  if (chkDates === null) chkDates = open5.some(u => u.date === D.date) ? [D.date] : [];
+  const win = chkDates.length ? D.uploads.filter(u => inUp(u.date)) : open5;
   const s = k => win.reduce((a, u) => a + u[k], 0), up = s("uploaded");
-  $("kUpLbl").textContent = chkDate ? "Leads uploaded" : "Leads (last " + D.openDays + " days)";
+  $("kUpLbl").textContent = chkDates.length ? "Leads uploaded" : "Leads (last " + D.openDays + " days)";
   $("kUp").textContent = fmt(up);
-  $("kUpSub").textContent = win.length + (win.length === 1 ? " upload" : " uploads") + (chkDate ? " on " + dShort(chkDate) : " still open");
+  $("kUpSub").textContent = win.length + (win.length === 1 ? " upload" : " uploads") + (chkDates.length === 1 ? " on " + dShort(chkDates[0]) : chkDates.length ? " on " + chkDates.length + " dates" : " still open");
   $("kTried").textContent = fmt(s("tried")); $("kTriedSub").textContent = pc(s("tried"), up) + " of leads";
   $("kConn").textContent = fmt(s("connected")); $("kConnSub").textContent = pc(s("connected"), s("tried")) + " of tried";
   if (D.showApps){ $("kPaidLbl").textContent = "Applications"; $("kPaid").textContent = fmt(s("applications")); $("kPaidSub").textContent = fmt(s("admissions")) + " admissions · " + fmt(s("interested")) + " interested"; }
@@ -1312,21 +1345,21 @@ function multiRow(slots){
    ✓ green = done on time · ✓ amber = done late · ✗ red = missed · ○ grey = not due yet */
 const CHK = {ok: ["ok", "✓", "Done"], late: ["wait", "✓", "Done late"], miss: ["bad", "✗", "Missed"], todo: ["neutral", "○", "Not due yet"]};
 const chkKind = c => c.done ? (c.late ? "late" : "ok") : (c.overdue ? "miss" : "todo");
-let chkDate = null;   // "Uploaded on" choice: a date, "" = all open uploads, null = not chosen yet (→ today if any)
+let chkDates = null;  // "Uploaded on" choice: ticked dates, [] = all open uploads, null = not chosen yet (→ today if any)
 function checksPanel(){
   const all = D.checks || [];
   if (!D.uploads.length) return "";
   /* every upload in the chosen period is listed (so it can be updated), with marks where its lead type has check times */
   const open5 = D.uploads.filter(u => u.date <= D.date && u.date >= addDays(D.date, -(D.openDays - 1)));
-  const scope = chkDate ? D.uploads.filter(u => u.date === chkDate) : open5;
-  const list = chkDate ? all.filter(c => c.upDate === chkDate) : all;
-  const filterRow = '<div class="chkfilter"><label class="f inline">Uploaded on<select id="chkUp">' + upDateOptions() + '</select></label></div>';
+  const scope = chkDates.length ? D.uploads.filter(u => inUp(u.date)) : open5;
+  const list = chkDates.length ? all.filter(c => inUp(c.upDate)) : all;
+  const filterRow = '<div class="chkfilter"><div class="f inline"><span class="upms-lbl">Uploaded on</span>' + upDropdown("chk") + '</div></div>';
   const times = [...new Set(list.map(c => c.time))].sort();
   const rows = new Map();
   list.forEach(c => { if (!rows.has(c.batchId)) rows.set(c.batchId, {c0: c, cells: {}}); rows.get(c.batchId).cells[c.time] = c; });
   scope.forEach(u => { if (!rows.has(u.id)) rows.set(u.id, {c0: {batchId: u.id, lead: u.lead, upDate: u.date, name: u.name, email: u.email, nocheck: true}, cells: {}}); });
   if (!rows.size) return '<details class="panel table-panel person checks" open><summary class="phead"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-headset"/></svg>Dialling checks</h2><span class="chksum"><span class="chkopen"></span></span></summary>' +
-    filterRow + '<p class="empty">No uploads on ' + esc(dShort(chkDate)) + '.</p></details>';
+    filterRow + '<p class="empty">No uploads on the chosen dates.</p></details>';
   const arr = [...rows.values()].map(r => Object.assign(r, {miss: Object.values(r.cells).filter(c => chkKind(c) === "miss").length}))
     .sort((a, b) => b.miss - a.miss || b.c0.upDate.localeCompare(a.c0.upDate) || a.c0.lead.localeCompare(b.c0.lead));
   const done = list.filter(c => c.done).length, miss = list.filter(c => chkKind(c) === "miss").length, late = list.filter(c => chkKind(c) === "late").length;
