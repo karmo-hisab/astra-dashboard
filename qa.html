@@ -826,6 +826,7 @@ table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not
 /* QA upload page */
 .csf{margin:4px 0 10px}
 .csf .f.inline{min-width:150px;max-width:190px}
+.csf #csAct{max-width:260px}
 .cstitle{margin:4px 0 8px;font-weight:700;font-size:14px;color:var(--ink);text-align:center;background:#F5C542;color:#1A2233;padding:6px 10px;border-radius:6px}
 .cstitle:empty{display:none}
 .cswrap{max-height:620px}
@@ -1025,6 +1026,7 @@ table.qat td.col{font-weight:600;white-space:nowrap}
       <label class="f inline">Audit date from<input type="date" id="csAudFrom"></label>
       <label class="f inline">to<input type="date" id="csAudTo"></label>
       <label class="f inline">Coordinator<select id="csCoord"><option value="">All coordinators</option></select></label>
+      <label class="f inline">Action taken<select id="csAct"><option value="">All actions</option><option value="2,4">Not followed up properly (Pending + Incomplete)</option><option value="4">Follow up Pending</option><option value="2">Incomplete Follow up</option><option value="3">Non Responsive Lead</option><option value="0">Follow Up Done</option><option value="1">Follow Up Not Required</option></select></label>
       <label class="f inline">Audit team type<select id="csTeam"><option value="">Internal + External</option><option value="0">Internal</option><option value="1">External</option></select></label>
       <button type="button" class="csvbtn" id="csClear">Clear dates</button>
     </div>
@@ -1306,7 +1308,7 @@ function csWho(){
 }
 function csBuild(){
   const W = csWho(), f = {rf: dayMs($("csRegFrom").value), rt: dayMs($("csRegTo").value), af: dayMs($("csAudFrom").value), at: dayMs($("csAudTo").value), team: $("csTeam").value};
-  const people = new Map();
+  const people = new Map(), acts = $("csAct").value ? $("csAct").value.split(",").map(Number) : null;
   for (const l of Object.values(AU.leads)){
     const [fb, team, on, , , , uid, reg] = l;
     if (fb < 0) continue;
@@ -1314,11 +1316,14 @@ function csBuild(){
     if (f.af !== null && on < f.af) continue; if (f.at !== null && on >= f.at + 864e5) continue;
     if (f.rf !== null && !(reg >= f.rf)) continue; if (f.rt !== null && !(reg < f.rt + 864e5)) continue;
     const u = String(uid || ""), w = W.get(u);
-    if (!people.has(u)) people.set(u, {uid: u, name: w ? w.name : (u ? "UID " + u : "(No counselor UID)"), coord: w && w.coord ? w.coord : "(Not in team structure)", n: new Map(), tot: 0, reg: [], on: []});
-    const p = people.get(u); p.n.set(fb, (p.n.get(fb) || 0) + 1); p.tot++; if (reg) p.reg.push(reg); p.on.push(on);
+    if (!people.has(u)) people.set(u, {uid: u, name: w ? w.name : (u ? "UID " + u : "(No counselor UID)"), coord: w && w.coord ? w.coord : "(Not in team structure)", n: new Map(), tot: 0, all: 0, reg: [], on: []});
+    const p = people.get(u); p.all++;
+    if (acts && !acts.includes(fb)) continue;
+    p.n.set(fb, (p.n.get(fb) || 0) + 1); p.tot++; if (reg) p.reg.push(reg); p.on.push(on);
   }
+  for (const [u, p] of people) if (!p.tot) people.delete(u);
   const coords = new Map();
-  for (const p of people.values()){ if (!coords.has(p.coord)) coords.set(p.coord, {name: p.coord, people: [], tot: 0}); const c = coords.get(p.coord); c.people.push(p); c.tot += p.tot; }
+  for (const p of people.values()){ if (!coords.has(p.coord)) coords.set(p.coord, {name: p.coord, people: [], tot: 0, all: 0}); const c = coords.get(p.coord); c.people.push(p); c.tot += p.tot; c.all += p.all; }
   let list = [...coords.values()];
   list.forEach(c => c.people.sort((a, b) => b.tot - a.tot || a.name.localeCompare(b.name)));
   list.sort((a, b) => (a.name.startsWith("(") - b.name.startsWith("(")) || b.tot - a.tot || a.name.localeCompare(b.name));
@@ -1328,9 +1333,10 @@ function csBuild(){
   const span = (a, b) => !a && !b ? "" : !b ? "from " + dTxt(a) : !a ? "till " + dTxt(b) : dTxt(a) + (dTxt(a) === dTxt(b) ? "" : " – " + dTxt(b));
   const rA = f.rf !== null ? f.rf : (regs.length ? Math.min(...regs) : 0), rB = f.rt !== null ? f.rt : (regs.length ? Math.max(...regs) : (f.rf !== null ? 0 : 0));
   const aA = f.af !== null ? f.af : (ons.length ? Math.min(...ons) : 0), aB = f.at !== null ? f.at : (ons.length ? Math.max(...ons) : 0);
+  const actTxt = acts ? " · " + $("csAct").selectedOptions[0].textContent : "";
   const head = "Lead observed " + (span(rA, rB) || "–") + " [Audit date " + (span(aA, aB) || "–") + "]" +
-               (f.team === "0" ? " · Internal audit" : f.team === "1" ? " · External audit" : "");
-  return {list, allC, head, grand: list.reduce((s, c) => s + c.tot, 0)};
+               (f.team === "0" ? " · Internal audit" : f.team === "1" ? " · External audit" : "") + actTxt;
+  return {list, allC, head, acts, grand: list.reduce((s, c) => s + c.tot, 0), grandAll: list.reduce((s, c) => s + c.all, 0)};
 }
 function csRender(){
   if (!AU) return;
@@ -1341,30 +1347,30 @@ function csRender(){
   let h = '<thead><tr><th class="cn">Counsellor name</th><th>Coordinator</th><th>Action taken</th><th>Count of action taken</th></tr></thead><tbody>';
   if (!CS.grand) h += '<tr><td colspan="4">No audits for these dates.</td></tr>';
   for (const c of CS.list){
-    h += '<tr class="coord"><th colspan="4">' + esc(c.name) + ' · ' + fmt(c.tot) + ' lead' + (c.tot === 1 ? "" : "s") + ' audited</th></tr>';
+    h += '<tr class="coord"><th colspan="4">' + esc(c.name) + ' · ' + (CS.acts ? fmt(c.tot) + ' of ' + fmt(c.all) + ' audited leads (' + pct(c.tot, c.all) + ')' : fmt(c.tot) + ' lead' + (c.tot === 1 ? "" : "s") + ' audited') + '</th></tr>';
     for (const p of c.people){
       const acts = ACT.filter(a => p.n.get(a.fb));
       acts.forEach((a, i) => {
         h += '<tr>' + (i === 0 ? '<th class="cn" rowspan="' + acts.length + '">' + esc(p.name) + (p.uid && !p.name.startsWith("UID") ? '<small>' + esc(p.uid) + '</small>' : '') + '</th><td rowspan="' + acts.length + '">' + esc(c.name) + '</td>' : '') +
              '<td class="act ' + a.c + '">' + a.label + '</td><td>' + fmt(p.n.get(a.fb)) + '</td></tr>';
       });
-      h += '<tr class="ctot"><td></td><th>Total</th><td></td><td>' + fmt(p.tot) + '</td></tr>';
+      h += '<tr class="ctot"><td></td><th>Total</th><td>' + (CS.acts ? 'of ' + fmt(p.all) + ' audited (' + pct(p.tot, p.all) + ')' : '') + '</td><td>' + fmt(p.tot) + '</td></tr>';
     }
     if (CS.list.length > 1) h += '<tr class="ctot"><td></td><th>' + esc(c.name) + ' total</th><td></td><td>' + fmt(c.tot) + '</td></tr>';
   }
-  if (CS.grand) h += '<tr class="gt"><th class="cn">Grand Total</th><td></td><td></td><td>' + fmt(CS.grand) + '</td></tr>';
+  if (CS.grand) h += '<tr class="gt"><th class="cn">Grand Total</th><td></td><td>' + (CS.acts ? 'of ' + fmt(CS.grandAll) + ' audited (' + pct(CS.grand, CS.grandAll) + ')' : '') + '</td><td>' + fmt(CS.grand) + '</td></tr>';
   $("csTable").innerHTML = h + '</tbody>';
   $("csLegend").innerHTML = '<tbody>' + ACT.map(a => '<tr><td colspan="4"><b>' + a.label + '</b>' + a.def + (a.ex ? ' <i>Example: ' + a.ex + '</i>' : '') + '</td></tr>').join("") + '</tbody>';
 }
-["csRegFrom", "csRegTo", "csAudFrom", "csAudTo", "csCoord", "csTeam"].forEach(id => $(id).addEventListener("change", csRender));
+["csRegFrom", "csRegTo", "csAudFrom", "csAudTo", "csCoord", "csTeam", "csAct"].forEach(id => $(id).addEventListener("change", csRender));
 $("csClear").addEventListener("click", () => { ["csRegFrom", "csRegTo", "csAudFrom", "csAudTo"].forEach(id => $(id).value = ""); csRender(); });
 function csRows(){        // flat rows for the downloads
   const out = [];
   for (const c of CS.list) for (const p of c.people){
     ACT.filter(a => p.n.get(a.fb)).forEach((a, i) => out.push({cells: [i ? "" : p.name + (p.uid && !p.name.startsWith("UID") ? " - " + p.uid : ""), i ? "" : c.name, a.label, p.n.get(a.fb)], c: a.c}));
-    out.push({cells: ["", "Total", "", p.tot], tot: true});
+    out.push({cells: ["", "Total", CS.acts ? "of " + p.all + " audited (" + pct(p.tot, p.all) + ")" : "", p.tot], tot: true});
   }
-  out.push({cells: ["Grand Total", "", "", CS.grand], tot: true});
+  out.push({cells: ["Grand Total", "", CS.acts ? "of " + CS.grandAll + " audited (" + pct(CS.grand, CS.grandAll) + ")" : "", CS.grand], tot: true});
   return out;
 }
 function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); }); }
