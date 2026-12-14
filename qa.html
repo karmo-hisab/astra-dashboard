@@ -961,9 +961,9 @@ table.qat td.col{font-weight:600;white-space:nowrap}
       <h2 class="section-title" id="upTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-install"/></svg>Upload audit file</h2>
       <span class="cvright"><button type="button" class="csvbtn" id="tplBtn" title="A blank file with the right headers">⬇ Blank template (CSV)</button></span>
     </div>
-    <p class="tip qahelp">Excel (.xlsx) or CSV. Row 1 must have these headers: <b>Lead ID</b> · <b>Feedback by Auditor</b> · <b>Audit team type</b> · <b>Remarks</b> · <b>Audit Date</b> (the last two may be left blank).
-      Lead ID is the 32-character Lead Id from Meritto (not the 8-digit User Id). Audit Date is DD/MM/YYYY; leave it blank for today.
-      Registration date and counselor are filled in from the dashboard.</p>
+    <p class="tip qahelp">Excel (.xlsx) or CSV. Row 1 must have these 4 headers: <b>Lead ID</b> · <b>Feedback by Auditor</b> · <b>Audit team type</b> · <b>Remarks</b> (remarks may be left blank).
+      Lead ID is the 32-character Lead Id from Meritto (not the 8-digit User Id).
+      Timestamp (upload date and time), your email, registration date and counselor UID are filled in automatically.</p>
     <label class="qadrop" id="qaDrop">
       <input type="file" id="qaFile" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
       <svg class="ic lg" aria-hidden="true"><use href="#i-install"/></svg>
@@ -1171,8 +1171,7 @@ const HEADS = [
   {key: "leadId",   name: "Lead ID",             re: /^lead\s*id\b/i,                 need: true},
   {key: "feedback", name: "Feedback by Auditor", re: /^feedback/i,                    need: true},
   {key: "team",     name: "Audit team type",     re: /team\s*type|^audit\s*team/i,    need: true},
-  {key: "remarks",  name: "Remarks",             re: /^remark/i,                      need: false},
-  {key: "date",     name: "Audit Date",          re: /^audit\s*date/i,                need: false}
+  {key: "remarks",  name: "Remarks",             re: /^remark/i,                      need: false}
 ];
 let AU = null, CAN = false, PENDING = null;
 
@@ -1290,11 +1289,11 @@ function checkLocal(grid){
   for (let r = 1; r < grid.length; r++){
     const g = grid[r] || [], n = r + 1;
     const o = {row: n};
-    HEADS.forEach(H => o[H.key] = at[H.key] === undefined ? "" : cellText(g[at[H.key]], H.key === "date"));
-    if (!o.leadId && !o.feedback && !o.team && !o.remarks && !o.date) continue;   // empty row
+    HEADS.forEach(H => o[H.key] = at[H.key] === undefined ? "" : cellText(g[at[H.key]], false));
+    if (!o.leadId && !o.feedback && !o.team && !o.remarks) continue;   // empty row
     const id = o.leadId.replace(/\s+/g, "").toLowerCase();
     if (!o.leadId) err(n, "Lead ID", "Empty");
-    else if (/^no crm note after call$/i.test(o.remarks) && o.date === "12/12/2026") err(n, "Lead ID", "This is the template's example row: delete it");
+    else if (/^no crm note after call$/i.test(o.remarks) && id.startsWith("08545d01")) err(n, "Lead ID", "This is the template's example row: delete it");
     else if (/^\d{6,9}$/.test(o.leadId)) err(n, "Lead ID", "This is a User Id (" + o.leadId.length + " digits). The Lead ID (32 letters and numbers) is needed");
     else if (!/^[0-9a-f]{32}$/.test(id)) err(n, "Lead ID", "Must be exactly 32 letters (a-f) and numbers; this has " + o.leadId.length + " characters");
     else if (seen.has(id)) err(n, "Lead ID", "Same Lead ID again (also in row " + seen.get(id) + ")");
@@ -1305,12 +1304,6 @@ function checkLocal(grid){
     else if (!TEAMS.some(t => t.toLowerCase() === o.team.toLowerCase())) err(n, "Audit team type", "\"" + o.team.slice(0, 30) + "\" must be Internal or External");
     if (o.remarks.length > 500) err(n, "Remarks", "Too long (" + o.remarks.length + " characters; at most 500)");
     if (/\d{10}/.test(o.remarks.replace(/[\s-]/g, "")) || /\S+@\S+\.\S+/.test(o.remarks)) err(n, "Remarks", "Remove phone numbers and email addresses");
-    if (o.date){
-      const m = o.date.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
-      const d = m && new Date(+m[3], +m[2] - 1, +m[1]);
-      if (!m || d.getDate() !== +m[1] || d.getMonth() !== +m[2] - 1) err(n, "Audit Date", "\"" + o.date.slice(0, 20) + "\" is not a date in DD/MM/YYYY");
-      else if (d > new Date()) err(n, "Audit Date", "Date is in the future");
-    }
     rows.push(o);
   }
   if (!rows.length && !errs.length) err(2, "Lead ID", "The file has no rows below the headers");
@@ -1335,7 +1328,7 @@ async function handleFile(file){
     const L = checkLocal(grid);
     if (L.errs.length) return showErrors(L.errs, L.errs.length, file.name);
     if (L.rows.length > 2000) return showErrors([{row: 2001, col: "Lead ID", msg: "At most 2,000 rows in one upload. Split the file."}], 1, file.name);
-    const send = L.rows.map(o => ({row: o.row, leadId: o.leadId, feedback: o.feedback, team: o.team, remarks: o.remarks, date: o.date}));
+    const send = L.rows.map(o => ({row: o.row, leadId: o.leadId, feedback: o.feedback, team: o.team, remarks: o.remarks}));
     const j = await api({what: "auditUpload", check: true, rows: send});
     if (!j.ok) throw new Error(j.message || "service error");
     if (j.errors && j.errors.length) return showErrors(j.errors, j.errorCount || j.errors.length, file.name);
