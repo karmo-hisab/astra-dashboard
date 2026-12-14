@@ -1005,7 +1005,7 @@ table.qat td.col{font-weight:600;white-space:nowrap}
   </div>
 
   <footer>
-    <span><b>For LPU internal use only.</b> Auditors (anyone who has filled the audit form) and admins.</span>
+    <span><b>For LPU internal use only.</b> Admins, coaches and auditors.</span>
     <span>Saved to the audit form's response sheet. A file is saved only when every row is correct.</span>
   </footer>
 
@@ -1194,7 +1194,7 @@ async function load(isBackground){
     showNotice("", "");
     if (!CAN){
       $("qaMain").hidden = true;
-      $("accessNote").innerHTML = '<div class="accnote">🔒 The QA Audits page is for auditors and admins. Auditors get access after submitting the audit form once.</div>';
+      $("accessNote").innerHTML = '<div class="accnote">🔒 The QA Audits page is for admins, coaches and auditors.</div>';
     } else { $("accessNote").innerHTML = ""; $("qaMain").hidden = false; render(); }
     setUpdated("Data as of " + AU.updated, false);
   }catch(e){

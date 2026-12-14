@@ -331,6 +331,7 @@ tbody tr.hl td b{color:var(--ink)}
 .tagx{display:inline-block;font-size:11.5px;font-weight:700;border-radius:3px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap}
 .tagx.ok{color:var(--ok);background:var(--ok-bg)} .tagx.hot{color:#2F7F86;background:rgba(47,127,134,.10)}
 .tagx.wait{color:var(--wait);background:var(--wait-bg)} .tagx.bad{color:var(--bad);background:var(--bad-bg)}
+a.upqa{display:inline-flex;align-items:center;text-decoration:none}
 .tagx.neutral{color:var(--neutral);background:var(--neutral-bg)}
 .audcell{display:block;min-width:130px;max-width:170px;white-space:normal}
 .audcell .subl{white-space:normal}
@@ -841,6 +842,7 @@ td{border-color:var(--line-2)}
         <button type="button" data-credit="pay" aria-pressed="false">Owner at payment</button>
       </span>
       <span class="resultbar" id="viewCount"></span>
+      <a class="csvbtn upqa" id="qaUpBtn" href="qa.html" hidden title="Upload a file of QA audit feedback (admins, coaches and auditors)">⬆ Upload QA audits</a>
       <button type="button" class="csvbtn" id="csvBtn" title="Download what is shown (all filters applied) as a CSV file">⬇ Download CSV</button></span>
   </div>
   <div class="viewopts" id="summaryOnly" hidden>
@@ -1298,10 +1300,11 @@ async function loadAudits(isBackground){
       const res = await fetch(API_URL, {method: "POST", body: JSON.stringify({token: idToken, what: "audits", fresh: audFresh})});
       audFresh = false;
       const j = await res.json(); if (!j.ok || !j.gz) return;
-      c = {at: Date.now(), gz: j.gz};
+      c = {at: Date.now(), gz: j.gz, up: !!j.canUpload};
       try{ sessionStorage.setItem("hk_au", JSON.stringify(c)); }catch(_){}
     }
     AUD = JSON.parse(await gunzipBase64(c.gz));
+    $("qaUpBtn").hidden = !c.up;
     applyAudits(); if (HI.length) render();
   }catch(_){}
 }

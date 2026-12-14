@@ -235,12 +235,12 @@
   var a = document.querySelector('#sidenav a[data-page="conv"]'); if (!a) return;
   var lf = document.querySelector('#sidenav a[data-page="inflow"]') || {};   // Lead Inflow: heads (admins) only
   var tl = document.querySelector('#sidenav a[data-page="telephonic"]') || {};   // Telephonic Report: heads (admins) only, same check as Lead Inflow
-  var qa = document.querySelector('#sidenav a[data-page="qa"]') || {};           // QA Audits: auditors (people who filled the audit form) and admins
+  var qa = document.querySelector('#sidenav a[data-page="qa"]') || {};           // QA Audits: admins, coaches and auditors
   a.hidden = true; lf.hidden = true; tl.hidden = true; qa.hidden = true;
   try{
     var t = localStorage.getItem("hk_token"); if (!t) return;
     var p = JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")))));
-    var k = "hk_conv3_ok_" + p.email, day = new Date(Date.now() + 198e5).toISOString().slice(0, 10), c = JSON.parse(localStorage.getItem(k) || "null");
+    var k = "hk_conv4_ok_" + p.email, day = new Date(Date.now() + 198e5).toISOString().slice(0, 10), c = JSON.parse(localStorage.getItem(k) || "null");
     if (c){ a.hidden = !c.ok; lf.hidden = !c.lf; tl.hidden = !c.lf; qa.hidden = !c.qa; }
     if ((c && c.d === day) || p.exp * 1000 < Date.now()) return;
     fetch(URL_, {method: "POST", body: JSON.stringify({token: t, what: "convAccess"})}).then(function(r){ return r.json(); }).then(function(j){
