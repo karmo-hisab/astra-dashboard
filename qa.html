@@ -1353,7 +1353,7 @@ async function save(){
     $("qaResult").innerHTML = '<div class="qabox ok"><b>Saved ' + fmt(j.saved) + ' audit' + (j.saved === 1 ? "" : "s") + ' from ' + esc(PENDING.name) + '.</b><br>' +
       fmt(j.found) + (j.found === 1 ? ' is' : ' are') + ' shown on the High Intent page now' + (j.waiting ? '; ' + fmt(j.waiting) + ' will show once those leads are loaded' : '') + '.</div>';
     PENDING = null; $("qaFile").value = ""; $("qaFileName").textContent = "Nothing chosen yet";
-    try{ sessionStorage.removeItem("hk_au"); }catch(_){}
+    try{ sessionStorage.removeItem("hk_au2"); }catch(_){}
     forceFresh = true; load(true);
   }catch(e){
     if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
@@ -1473,7 +1473,7 @@ $("signOutBtn").addEventListener("click", () => {
   clearToken();
   try{ sessionStorage.removeItem("hk_data2"); sessionStorage.removeItem("hk_hi"); }catch(_){}
   AU = null;
-  try{ sessionStorage.removeItem("hk_lf"); sessionStorage.removeItem("hk_au"); sessionStorage.removeItem("hk_cv"); sessionStorage.removeItem("hk_hi"); sessionStorage.removeItem("hk_apps"); }catch(_){}
+  try{ sessionStorage.removeItem("hk_lf"); sessionStorage.removeItem("hk_au2"); sessionStorage.removeItem("hk_cv"); sessionStorage.removeItem("hk_hi"); sessionStorage.removeItem("hk_apps"); }catch(_){}
   if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
   showGate("You have signed out.");
 });
