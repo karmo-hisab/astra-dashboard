@@ -1110,7 +1110,7 @@ async function load(isBackground){
     $("accessNote").innerHTML = '<div class="accnote">Signed in as <b>' + esc(j.me.name) + '</b> (' + esc(j.me.role) + '). ' + ({
       Admin: "You see everyone’s tasks, can fix any day, and manage tasks, people and the 7 PM report.",
       Head: "You can see all tasks, lead figures and the daily report (view only)."
-    }[j.me.role] || "You can tick any of today’s tasks for the team. Lead figures can be updated for " + j.openDays + " days after upload.") + '</div>';
+    }[j.me.role] || "You can tick any of today’s tasks for the team. Lead figures can be updated for any upload of the last " + (j.editDays || j.openDays) + " days.") + '</div>';
     showNotice("", "");
     renderAll();
     showAlertBtn(); setTimeout(checkAlerts, 500);
@@ -1152,7 +1152,8 @@ function dayTasks(){
 }
 const openFrom = () => addDays(D.today, -(D.openDays - 1));
 const canAct = t => isAdmin() || (D.me.role === "Member" && D.date === D.today);
-const canFunnel = u => isAdmin() || (D.me.role === "Member" && u.date >= openFrom());
+const editFrom = () => addDays(D.today, -((D.editDays || D.openDays) - 1));   // lead figures can be updated for every kept upload
+const canFunnel = u => isAdmin() || (D.me.role === "Member" && u.date >= editFrom());
 const canEditUp = u => isAdmin() || (D.me.role === "Member" && u.date === D.today);
 
 function renderAll(){
@@ -1516,7 +1517,7 @@ function renderLeads(){
   let h = '<div class="viewopts"><div class="seg small" role="group" aria-label="Which uploads">' +
     '<button type="button" data-all="0" aria-selected="' + !showAll + '">Open (last ' + D.openDays + ' days)</button>' +
     '<button type="button" data-all="1" aria-selected="' + showAll + '">All (last 60 days)</button></div>' +
-    '<span class="tip">In the evening, update <b>' + st.map(x => x[1]).join(", ").replace(/, ([^,]*)$/, " and $1") + '</b> for each upload, as totals so far. An upload can be updated for ' + D.openDays + ' days (upload day + ' + (D.openDays - 1) + ' more)' + (isAdmin() ? '; you can change any upload.' : '.') +
+    '<span class="tip">In the evening, update <b>' + st.map(x => x[1]).join(", ").replace(/, ([^,]*)$/, " and $1") + '</b> for each upload, as totals so far. Daily checks run for ' + D.openDays + ' days after upload; figures of any upload shown here can still be updated' + (isAdmin() ? ' (you can change any upload).' : '.') +
     ' <b>%</b> = Tried of leads · Connected of tried · Interested of connected.</span></div>';
   if (!list.length){ $("vLeads").innerHTML = h + '<div class="panel empty">No lead uploads ' + (showAll ? "in the last 60 days." : "in the last " + D.openDays + " days.") + '</div>'; bindLeadSeg(); return; }
   const head = '<thead><tr><th>Lead name</th><th>Uploaded by</th><th>Leads</th>' + st.map(x => '<th>' + x[1] + '</th><th class="pcth">' + x[1] + ' %</th>').join("") + '<th>Last updated</th><th></th></tr></thead>';
@@ -1526,7 +1527,7 @@ function renderLeads(){
   groups.forEach(g => {
     const open = g.date >= from, left = D.openDays - Math.round((new Date(D.today) - new Date(g.date)) / 864e5), tot = sumOf(g.list);
     h += '<section class="panel table-panel daygroup"><div class="phead"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-calendar"/></svg>Uploaded ' + esc(dLong(g.date)) + '</h2>' +
-      '<span class="pill ' + (open ? "waitp" : "") + '">' + g.list.length + (g.list.length === 1 ? " upload" : " uploads") + ' · ' + fmt(tot.uploaded) + ' leads · ' + (open ? (left <= 1 ? "last day to update" : left + " days left to update") : "closed") + '</span></div>' +
+      '<span class="pill ' + (open ? "waitp" : "") + '">' + g.list.length + (g.list.length === 1 ? " upload" : " uploads") + ' · ' + fmt(tot.uploaded) + ' leads · ' + (open ? (left <= 1 ? "last day of daily checks" : left + " days of daily checks left") : "checks over · can still be updated") + '</span></div>' +
       '<div class="tablebox"><table class="ltable">' + head + '<tbody>';
     g.list.forEach(u => {
       const stale = open && D.today > u.date && !(u.updatedAt && u.updatedAt.slice(0, 10) === D.today);
