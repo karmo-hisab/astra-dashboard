@@ -331,6 +331,10 @@ tbody tr.hl td b{color:var(--ink)}
 .tagx{display:inline-block;font-size:11.5px;font-weight:700;border-radius:3px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap}
 .tagx.ok{color:var(--ok);background:var(--ok-bg)} .tagx.hot{color:#2F7F86;background:rgba(47,127,134,.10)}
 .tagx.wait{color:var(--wait);background:var(--wait-bg)} .tagx.bad{color:var(--bad);background:var(--bad-bg)}
+.tagx.neutral{color:var(--neutral);background:var(--neutral-bg)}
+.audcell{display:block;min-width:130px;max-width:170px;white-space:normal}
+.audcell .subl{white-space:normal}
+.audrem{font-style:italic}
 :root[data-theme="dark"] .tagx.hot{color:#6FC7CE}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tagx.hot{color:#6FC7CE} }
 tbody tr.st0 td:first-child{border-left-color:#2F7F86}
@@ -812,6 +816,7 @@ td{border-color:var(--line-2)}
         <label class="f">Publisher<select id="fPub"></select></label>
         <label class="f">Payment approved<select id="fPaid"></select></label>
         <label class="f">Enrolment<select id="fEnr"></select></label>
+        <label class="f">QA audit<select id="fAudit"></select></label>
       </div>
     </div>
     <div class="frow">
@@ -843,7 +848,7 @@ td{border-color:var(--line-2)}
       <select id="groupBy">
         <option value="owner">Lead owner</option><option value="tl">Team leader</option><option value="coord">Coordinator</option>
         <option value="skill">Skill</option><option value="program">Program</option><option value="discipline">Discipline</option><option value="channel">Traffic channel</option><option value="publisher">Publisher</option>
-      </select>
+      <option value="audit">QA audit</option></select>
     </label>
     <span class="tip">Select a row to see those leads in the Lead list.</span>
   </div>
@@ -1012,7 +1017,8 @@ async function gunzipBase64(b64){
 const SHARE_MS = 5 * 60000, KEEP_MS = 30 * 60000;
 let staleCopy = false;
 let forceFresh = false;                       // set by the Refresh button: ask the data service to rebuild from the sheets
-document.addEventListener("click", e => { if (e.target.closest("#refreshBtn")) forceFresh = true; }, true);
+let audFresh = false;
+document.addEventListener("click", e => { if (e.target.closest("#refreshBtn")){ forceFresh = true; audFresh = true; } }, true);
 /* Which claim application numbers this person sees in full (decided by the data service) */
 function showClaimAccess(acc){
   const el = document.getElementById("claimAccessNote"); if (!el) return;
@@ -1224,9 +1230,10 @@ async function load(isBackground){
   try{
     const data = await fetchHI(!isBackground && !HI.length);
     await loadSkillMap();
-    HI_DATA = data; HI = prepare(data); paintCredit();
+    HI_DATA = data; HI = prepare(data); applyAudits(); paintCredit();
     showNotice("", ""); render();
     setUpdated("Data as of " + data.updated, false);
+    loadAudits(isBackground);
     if (staleHI){ staleHI = false; setTimeout(() => load(true), 50); }
   }catch(e){
     setUpdated("Not updated", false);
@@ -1246,7 +1253,8 @@ const FL = [
   {id:"fChan",  key:"channel", blank:"(Not given)"},
   {id:"fPub",   key:"publisher", blank:"(Not given)"},
   {id:"fPaid",  key:"paidStat"},
-  {id:"fEnr",   key:"enrStat"}
+  {id:"fEnr",   key:"enrStat"},
+  {id:"fAudit", key:"audStat"}
 ];
 function readF(){
   const days = Number($("fWhen").value) || 0;
@@ -1278,6 +1286,40 @@ function buildFilters(f){
   }
 }
 
+/* ---------- QA audits (auditors' feedback from the audit form and the QA upload page): latest audit per lead ---------- */
+let AUD = null;
+const AUD_CLS = ["ok", "neutral", "wait", "bad", "wait"];        // Follow up done / not required / incomplete / non-responsive / pending
+async function loadAudits(isBackground){
+  try{
+    let c = null;
+    try{ c = JSON.parse(sessionStorage.getItem("hk_au") || "null"); if (c && (Date.now() - c.at > 5 * 60000 || isBackground || audFresh)) c = null; }catch(_){ c = null; }
+    if (!c){
+      if (!tokenOk(idToken)) return;
+      const res = await fetch(API_URL, {method: "POST", body: JSON.stringify({token: idToken, what: "audits", fresh: audFresh})});
+      audFresh = false;
+      const j = await res.json(); if (!j.ok || !j.gz) return;
+      c = {at: Date.now(), gz: j.gz};
+      try{ sessionStorage.setItem("hk_au", JSON.stringify(c)); }catch(_){}
+    }
+    AUD = JSON.parse(await gunzipBase64(c.gz));
+    applyAudits(); if (HI.length) render();
+  }catch(_){}
+}
+function applyAudits(){
+  for (const a of HI){
+    const x = AUD && AUD.leads[a.k];
+    a.aud = x ? {fb: x[0], fbTxt: AUD.choices[x[0]] || "(other)", team: AUD.teams[x[1]] || "", on: x[2], by: AUD.by[x[3]] || "", rem: x[4] || "", n: x[5] || 1, ownerAt: x[6] || ""} : null;
+    a.audStat = x ? a.aud.fbTxt : (AUD ? "Not audited" : "");
+  }
+}
+function audCell(a){
+  if (!a.aud) return AUD ? '<span class="na">Not audited</span>' : '<span class="na">…</span>';
+  const d = a.aud;
+  return '<span class="audcell"><span class="tagx ' + (AUD_CLS[d.fb] || "neutral") + '"' + (d.rem ? ' title="Remarks: ' + esc(d.rem) + '"' : '') + '>' + esc(d.fbTxt) + '</span>' +
+    '<small class="subl">' + dateTxt(d.on) + (d.team ? ' · ' + esc(d.team) : '') + (d.by ? ' · ' + esc(d.by) : '') + (d.n > 1 ? ' · audited ' + d.n + '×' : '') + '</small>' +
+    (d.rem ? '<small class="subl audrem">“' + esc(d.rem.length > 60 ? d.rem.slice(0, 58) + "…" : d.rem) + '”</small>' : '') + '</span>';
+}
+
 /* ---------- Render ---------- */
 let LIST_ROWS = [], SUM_ROWS = null;
 const GROUPS = {
@@ -1288,7 +1330,8 @@ const GROUPS = {
   program:    {title: "Program", key: a => a.program || "(Not given)", filter: "fProg"},
   discipline: {title: "Discipline", key: a => a.discipline || "(Not given)", filter: "fDisc"},
   channel:    {title: "Traffic channel", key: a => a.channel || "(Not given)", filter: "fChan"},
-  publisher:  {title: "Publisher", key: a => a.publisher || "(Not given)", filter: "fPub"}
+  publisher:  {title: "Publisher", key: a => a.publisher || "(Not given)", filter: "fPub"},
+  audit:      {title: "QA audit", key: a => a.audStat, filter: "fAudit"}
 };
 const SCOPE_TXT = {own: "your own", team: "your team's", teams: "your teams'", all: "all"};
 function render(){
@@ -1344,9 +1387,9 @@ function render(){
   } else {
     rows = base.slice();
     head = [["reg", "Registered on"], ["skill", "Skill"], ["program", "Program"], ["discipline", "Discipline"], ["channel", "Traffic channel"], ["publisher", "Publisher"],
-            ["owner", "Lead owner"], ["paid", "Payment approved"], ["enr", "Enrolment"], ["", "Lead Id"]];
+            ["owner", "Lead owner"], ["paid", "Payment approved"], ["enr", "Enrolment"], ["aud", "QA audit"], ["", "Lead Id"]];
     const get = {reg: a => a.reg, skill: a => a.skill, program: a => a.program, discipline: a => a.discipline, channel: a => a.channel, publisher: a => a.publisher,
-                 owner: a => a.owner, paid: a => a.paid ? (a.paidOn || 1) : 0, enr: a => a.enrolled ? (a.enrolledOn || 1) : 0};
+                 owner: a => a.owner, paid: a => a.paid ? (a.paidOn || 1) : 0, enr: a => a.enrolled ? (a.enrolledOn || 1) : 0, aud: a => a.aud ? a.aud.on : 0};
     if (S.key && get[S.key]) rows.sort((x, y) => { const p = get[S.key](x), q = get[S.key](y); return (typeof p === "number" ? p - q : String(p).localeCompare(String(q))) * S.dir; });
     else rows.sort((x, y) => (x.paid - y.paid) || (y.reg - x.reg));          // not applied yet first, newest first
     const canCopy = !pv;
@@ -1358,6 +1401,7 @@ function render(){
           (a.moved ? '<span class="moved">' + (CREDIT === "pay" ? "Now with " : "At payment: ") + esc(a.otherOwner) + '</span>' : '') + '</span>') +
       td("Payment approved", a.paid ? '<span class="tagx ok">Approved</span>' + (a.paidOn ? '<small class="subl">' + dateTxt(a.paidOn) + '</small>' : "") : '<span class="tagx wait">Not yet</span>') +
       td("Enrolment", a.enrolled ? '<span class="tagx ok">Enrolled</span>' + (a.enrolledOn ? '<small class="subl">' + dateTxt(a.enrolledOn) + '</small>' : "") : '<span class="na">' + (a.paid ? "Not yet" : "–") + '</span>') +
+      td("QA audit", audCell(a)) +
       td("Lead Id", canCopy ? '<div class="lidcell"><code class="lid" data-k="' + esc(a.k) + '">' + esc(LID.get(a.k) || "Loading…") + '</code>' +
         '<button type="button" class="copybtn" data-k="' + esc(a.k) + '" title="Copy this Lead Id, then paste it into Meritto’s search">Copy</button></div>' : '<span class="na">–</span>') + '</tr>';
     $("viewCount").textContent = totalsOk ? fmt(rows.length) + " lead" + (rows.length === 1 ? "" : "s") : "";
@@ -1458,10 +1502,12 @@ async function csvDownload(){
       btn.disabled = false; btn.textContent = label; paintIds();
     }
     head = ["Registered on", "Time", "Skill", "Program", "Discipline", "Traffic channel", "Publisher", "Lead owner", "Owner UID", "Team leader", "Coordinator", "Coach",
-            "Payment approved", "Payment date", "Enrolment", "Enrolment date", "Current owner", "Owner at payment", "Lead Id"];
+            "Payment approved", "Payment date", "Enrolment", "Enrolment date", "Current owner", "Owner at payment",
+            "QA audit", "Audit team", "Audit date", "Auditor", "Audit remarks", "Owner UID at audit", "Times audited", "Lead Id"];
     lines = LIST_ROWS.map(a => [dateTxt(a.reg), timeTxt(a.reg), a.skill, a.program, a.discipline, a.channel, a.publisher, a.uid === "UNASSIGNED" ? "Unassigned" : a.owner,
             a.uid === "UNASSIGNED" ? "" : a.uid, a.tlName, a.coord, coachesOf(a.coord).join(", "), a.paidStat, a.paidOn ? dateTxt(a.paidOn) : "",
-            a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : "", a.curOwner, a.payOwner, LID.get(a.k) || ""]);
+            a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : "", a.curOwner, a.payOwner,
+            a.audStat, a.aud ? a.aud.team : "", a.aud ? dateTxt(a.aud.on) : "", a.aud ? a.aud.by : "", a.aud ? a.aud.rem : "", a.aud ? a.aud.ownerAt : "", a.aud ? a.aud.n : "", LID.get(a.k) || ""]);
     name = "high-intent-leads";
   }
   const csv = "﻿" + [head.map(q).join(",")].concat(lines.map(l => l.map(q).join(","))).join("\r\n");
@@ -1593,6 +1639,7 @@ msEnhance("fDisc");
 msEnhance("fChan");
 msEnhance("fPub");
 msEnhance("fPaid");
+msEnhance("fAudit");
 msEnhance("fEnr");
 
 /* Coaches (helping hands of a coordinator): shown next to the coordinator's name */
@@ -1705,7 +1752,7 @@ window.matchMedia("(max-width: 720px)").addEventListener("change", () => { pg = 
 
 $("signOutBtn").addEventListener("click", () => {
   clearToken();
-  try{ sessionStorage.removeItem("hk_data2"); sessionStorage.removeItem("hk_hi"); }catch(_){}
+  try{ sessionStorage.removeItem("hk_data2"); sessionStorage.removeItem("hk_hi"); sessionStorage.removeItem("hk_au"); }catch(_){}
   HI = [];
   try{ sessionStorage.removeItem("hk_hi"); sessionStorage.removeItem("hk_apps"); }catch(_){}
   if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
