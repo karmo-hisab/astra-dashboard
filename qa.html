@@ -824,6 +824,22 @@ table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not
 
 @media (max-width:720px){ .lfquick{flex-wrap:wrap} .cvstats.lfstats{grid-template-columns:1fr 1fr!important} }
 /* QA upload page */
+.csf{margin:4px 0 10px}
+.csf .f.inline{min-width:150px;max-width:190px}
+.cstitle{margin:4px 0 8px;font-weight:700;font-size:14px;color:var(--ink);text-align:center;background:#F5C542;color:#1A2233;padding:6px 10px;border-radius:6px}
+.cstitle:empty{display:none}
+.cswrap{max-height:620px}
+table.cst td,table.cst th{white-space:normal}
+table.cst th.cn{min-width:200px}
+table.cst td.act{min-width:190px;font-weight:600}
+table.cst td.act.g{background:#C9E7C1;color:#1D4A17} table.cst td.act.r{background:#E7A3A0;color:#5A1411} table.cst td.act.y{background:#F7DE8C;color:#4A3A05}
+table.cst tr.ctot th,table.cst tr.ctot td{background:var(--line-2);font-weight:700}
+table.cst tr.coord th{background:var(--navy-2);color:#fff;text-align:left;font-size:13px;letter-spacing:.02em}
+table.cst tr.gt th,table.cst tr.gt td{background:var(--line);font-weight:800;font-size:14px}
+table.csleg{margin-top:12px;font-size:12.5px}
+table.csleg td{text-align:left;white-space:normal;vertical-align:top}
+table.csleg td b{display:block;margin-bottom:2px}
+
 .qahelp{margin:0 0 12px;line-height:1.55}
 .qahelp b{color:var(--ink)}
 .qadrop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:26px 16px;border:2px dashed var(--line);border-radius:10px;cursor:pointer;text-align:center;color:var(--muted);background:var(--paper)}
@@ -996,6 +1012,25 @@ table.qat td.col{font-weight:600;white-space:nowrap}
     <div class="cvhead"><h2 class="section-title" id="waitTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-pending"/></svg>Waiting for lead data</h2></div>
     <p class="tip">The Lead ID looks right but the lead isn't in the High Intent list yet. These are matched automatically once the lead appears (leads are loaded every morning). A lead that never becomes High Intent stays here.</p>
     <div class="cvwrap qawrap"><table class="cvt qat" id="waitTable"></table></div>
+  </section>
+
+  <section class="panel cvpanel" aria-labelledby="csTitle" id="csPanel">
+    <div class="cvhead">
+      <h2 class="section-title" id="csTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-people"/></svg>Counselor summary</h2>
+      <span class="cvctl"><button type="button" class="csvbtn" id="csPdf">⬇ Download PDF</button><button type="button" class="csvbtn" id="csXls">⬇ Download Excel</button></span>
+    </div>
+    <div class="cvtop csf">
+      <label class="f inline">Lead registered from<input type="date" id="csRegFrom"></label>
+      <label class="f inline">to<input type="date" id="csRegTo"></label>
+      <label class="f inline">Audit date from<input type="date" id="csAudFrom"></label>
+      <label class="f inline">to<input type="date" id="csAudTo"></label>
+      <label class="f inline">Coordinator<select id="csCoord"><option value="">All coordinators</option></select></label>
+      <label class="f inline">Audit team type<select id="csTeam"><option value="">Internal + External</option><option value="0">Internal</option><option value="1">External</option></select></label>
+      <button type="button" class="csvbtn" id="csClear">Clear dates</button>
+    </div>
+    <p class="cstitle" id="csHead"></p>
+    <div class="cvwrap qawrap cswrap"><table class="cvt cst" id="csTable"></table></div>
+    <table class="cvt csleg" id="csLegend"></table>
   </section>
 
   <section class="panel cvpanel" aria-labelledby="sumTitle">
@@ -1221,6 +1256,7 @@ function render(){
   if (was && counts.has(Number(was))) sel.value = was;
   else if (!sel.dataset.set){ const mine = AU.by.indexOf(meBy); if (mine >= 0 && counts.has(mine)) sel.value = String(mine); sel.dataset.set = "1"; }
   renderFix();
+  csRender();
   $("waitPanel").hidden = !AU.waiting.length;
   $("waitTable").innerHTML = '<thead><tr><th>Sheet row</th><th>Auditor</th><th>Audit date</th><th>Feedback</th></tr></thead><tbody>' +
     AU.waiting.map(w => '<tr><td class="n">' + w[0] + '</td><td>' + esc(AU.by[w[1]]) + '</td><td class="n">' + dmy(w[2]) + '</td><td>' + esc(CHOICES[w[3]] || "–") + '</td></tr>').join("") + '</tbody>';
@@ -1251,6 +1287,115 @@ function csvDownload(name, rows){
 $("fixCsv").addEventListener("click", () => csvDownload("audit-rows-to-fix.csv",
   [["Sheet row", "Auditor", "Date", "Problem", "Entered as Lead ID"]].concat(fixRows().map(b => [b[0], AU.by[b[1]], dmy(b[2]), b[3], b[4]]))));
 $("tplBtn").addEventListener("click", () => csvDownload("QA_Audit_Upload_Template.csv", [HEADS.map(h => h.name)]));
+
+
+/* ---------- Counselor summary (latest audit of each lead), like the auditors' shared report ---------- */
+const ACT = [  // order and colours as in the auditors' report
+  {fb: 0, label: "Follow Up Done", c: "g", def: "Required follow-up completed."},
+  {fb: 1, label: "Follow Up Not Required", c: "g", def: "No follow-up needed.", ex: "No follow-up required as the applicant was either not interested, not eligible, or the concern was already resolved."},
+  {fb: 4, label: "Follow up Pending", c: "r", def: "Required follow-up not conducted after discussion with applicant.", ex: "No follow-up activity was conducted after a meaningful discussion with the applicant."},
+  {fb: 2, label: "Incomplete Follow up", c: "r", def: "Follow-up conducted but SOP guidelines were not fully followed.", ex: "Required attempts were not made, or multiple callbacks within a short interval (2-15 minutes) instead of following the prescribed follow-up schedule."},
+  {fb: 3, label: "Non Responsive Lead", c: "y", def: "Applicant did not respond despite policy-compliant outreach.", ex: "High intent lead outreach was completed as per SOP, but the applicant did not respond."}];
+const dayMs = v => v ? new Date(v + "T00:00:00").getTime() : null;
+const dTxt = ms => { const d = new Date(ms); return d.getDate() + " " + d.toLocaleString("en-GB", {month: "short"}); };
+let CS = null;
+function csWho(){
+  const W = new Map();
+  (AU.roster || []).forEach(r => W.set(String(r[0]), {name: r[1], role: r[2], coord: r[3] || "", tlUid: String(r[4] || ""), tlName: r[5] || ""}));
+  return W;
+}
+function csBuild(){
+  const W = csWho(), f = {rf: dayMs($("csRegFrom").value), rt: dayMs($("csRegTo").value), af: dayMs($("csAudFrom").value), at: dayMs($("csAudTo").value), team: $("csTeam").value};
+  const people = new Map();
+  for (const l of Object.values(AU.leads)){
+    const [fb, team, on, , , , uid, reg] = l;
+    if (fb < 0) continue;
+    if (f.team !== "" && String(team) !== f.team) continue;
+    if (f.af !== null && on < f.af) continue; if (f.at !== null && on >= f.at + 864e5) continue;
+    if (f.rf !== null && !(reg >= f.rf)) continue; if (f.rt !== null && !(reg < f.rt + 864e5)) continue;
+    const u = String(uid || ""), w = W.get(u);
+    if (!people.has(u)) people.set(u, {uid: u, name: w ? w.name : (u ? "UID " + u : "(No counselor UID)"), coord: w && w.coord ? w.coord : "(Not in team structure)", n: new Map(), tot: 0, reg: [], on: []});
+    const p = people.get(u); p.n.set(fb, (p.n.get(fb) || 0) + 1); p.tot++; if (reg) p.reg.push(reg); p.on.push(on);
+  }
+  const coords = new Map();
+  for (const p of people.values()){ if (!coords.has(p.coord)) coords.set(p.coord, {name: p.coord, people: [], tot: 0}); const c = coords.get(p.coord); c.people.push(p); c.tot += p.tot; }
+  let list = [...coords.values()];
+  list.forEach(c => c.people.sort((a, b) => b.tot - a.tot || a.name.localeCompare(b.name)));
+  list.sort((a, b) => (a.name.startsWith("(") - b.name.startsWith("(")) || b.tot - a.tot || a.name.localeCompare(b.name));
+  const allC = list.map(c => c.name);
+  if ($("csCoord").value) list = list.filter(c => c.name === $("csCoord").value);
+  const regs = list.flatMap(c => c.people.flatMap(p => p.reg)), ons = list.flatMap(c => c.people.flatMap(p => p.on));
+  const span = (a, b) => !a && !b ? "" : !b ? "from " + dTxt(a) : !a ? "till " + dTxt(b) : dTxt(a) + (dTxt(a) === dTxt(b) ? "" : " – " + dTxt(b));
+  const rA = f.rf !== null ? f.rf : (regs.length ? Math.min(...regs) : 0), rB = f.rt !== null ? f.rt : (regs.length ? Math.max(...regs) : (f.rf !== null ? 0 : 0));
+  const aA = f.af !== null ? f.af : (ons.length ? Math.min(...ons) : 0), aB = f.at !== null ? f.at : (ons.length ? Math.max(...ons) : 0);
+  const head = "Lead observed " + (span(rA, rB) || "–") + " [Audit date " + (span(aA, aB) || "–") + "]" +
+               (f.team === "0" ? " · Internal audit" : f.team === "1" ? " · External audit" : "");
+  return {list, allC, head, grand: list.reduce((s, c) => s + c.tot, 0)};
+}
+function csRender(){
+  if (!AU) return;
+  CS = csBuild();
+  const sel = $("csCoord"), cur = sel.value;
+  sel.innerHTML = '<option value="">All coordinators</option>' + CS.allC.map(c => '<option' + (c === cur ? " selected" : "") + '>' + esc(c) + '</option>').join("");
+  $("csHead").textContent = CS.head;
+  let h = '<thead><tr><th class="cn">Counsellor name</th><th>Coordinator</th><th>Action taken</th><th>Count of action taken</th></tr></thead><tbody>';
+  if (!CS.grand) h += '<tr><td colspan="4">No audits for these dates.</td></tr>';
+  for (const c of CS.list){
+    h += '<tr class="coord"><th colspan="4">' + esc(c.name) + ' · ' + fmt(c.tot) + ' lead' + (c.tot === 1 ? "" : "s") + ' audited</th></tr>';
+    for (const p of c.people){
+      const acts = ACT.filter(a => p.n.get(a.fb));
+      acts.forEach((a, i) => {
+        h += '<tr>' + (i === 0 ? '<th class="cn" rowspan="' + acts.length + '">' + esc(p.name) + (p.uid && !p.name.startsWith("UID") ? '<small>' + esc(p.uid) + '</small>' : '') + '</th><td rowspan="' + acts.length + '">' + esc(c.name) + '</td>' : '') +
+             '<td class="act ' + a.c + '">' + a.label + '</td><td>' + fmt(p.n.get(a.fb)) + '</td></tr>';
+      });
+      h += '<tr class="ctot"><td></td><th>Total</th><td></td><td>' + fmt(p.tot) + '</td></tr>';
+    }
+    if (CS.list.length > 1) h += '<tr class="ctot"><td></td><th>' + esc(c.name) + ' total</th><td></td><td>' + fmt(c.tot) + '</td></tr>';
+  }
+  if (CS.grand) h += '<tr class="gt"><th class="cn">Grand Total</th><td></td><td></td><td>' + fmt(CS.grand) + '</td></tr>';
+  $("csTable").innerHTML = h + '</tbody>';
+  $("csLegend").innerHTML = '<tbody>' + ACT.map(a => '<tr><td colspan="4"><b>' + a.label + '</b>' + a.def + (a.ex ? ' <i>Example: ' + a.ex + '</i>' : '') + '</td></tr>').join("") + '</tbody>';
+}
+["csRegFrom", "csRegTo", "csAudFrom", "csAudTo", "csCoord", "csTeam"].forEach(id => $(id).addEventListener("change", csRender));
+$("csClear").addEventListener("click", () => { ["csRegFrom", "csRegTo", "csAudFrom", "csAudTo"].forEach(id => $(id).value = ""); csRender(); });
+function csRows(){        // flat rows for the downloads
+  const out = [];
+  for (const c of CS.list) for (const p of c.people){
+    ACT.filter(a => p.n.get(a.fb)).forEach((a, i) => out.push({cells: [i ? "" : p.name + (p.uid && !p.name.startsWith("UID") ? " - " + p.uid : ""), i ? "" : c.name, a.label, p.n.get(a.fb)], c: a.c}));
+    out.push({cells: ["", "Total", "", p.tot], tot: true});
+  }
+  out.push({cells: ["Grand Total", "", "", CS.grand], tot: true});
+  return out;
+}
+function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); }); }
+$("csPdf").addEventListener("click", async () => {
+  if (!CS || !CS.grand) return;
+  const btn = $("csPdf"), was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing…";
+  try{
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+    const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4"}), R = csRows();
+    const FILL = {g: [201, 231, 193], r: [231, 163, 160], y: [247, 222, 140]};
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.text(CS.head, doc.internal.pageSize.getWidth() / 2, 36, {align: "center"});
+    doc.autoTable({startY: 48, head: [["Counsellor name", "Coordinator", "Action taken", "Count of action taken"]], body: R.map(r => r.cells),
+      theme: "grid", styles: {fontSize: 9, textColor: 0, lineColor: 120, lineWidth: 0.4, halign: "center", valign: "middle"},
+      headStyles: {fillColor: [255, 255, 255], textColor: 0, fontStyle: "bold"},
+      didParseCell: d => { if (d.section !== "body") return; const r = R[d.row.index]; if (r.tot) d.cell.styles.fontStyle = "bold"; if (d.column.index === 2 && r.c) d.cell.styles.fillColor = FILL[r.c]; }});
+    doc.autoTable({startY: doc.lastAutoTable.finalY + 10, body: ACT.map(a => [a.label + " -- " + a.def + (a.ex ? "  Example: " + a.ex : "")]),
+      theme: "grid", styles: {fontSize: 8.5, textColor: 0, lineColor: 120, lineWidth: 0.4}});
+    doc.save("QA counselor summary.pdf");
+  }catch(e){ alert("Couldn't make the PDF: " + e.message); }
+  finally{ btn.disabled = false; btn.textContent = was; }
+});
+$("csXls").addEventListener("click", async () => {
+  if (!CS || !CS.grand) return;
+  try{
+    await loadXlsx();
+    const aoa = [[CS.head], [], ["Counsellor name", "Coordinator", "Action taken", "Count of action taken"]].concat(csRows().map(r => r.cells), [[]], ACT.map(a => [a.label, a.def, a.ex || ""]));
+    const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{wch: 34}, {wch: 26}, {wch: 26}, {wch: 22}];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Counselor summary"); XLSX.writeFile(wb, "QA counselor summary.xlsx");
+  }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
+});
 
 /* ---------- Reading the file (in this browser; nothing is sent until you select Save) ---------- */
 let xlsxReady = null;
