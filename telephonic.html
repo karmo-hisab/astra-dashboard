@@ -788,6 +788,14 @@ table.tlt tr.tlmon:hover th,table.tlt tr.tlmon:hover td{background:var(--line-2)
 table.tlt tr.tlday th.cn{padding-left:34px;font-weight:500;color:var(--muted)}
 table.tlt tr.tlday td{color:var(--muted)}
 .tltog{display:inline-block;width:18px;color:var(--faint);font-weight:700}
+table.tlt tr.tlfutbar th{cursor:pointer;background:var(--line-2);font-weight:700;border-top:2px solid var(--line)}
+table.tlt tr.tlfutbar th small{font-weight:500;color:var(--faint);margin-left:6px;display:inline}
+table.tlt tr.tlfut th,table.tlt tr.tlfut td{color:var(--muted);font-style:italic}
+table.tlt tr.tlfmon th.cn{cursor:pointer}
+table.tlt tr.tlfmon:hover th,table.tlt tr.tlfmon:hover td{background:var(--line-2)}
+table.tlt tr.tlfday th.cn{padding-left:34px;font-weight:500}
+table.tlt td.tlna{color:var(--faint)}
+table.tlt tr.tlfuttot th small{display:block;font-size:11px;font-weight:500;color:var(--faint)}
 .cvwrap.tlwrap{max-height:calc(100vh - 150px);overflow:auto}
 .cvstats.tlstats{grid-template-columns:repeat(2,1fr)!important}
 .tlstats .sub b{font-weight:700}
@@ -1353,11 +1361,24 @@ function compute(){
   if (rows.length) rows.push(total);
   const ser = [...series.values()].sort((x, y) => SERIES.indexOf(x.label) - SERIES.indexOf(y.label));
   if (ser.length) ser.push(allSer);
-  return {C, rows, total, ser};
+  /* Upcoming dates: the rest of the cycle (after yesterday, up to 31 Aug) from the 2026 and 2025 sessions, shown on request.
+     They are never part of "Total to date"; only the upcoming months opened are added to the separate total below it. */
+  const fdays = new Map(), fmonths = new Map();
+  const keepF = (key, chan, phd, s) => key > C.key && key < 1200 && (ch === "all" || chan === ch) && (prog === "all" || !phd) && SESS.includes(s);
+  const fat = key => { const mi = Math.floor(key / 100);
+    if (!fmonths.has(mi)) fmonths.set(mi, blank({id: "FM" + mi, level: "fmonth", month: mi, label: (CYC[mi] || "Other") + (mi === C.month ? " (from " + (C.key % 100 + 1) + " " + CYC[mi] + ")" : "")}));
+    if (!fdays.has(key)) fdays.set(key, blank({id: "FD" + key, level: "fday", month: mi, key, label: String(key % 100).padStart(2, "0") + " " + (CYC[mi] || "").slice(0, 3)}));
+    return [fdays.get(key), fmonths.get(mi)]; };
+  for (const r of TL.summary){ if (!keepF(r[6], r[2], r[4], r[1])) continue; for (const o of fat(r[6])){ o.a[r[1]] += r[5]; if (r[3]) o.t[r[1]] += r[5]; } }
+  const frows = [];
+  [...fmonths.values()].sort((x, y) => x.month - y.month).forEach(mo => {
+    frows.push(mo); [...fdays.values()].filter(d => d.month === mo.month).sort((x, y) => x.key - y.key).forEach(d => frows.push(d)); });
+  return {C, rows, total, ser, frows};
 }
 
 /* ---------- Drawing ---------- */
 let OPEN = null;                       // months opened in the table (the current month opens by itself)
+let FUT = false, FOPEN = new Set();    // upcoming dates shown? which upcoming months are opened (and added to the extra total)
 const dCell = (a, b, sep) => '<td class="tld' + (sep ? " gs" : "") + '"><b class="' + tone(a - b) + '">' + sgn(a - b) + '</b><span class="of ' + tone(a - b) + '">(' + sgnP(pctN(a, b)) + ')</span></td>';
 const nCell = (v, sep) => '<td' + (sep ? ' class="gs"' : "") + '>' + fmt(v) + '</td>';
 function render(){
@@ -1387,7 +1408,30 @@ function render(){
       nCell(o.a[2027], 1) + nCell(o.a[2026]) + nCell(o.a[2025]) + dCell(o.a[2027], o.a[2026]) + dCell(o.a[2027], o.a[2025]) +
       nCell(o.t[2027], 1) + nCell(o.t[2026]) + nCell(o.t[2025]) + dCell(o.t[2027], o.t[2026]) + dCell(o.t[2027], o.t[2025]) + '</tr>';
   };
-  $("tlTable").innerHTML = R.rows.length ? head + '<tbody>' + R.rows.map(row).join("") + '</tbody>' : '<tbody><tr><td class="cvempty">No applications for these filters.</td></tr></tbody>';
+  /* Upcoming dates (closed by default): last years' numbers only; 2027 is not in yet, so no change columns */
+  const na = '<td class="tlna">–</td>', fCell = (v, sep) => '<td' + (sep ? ' class="gs"' : "") + '>' + fmt(v) + '</td>';
+  const frow = o => {
+    if (o.level === "fday" && !FOPEN.has(o.month)) return "";
+    const lab = o.level === "fmonth" ? '<span class="tltog">' + (FOPEN.has(o.month) ? "−" : "+") + '</span>' + esc(o.label) : esc(o.label);
+    return '<tr class="tlfut ' + (o.level === "fmonth" ? "tlfmon" : "tlfday") + '"' + (o.level === "fmonth" ? ' data-fm="' + o.month + '"' : "") + '><th class="cn" scope="row">' + lab + '</th>' +
+      '<td class="gs tlna">–</td>' + fCell(o.a[2026]) + fCell(o.a[2025]) + na + na + '<td class="gs tlna">–</td>' + fCell(o.t[2026]) + fCell(o.t[2025]) + na + na + '</tr>';
+  };
+  let fut = "";
+  if (R.rows.length && R.frows.length){
+    fut = '<tr class="tlfutbar"><th class="cn" scope="row" colspan="11"><span class="tltog">' + (FUT ? "−" : "+") + '</span>Upcoming dates <small>(' + (R.C.key % 100 + 1) + ' ' + esc(CYC[R.C.month]) + ' to 31 Aug, 2026 and 2025 numbers · not in the total; open a month to add it to the total below)</small></th></tr>';
+    if (FUT){
+      fut += R.frows.map(frow).join("");
+      const opened = R.frows.filter(o => o.level === "fmonth" && FOPEN.has(o.month));
+      if (opened.length){
+        const X = {a: Object.assign({}, T.a), t: Object.assign({}, T.t)};
+        opened.forEach(o => ["2026", "2025"].forEach(s => { X.a[s] += o.a[s]; X.t[s] += o.t[s]; }));
+        fut += '<tr class="tot tlfuttot"><th class="cn" scope="row">Total with opened upcoming months<small>' + esc(opened.map(o => o.label.replace(/ \(.*\)/, "")).join(", ")) + ' added for 2026 and 2025</small></th>' +
+          nCell(X.a[2027], 1) + nCell(X.a[2026]) + nCell(X.a[2025]) + dCell(X.a[2027], X.a[2026]) + dCell(X.a[2027], X.a[2025]) +
+          nCell(X.t[2027], 1) + nCell(X.t[2026]) + nCell(X.t[2025]) + dCell(X.t[2027], X.t[2026]) + dCell(X.t[2027], X.t[2025]) + '</tr>';
+      }
+    }
+  }
+  $("tlTable").innerHTML = R.rows.length ? head + '<tbody>' + R.rows.map(row).join("") + fut + '</tbody>' : '<tbody><tr><td class="cvempty">No applications for these filters.</td></tr></tbody>';
 
   const sHead = '<thead><tr><th class="cn" rowspan="2">Coupon series</th><th class="grp gs" colspan="5">Converted with telephonic coupon</th></tr>' +
     '<tr><th class="gs">2027</th><th>2026</th><th>2025</th><th>vs 2026<small>(%)</small></th><th>vs 2025<small>(%)</small></th></tr></thead>';
@@ -1396,7 +1440,11 @@ function render(){
   $("tlSeries").innerHTML = R.ser.length ? sHead + '<tbody>' + R.ser.map(sRow).join("") + '</tbody>' : '<tbody><tr><td class="cvempty">No telephonic coupons used to date for these filters.</td></tr></tbody>';
 }
 document.addEventListener("click", e => {
-  const tr = e.target.closest("#tlTable tr.tlmon"); if (!tr || !TL) return;
+  if (!TL) return;
+  if (e.target.closest("#tlTable tr.tlfutbar")){ FUT = !FUT; if (!FUT) FOPEN.clear(); render(); return; }
+  const fm = e.target.closest("#tlTable tr.tlfmon");
+  if (fm){ const m = +fm.dataset.fm; if (FOPEN.has(m)) FOPEN.delete(m); else FOPEN.add(m); render(); return; }
+  const tr = e.target.closest("#tlTable tr.tlmon"); if (!tr) return;
   const m = +tr.dataset.m; if (OPEN.has(m)) OPEN.delete(m); else OPEN.add(m); render();
 });
 ["tlCh", "tlProg"].forEach(id => $(id).addEventListener("change", render));
