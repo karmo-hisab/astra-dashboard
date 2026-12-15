@@ -337,6 +337,16 @@ tbody tr.hl td b{color:var(--ink)}
 .tagx{display:inline-block;font-size:11.5px;font-weight:700;border-radius:3px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap}
 .tagx.ok{color:var(--ok);background:var(--ok-bg)} .tagx.hot{color:#2F7F86;background:rgba(47,127,134,.10)}
 .tagx.wait{color:var(--wait);background:var(--wait-bg)} .tagx.bad{color:var(--bad);background:var(--bad-bg)}
+.funote{margin:0 0 8px;font-size:12.5px;color:var(--muted)}
+.funote b{color:var(--ink)}
+.colmenu{position:relative}
+.colmenu summary{list-style:none;cursor:pointer}
+.colmenu summary::-webkit-details-marker{display:none}
+.colpop{position:absolute;right:0;z-index:30;margin-top:6px;min-width:230px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:10px 12px;display:flex;flex-direction:column;gap:7px}
+.colpop label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink);cursor:pointer}
+.colpop .csvbtn{align-self:flex-start;min-height:30px;margin-top:4px}
+.qflag{display:inline-block;margin:0 4px 4px 0;padding:2px 7px;border-radius:999px;font-size:11.5px;background:var(--wait-bg);color:var(--wait);white-space:nowrap}
+.sugqa{font-weight:700;font-size:12.5px}
 a.upqa{display:inline-flex;align-items:center;text-decoration:none}
 .tagx.neutral{color:var(--neutral);background:var(--neutral-bg)}
 .audcell{display:block;min-width:130px;max-width:170px;white-space:normal}
@@ -826,6 +836,16 @@ td{border-color:var(--line-2)}
         <label class="f">QA audit<select id="fAudit"></select></label>
       </div>
     </div>
+    <div class="frow" id="fuRow">
+      <span class="flabel"><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg>Follow-up</span>
+      <div class="cfilters">
+        <label class="f">Follow-up status<select id="fFu"></select></label>
+        <label class="f">Calls after assignment<select id="fCalls"></select></label>
+        <label class="f">Lead stage<select id="fStage"></select></label>
+        <label class="f">Sub stage<select id="fSub"></select></label>
+        <label class="f">Suggested QA<select id="fSug"></select></label>
+      </div>
+    </div>
     <div class="frow">
       <span class="flabel"><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg>When</span>
       <div class="cfilters">
@@ -849,8 +869,10 @@ td{border-color:var(--line-2)}
       </span>
       <span class="resultbar" id="viewCount"></span>
       <a class="csvbtn upqa" id="qaUpBtn" href="qa.html" hidden title="Upload a file of QA audit feedback (admins, coaches and auditors)">⬆ Upload QA audits</a>
+      <details class="colmenu" id="colMenu"><summary class="csvbtn">☰ Columns</summary><div class="colpop" id="colPop"></div></details>
       <button type="button" class="csvbtn" id="csvBtn" title="Download what is shown (all filters applied) as a CSV file">⬇ Download CSV</button></span>
   </div>
+  <p class="funote" id="fuNote"></p>
   <form class="lidsearch" id="lidForm" autocomplete="off">
     <input id="lidQ" type="search" placeholder="Search Lead ID: paste the 32-character Lead Id" aria-label="Search Lead ID" spellcheck="false">
     <button type="submit" class="csvbtn" id="lidGo">Search</button>
@@ -861,7 +883,7 @@ td{border-color:var(--line-2)}
       <select id="groupBy">
         <option value="owner">Lead owner</option><option value="tl">Team leader</option><option value="coord">Coordinator</option>
         <option value="skill">Skill</option><option value="program">Program</option><option value="discipline">Discipline</option><option value="channel">Traffic channel</option><option value="publisher">Publisher</option>
-      <option value="audit">QA audit</option></select>
+      <option value="audit">QA audit</option><option value="fu">Follow-up status</option><option value="stage">Lead stage</option><option value="sug">Suggested QA</option></select>
     </label>
     <span class="tip">Select a row to see those leads in the Lead list.</span>
   </div>
@@ -1233,17 +1255,67 @@ function prepare(data){
       skill: skillOf(D.program[r[F.program]], D.discipline[r[F.discipline]]),
       channel: D.channel[r[F.channel]] || "", publisher: D.publisher[r[F.publisher]] || "",
       paid: !!r[F.paid], paidOn: r[F.paidOn] || 0, enrolled: !!r[F.enrolled], enrolledOn: r[F.enrolledOn] || 0,
-      paidStat: r[F.paid] ? "Approved" : "Not yet", enrStat: r[F.enrolled] ? "Enrolled" : "Not yet"
+      paidStat: r[F.paid] ? "Approved" : "Not yet", enrStat: r[F.enrolled] ? "Enrolled" : "Not yet",
+      ...followOf(r, F, D, un)
     };
   });
 }
+/* ---------- Follow-up after assignment (Meritto activity log, assigned counselor only) ---------- */
+let FU = {on: false, from: "", to: "", rules: {}, cutMs: 0};
+const FU_ST = {eng: "Engagement done", fu: "Follow up done", act: "Activity done", none: "No follow up", un: "Unassigned"};
+const FU_CLS = {"Engagement done": "ok", "Follow up done": "wait", "Activity done": "neutral", "No follow up": "bad", "Unassigned": "neutral"};
+function fuSetup(data){
+  const f = data.fu || {}, i = f.info || {};
+  FU = {on: !!(i.from && data.fields.includes("oc")), from: i.from || "", to: i.to || "", rules: f.rules || {},
+        cutMs: f.cut ? new Date(f.cut + "T00:00:00").getTime() : Date.now()};
+}
+function followOf(r, F, D, un){
+  if (F.asg === undefined) return {fuStat: "", callsB: "", stage: "", sub: "", sug: "", flags: []};
+  const v = n => r[F[n]] || 0, R = FU.rules;
+  const x = {asg: v("asg"), stage: (D.stage || [])[r[F.stage]] || "", sub: (D.sub || [])[r[F.sub]] || "",
+             oc: v("oc"), ocon: v("ocon"), inr: v("inr"), inm: v("inm"), talk: v("talk"), lastc: v("lastc"),
+             first: r[F.first] === undefined ? -1 : r[F.first], oth: v("oth"), others: v("others"), days: v("days"),
+             short: v("short"), rapid: v("rapid"), unret: v("unret"), pend: v("pend")};
+  x.attempts = Math.max(0, x.oc - x.rapid);
+  x.fuStat = !FU.on ? "" : un ? FU_ST.un : (x.ocon || x.inr) ? FU_ST.eng : x.oc ? FU_ST.fu : x.oth ? FU_ST.act : FU_ST.none;
+  x.callsB = !FU.on || un ? "" : x.oc === 0 ? "0 calls" : x.oc <= 2 ? "1–2 calls" : x.oc <= 5 ? "3–5 calls" : "6+ calls";
+  x.partial = FU.on && x.asg && FU.from && x.asg < new Date(FU.from + "T00:00:00").getTime();
+  // QA checks (rules adjustable on the QA Audits page)
+  const fl = [];
+  if (FU.on && !un){
+    const lateFirst = x.first >= 0 ? x.first > (R.firstHours || 4) * 60 : (x.asg && FU.cutMs - x.asg > (R.firstHours || 4) * 3600e3);
+    if (lateFirst && !x.partial) fl.push(x.first >= 0 ? "First call late (" + durTxt(x.first * 60) + ")" : "No first call yet");
+    if (x.rapid) fl.push("Rapid repeat calls (" + x.rapid + ")");
+    if (x.short) fl.push("Short calls (" + x.short + ")");
+    if (x.unret) fl.push("Missed call not returned (" + x.unret + ")");
+    if (x.pend) fl.push("No follow-up after conversation");
+    if (x.others) fl.push("Others called (" + x.others + ")");
+  }
+  x.flags = fl;
+  let sug = "";
+  if (FU.on && !un){
+    const stg = (x.stage + " " + x.sub).toLowerCase(), conn = x.ocon || x.inr;
+    if (/not interested|invalid|wrong number|duplicate|junk|not eligible|admission taken|enrolled/.test(stg) && (conn || x.oc)) sug = "Follow Up Not Required";
+    else if (conn) sug = x.pend ? "Follow up Pending" : "Follow Up Done";
+    else if (x.oc) sug = (x.attempts >= (R.attempts || 3) && x.days >= (R.attemptDays || 2) && !x.unret) ? "Non Responsive Lead" : "Incomplete Follow up";
+    else sug = "Follow up Pending";
+  }
+  x.sug = sug;
+  return x;
+}
+function durTxt(sec){
+  sec = Math.round(sec || 0); if (!sec) return "–";
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60;
+  return d ? d + " d " + h + " h" : h ? h + " h " + m + " min" : m ? m + " min" + (s2 ? " " + s2 + " s" : "") : s2 + " s";
+}
+function fuTag(a){ return a.fuStat ? '<span class="tagx ' + (FU_CLS[a.fuStat] || "neutral") + '">' + esc(a.fuStat) + '</span>' : '<span class="na">–</span>'; }
 async function load(isBackground){
   if (!isBackground && !HI.length) showNotice("load", "Loading High Intent leads…<div class='bar'><i></i></div>");
   setUpdated("Updating…", true); $("refreshBtn").disabled = true;
   try{
     const data = await fetchHI(!isBackground && !HI.length);
     await loadSkillMap();
-    HI_DATA = data; HI = prepare(data); applyAudits(); paintCredit();
+    HI_DATA = data; fuSetup(data); HI = prepare(data); applyAudits(); paintCredit();
     showNotice("", ""); render();
     setUpdated("Data as of " + data.updated, false);
     loadAudits(isBackground);
@@ -1267,7 +1339,12 @@ const FL = [
   {id:"fPub",   key:"publisher", blank:"(Not given)"},
   {id:"fPaid",  key:"paidStat"},
   {id:"fEnr",   key:"enrStat"},
-  {id:"fAudit", key:"audStat"}
+  {id:"fAudit", key:"audStat"},
+  {id:"fFu",    key:"fuStat", blank:"–"},
+  {id:"fCalls", key:"callsB", blank:"–"},
+  {id:"fStage", key:"stage", blank:"(No stage yet)"},
+  {id:"fSub",   key:"sub", blank:"(No sub stage)"},
+  {id:"fSug",   key:"sug", blank:"–"}
 ];
 function readF(){
   const days = Number($("fWhen").value) || 0;
@@ -1372,8 +1449,59 @@ const GROUPS = {
   discipline: {title: "Discipline", key: a => a.discipline || "(Not given)", filter: "fDisc"},
   channel:    {title: "Traffic channel", key: a => a.channel || "(Not given)", filter: "fChan"},
   publisher:  {title: "Publisher", key: a => a.publisher || "(Not given)", filter: "fPub"},
-  audit:      {title: "QA audit", key: a => a.audStat, filter: "fAudit"}
+  audit:      {title: "QA audit", key: a => a.audStat, filter: "fAudit"},
+  fu:         {title: "Follow-up status", key: a => a.fuStat || "–", filter: "fFu"},
+  stage:      {title: "Lead stage", key: a => a.stage || "(No stage yet)", filter: "fStage"},
+  sug:        {title: "Suggested QA", key: a => a.sug || "–", filter: "fSug"}
 };
+/* Lead list columns: everyone can show / hide them (remembered in this browser). */
+const COLS = [
+  {k: "reg", t: "Registered on", fixed: true, sort: a => a.reg, cell: a => '<b>' + dateTxt(a.reg) + '</b><small class="subl">' + timeTxt(a.reg) + ' · ' + agoTxt(a.reg) + '</small>'},
+  {k: "skill", t: "Skill", sort: a => a.skill, cell: a => '<b>' + esc(a.skill || "–") + '</b>'},
+  {k: "program", t: "Program", sort: a => a.program, cell: a => esc(a.program || "–")},
+  {k: "discipline", t: "Discipline", sort: a => a.discipline, cell: a => esc(a.discipline || "–")},
+  {k: "channel", t: "Traffic channel", sort: a => a.channel, cell: a => esc(a.channel || "–")},
+  {k: "publisher", t: "Publisher", sort: a => a.publisher, cell: a => esc(a.publisher || "–")},
+  {k: "owner", t: "Lead owner", sort: a => a.owner, cell: a => a.uid === "UNASSIGNED" ? '<span class="tagx wait">Unassigned</span>'
+      : '<span class="who"><b>' + esc(a.owner) + '</b><small>UID ' + esc(a.uid) + (a.coord ? " · " + esc(a.coord) : "") + '</small>' +
+        (a.moved ? '<span class="moved">' + (CREDIT === "pay" ? "Now with " : "At payment: ") + esc(a.otherOwner) + '</span>' : '') + '</span>'},
+  {k: "paid", t: "Payment approved", sort: a => a.paid ? (a.paidOn || 1) : 0, cell: a => a.paid ? '<span class="tagx ok">Approved</span>' + (a.paidOn ? '<small class="subl">' + dateTxt(a.paidOn) + '</small>' : "") : '<span class="tagx wait">Not yet</span>'},
+  {k: "enr", t: "Enrolment", sort: a => a.enrolled ? (a.enrolledOn || 1) : 0, cell: a => a.enrolled ? '<span class="tagx ok">Enrolled</span>' + (a.enrolledOn ? '<small class="subl">' + dateTxt(a.enrolledOn) + '</small>' : "") : '<span class="na">' + (a.paid ? "Not yet" : "–") + '</span>'},
+  {k: "aud", t: "QA audit", need: () => !!AUD, sort: a => a.aud ? a.aud.on : 0, cell: a => audCell(a)},
+  {k: "asg", t: "Assigned on", fu: true, sort: a => a.asg || 0, cell: a => a.asg ? '<b>' + dateTxt(a.asg) + '</b><small class="subl">' + timeTxt(a.asg) + '</small>' : '<span class="na">–</span>'},
+  {k: "calls", t: "Calls after assignment", fu: true, sort: a => a.oc * 1000 + a.ocon, cell: a => !FU.on || a.uid === "UNASSIGNED" ? '<span class="na">–</span>'
+      : '<b>' + a.oc + ' call' + (a.oc === 1 ? "" : "s") + ' · ' + a.ocon + ' connected</b>' + (a.lastc ? '<small class="subl">last call ' + dateTxt(a.lastc) + ', ' + timeTxt(a.lastc) + '</small>' : "") +
+        (a.partial ? '<small class="subl">counted from ' + esc(FU.from) + '</small>' : "")},
+  {k: "talk", t: "Talk time", fu: true, sort: a => a.talk, cell: a => FU.on ? durTxt(a.talk) : '<span class="na">–</span>', cls: "num"},
+  {k: "fu", t: "Follow-up status", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
+  {k: "stage", t: "Lead stage", fu: true, sort: a => a.stage, cell: a => a.stage ? '<b>' + esc(a.stage) + '</b>' + (a.sub ? '<small class="subl">' + esc(a.sub) + '</small>' : "") : '<span class="na">–</span>'},
+  {k: "inb", t: "Inbound calls", fu: true, off: true, sort: a => a.inr * 1000 + a.inm, cell: a => FU.on && (a.inr || a.inm) ? a.inr + ' received · ' + a.inm + ' missed' : '<span class="na">–</span>'},
+  {k: "oth", t: "Other actions", fu: true, off: true, sort: a => a.oth, cell: a => FU.on && a.oth ? a.oth + ' (WhatsApp, e-mail, notes…)' : '<span class="na">–</span>'},
+  {k: "first", t: "First response", fu: true, off: true, sort: a => a.first < 0 ? 1e12 : a.first, cell: a => FU.on && a.first >= 0 ? durTxt(a.first * 60) + '<small class="subl">after assignment</small>' : '<span class="na">–</span>'},
+  {k: "days", t: "Days tried", fu: true, off: true, sort: a => a.days, cell: a => FU.on && a.oc ? a.days + ' day' + (a.days === 1 ? "" : "s") + '<small class="subl">' + a.attempts + ' attempt' + (a.attempts === 1 ? "" : "s") + (a.rapid ? ' (' + a.rapid + ' rapid repeat)' : '') + '</small>' : '<span class="na">–</span>'},
+  {k: "flags", t: "QA checks", fu: true, need: () => !!AUD, off: true, sort: a => a.flags.length, cell: a => a.flags.length ? a.flags.map(x => '<span class="qflag">' + esc(x) + '</span>').join("") : (FU.on && a.uid !== "UNASSIGNED" ? '<span class="na">No issues</span>' : '<span class="na">–</span>')},
+  {k: "sug", t: "Suggested QA", fu: true, need: () => !!AUD, sort: a => a.sug, cell: a => a.sug ? '<span class="sugqa">' + esc(a.sug) + '</span>' : '<span class="na">–</span>'},
+  {k: "lid", t: "Lead Id", fixed: true, cell: (a, canCopy) => canCopy ? '<div class="lidcell"><code class="lid" data-k="' + esc(a.k) + '">' + esc(LID.get(a.k) || "Loading…") + '</code>' +
+        '<button type="button" class="copybtn" data-k="' + esc(a.k) + '" title="Copy this Lead Id, then paste it into Meritto’s search">Copy</button></div>' : '<span class="na">–</span>'}
+];
+function colPrefs(){ try{ return JSON.parse(localStorage.getItem("hk_hi_cols") || "null") || {}; }catch(_){ return {}; } }
+function colOn(c){ const p = colPrefs(); return c.fixed || (c.k in p ? !!p[c.k] : !c.off); }
+function colUsable(c){ return (!c.need || c.need()) && (!c.fu || FU.on || c.k === "stage" || c.k === "asg"); }
+function visibleCols(){ return COLS.filter(c => colUsable(c) && colOn(c)); }
+function paintColMenu(){
+  const box = $("colPop"); if (!box) return;
+  box.innerHTML = COLS.filter(c => !c.fixed && colUsable(c)).map(c => '<label><input type="checkbox" data-col="' + c.k + '"' + (colOn(c) ? " checked" : "") + '> ' + esc(c.t) + '</label>').join("") +
+    '<button type="button" class="csvbtn" id="colReset">Default columns</button>';
+}
+document.addEventListener("change", e => {
+  const c = e.target.closest && e.target.closest("#colPop input[data-col]"); if (!c) return;
+  const p = colPrefs(); p[c.dataset.col] = c.checked; try{ localStorage.setItem("hk_hi_cols", JSON.stringify(p)); }catch(_){}
+  render();
+});
+document.addEventListener("click", e => {
+  if (e.target.closest("#colReset")){ try{ localStorage.removeItem("hk_hi_cols"); }catch(_){} paintColMenu(); render(); return; }
+  const d = $("colMenu"); if (d && d.open && !e.target.closest("#colMenu")) d.open = false;
+});
 const SCOPE_TXT = {own: "your own", team: "your team's", teams: "your teams'", all: "all"};
 function render(){
   const pv = ACCESS && ACCESS.preview;
@@ -1393,6 +1521,13 @@ function render(){
     $("viewCount").textContent = ""; $("pageInfo").textContent = ""; return;
   }
   $("fAudit").closest("label").hidden = !AUD; $("qaUpBtn").hidden = !AUD_UP;
+  $("fSug").closest("label").hidden = !(AUD && FU.on); if (!(AUD && FU.on) && $("fSug").value) $("fSug").value = "";
+  ["fFu", "fCalls"].forEach(id => { $(id).closest("label").hidden = !FU.on; if (!FU.on && $(id).value) $(id).value = ""; });
+  { const o = document.querySelector('#groupBy option[value="sug"]'); if (o) o.hidden = !(AUD && FU.on); const o2 = document.querySelector('#groupBy option[value="fu"]'); if (o2) o2.hidden = !FU.on;
+    if ((groupBy === "sug" && !(AUD && FU.on)) || (groupBy === "fu" && !FU.on)){ groupBy = "owner"; $("groupBy").value = "owner"; } }
+  paintColMenu();
+  $("fuNote").innerHTML = FU.on ? 'Follow-up counts only the <b>lead owner’s own</b> calls and actions <b>after the lead was assigned</b>, from ' + esc(FU.from) + ' to ' + esc(FU.to) + ' (Meritto activity log, updated every night).'
+    : 'Follow-up after assignment (calls, talk time, status) appears here after the first night of the activity log.';
   if (!AUD && $("fAudit").value) $("fAudit").value = "";
   { const o = document.querySelector('#groupBy option[value="audit"]'); if (o) o.hidden = !AUD; if (!AUD && groupBy === "audit"){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   const f = readF(); buildFilters(f); const g = readF();
@@ -1412,42 +1547,35 @@ function render(){
     const G = GROUPS[groupBy], m = new Map();
     for (const a of base){
       const k = G.key(a);
-      if (!m.has(k)) m.set(k, {k, label: G.label ? G.label(a) : "<b>" + esc(k) + "</b>", text: G.text ? G.text(a) : k, n: 0, paid: 0, enr: 0});
+      if (!m.has(k)) m.set(k, {k, label: G.label ? G.label(a) : "<b>" + esc(k) + "</b>", text: G.text ? G.text(a) : k, n: 0, paid: 0, enr: 0, none: 0, asgd: 0, oc: 0, ocon: 0, talk: 0});
       const x = m.get(k); x.n++; if (a.paid) x.paid++; if (a.enrolled) x.enr++;
+      if (FU.on && a.uid !== "UNASSIGNED"){ x.asgd++; if (a.fuStat === FU_ST.none) x.none++; x.oc += a.oc; x.ocon += a.ocon; x.talk += a.talk; }
     }
     rows = [...m.values()]; rows.forEach(x => { x.open = x.n - x.paid; x.rate = pctA(x.paid, x.n); });
     const avg = pctA(paid, n);
-    head = [["name", G.title], ["n", "High Intent leads"], ["paid", "Payment approved"], ["rate", "High Intent → Application"], ["enr", "Enrolled"], ["open", "Not applied yet"]];
-    const get = {name: x => x.text, n: x => x.n, paid: x => x.paid, rate: x => x.rate ?? -1, enr: x => x.enr, open: x => x.open};
+    head = [["name", G.title], ["n", "High Intent leads"], ["paid", "Payment approved"], ["rate", "High Intent → Application"], ["enr", "Enrolled"], ["open", "Not applied yet"]]
+      .concat(FU.on ? [["none", "No follow up"], ["oc", "Calls after assignment"], ["talk", "Talk time"]] : []);
+    const get = {name: x => x.text, n: x => x.n, paid: x => x.paid, rate: x => x.rate ?? -1, enr: x => x.enr, open: x => x.open,
+                 none: x => x.asgd ? x.none / x.asgd : -1, oc: x => x.oc, talk: x => x.talk};
     const key = S.key || "open", dir = S.key ? S.dir : -1;
     rows.sort((x, y) => { const p = get[key](x), q = get[key](y); return (typeof p === "number" ? p - q : String(p).localeCompare(String(q))) * dir || y.n - x.n; });
     const cls = v => v === null || avg === null ? "" : v >= avg * 1.1 ? "up" : v <= avg * 0.9 ? "down" : "";
     toRow = x => '<tr class="click" data-k="' + esc(x.k) + '" tabindex="0" title="See these leads in the Lead list">' +
       td(G.title, '<span class="who">' + x.label + '</span>') + td("High Intent leads", fmt(x.n), "num") + td("Payment approved", fmt(x.paid), "num") +
       td("High Intent → Application", '<span class="rate ' + cls(x.rate) + '">' + pctTxt(x.rate) + '</span>' + (avg !== null ? '<small class="subl">avg ' + pctTxt(avg) + '</small>' : ""), "num") +
-      td("Enrolled", fmt(x.enr), "num") + td("Not applied yet", x.open ? '<b class="openn">' + fmt(x.open) + '</b>' : "0", "num") + '</tr>';
+      td("Enrolled", fmt(x.enr), "num") + td("Not applied yet", x.open ? '<b class="openn">' + fmt(x.open) + '</b>' : "0", "num") +
+      (FU.on ? td("No follow up", x.none ? '<b class="openn">' + fmt(x.none) + '</b><small class="subl">' + pctTxt(pctA(x.none, x.asgd)) + ' of ' + fmt(x.asgd) + ' assigned</small>' : "0", "num") +
+               td("Calls after assignment", fmt(x.oc) + '<small class="subl">' + fmt(x.ocon) + ' connected</small>', "num") + td("Talk time", durTxt(x.talk), "num") : "") + '</tr>';
     $("viewCount").textContent = fmt(rows.length) + " " + G.title.toLowerCase() + (rows.length === 1 ? "" : "s") + ", " + pctTxt(avg) + " applied";
     SUM_ROWS = {title: G.title, rows: rows.slice()};
   } else {
     rows = base.slice();
-    head = [["reg", "Registered on"], ["skill", "Skill"], ["program", "Program"], ["discipline", "Discipline"], ["channel", "Traffic channel"], ["publisher", "Publisher"],
-            ["owner", "Lead owner"], ["paid", "Payment approved"], ["enr", "Enrolment"]].concat(AUD ? [["aud", "QA audit"]] : [], [["", "Lead Id"]]);
-    const get = {reg: a => a.reg, skill: a => a.skill, program: a => a.program, discipline: a => a.discipline, channel: a => a.channel, publisher: a => a.publisher,
-                 owner: a => a.owner, paid: a => a.paid ? (a.paidOn || 1) : 0, enr: a => a.enrolled ? (a.enrolledOn || 1) : 0, aud: a => a.aud ? a.aud.on : 0};
-    if (S.key && get[S.key]) rows.sort((x, y) => { const p = get[S.key](x), q = get[S.key](y); return (typeof p === "number" ? p - q : String(p).localeCompare(String(q))) * S.dir; });
+    const canCopy = !pv, cols = visibleCols();
+    head = cols.map(c => [c.sort ? c.k : "", c.t]);
+    const sc = cols.find(c => c.k === S.key && c.sort);
+    if (sc) rows.sort((x, y) => { const p = sc.sort(x), q = sc.sort(y); return (typeof p === "number" ? p - q : String(p).localeCompare(String(q))) * S.dir; });
     else rows.sort((x, y) => (x.paid - y.paid) || (y.reg - x.reg));          // not applied yet first, newest first
-    const canCopy = !pv;
-    toRow = a => '<tr>' +
-      td("Registered on", '<b>' + dateTxt(a.reg) + '</b><small class="subl">' + timeTxt(a.reg) + ' · ' + agoTxt(a.reg) + '</small>') +
-      td("Skill", '<b>' + esc(a.skill || "–") + '</b>') + td("Program", esc(a.program || "–")) + td("Discipline", esc(a.discipline || "–")) + td("Traffic channel", esc(a.channel || "–")) + td("Publisher", esc(a.publisher || "–")) +
-      td("Lead owner", a.uid === "UNASSIGNED" ? '<span class="tagx wait">Unassigned</span>'
-        : '<span class="who"><b>' + esc(a.owner) + '</b><small>UID ' + esc(a.uid) + (a.coord ? " · " + esc(a.coord) : "") + '</small>' +
-          (a.moved ? '<span class="moved">' + (CREDIT === "pay" ? "Now with " : "At payment: ") + esc(a.otherOwner) + '</span>' : '') + '</span>') +
-      td("Payment approved", a.paid ? '<span class="tagx ok">Approved</span>' + (a.paidOn ? '<small class="subl">' + dateTxt(a.paidOn) + '</small>' : "") : '<span class="tagx wait">Not yet</span>') +
-      td("Enrolment", a.enrolled ? '<span class="tagx ok">Enrolled</span>' + (a.enrolledOn ? '<small class="subl">' + dateTxt(a.enrolledOn) + '</small>' : "") : '<span class="na">' + (a.paid ? "Not yet" : "–") + '</span>') +
-      (AUD ? td("QA audit", audCell(a)) : "") +
-      td("Lead Id", canCopy ? '<div class="lidcell"><code class="lid" data-k="' + esc(a.k) + '">' + esc(LID.get(a.k) || "Loading…") + '</code>' +
-        '<button type="button" class="copybtn" data-k="' + esc(a.k) + '" title="Copy this Lead Id, then paste it into Meritto’s search">Copy</button></div>' : '<span class="na">–</span>') + '</tr>';
+    toRow = a => '<tr>' + cols.map(c => td(c.t, c.cell(a, canCopy), c.cls || "")).join("") + '</tr>';
     $("viewCount").textContent = totalsOk ? fmt(rows.length) + " lead" + (rows.length === 1 ? "" : "s") : "";
     LIST_ROWS = rows;
   }
@@ -1546,10 +1674,15 @@ async function csvDownload(){
       btn.disabled = false; btn.textContent = label; paintIds();
     }
     head = ["Registered on", "Time", "Skill", "Program", "Discipline", "Traffic channel", "Publisher", "Lead owner", "Owner UID", "Team leader", "Coordinator", "Coach",
-            "Payment approved", "Payment date", "Enrolment", "Enrolment date", "Current owner", "Owner at payment"].concat(AUD ? ["QA audit", "Audit team", "Audit date", "Audit remarks", "Owner UID at audit", "Times audited"] : [], ["Lead Id"]);
+            "Payment approved", "Payment date", "Enrolment", "Enrolment date", "Current owner", "Owner at payment"].concat(AUD ? ["QA audit", "Audit team", "Audit date", "Audit remarks", "Owner UID at audit", "Times audited"] : [],
+            ["Assigned on", "Lead stage", "Sub stage"], FU.on ? ["Follow-up status", "Outbound calls after assignment", "Connected outbound calls", "Inbound received", "Inbound missed", "Talk time (seconds)",
+            "Last call", "First response (minutes)", "Days tried", "Attempts (rapid repeats merged)", "Other actions", "Calls by others", "Counted from"] : [], AUD && FU.on ? ["QA checks", "Suggested QA"] : [], ["Lead Id"]);
     lines = LIST_ROWS.map(a => [dateTxt(a.reg), timeTxt(a.reg), a.skill, a.program, a.discipline, a.channel, a.publisher, a.uid === "UNASSIGNED" ? "Unassigned" : a.owner,
             a.uid === "UNASSIGNED" ? "" : a.uid, a.tlName, a.coord, coachesOf(a.coord).join(", "), a.paidStat, a.paidOn ? dateTxt(a.paidOn) : "",
-            a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : "", a.curOwner, a.payOwner].concat(AUD ? [a.audStat, a.aud ? a.aud.team : "", a.aud ? dateTxt(a.aud.on) : "", a.aud ? a.aud.rem : "", a.aud ? a.aud.ownerAt : "", a.aud ? a.aud.n : ""] : [], [LID.get(a.k) || ""]));
+            a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : "", a.curOwner, a.payOwner].concat(AUD ? [a.audStat, a.aud ? a.aud.team : "", a.aud ? dateTxt(a.aud.on) : "", a.aud ? a.aud.rem : "", a.aud ? a.aud.ownerAt : "", a.aud ? a.aud.n : ""] : [],
+            [a.asg ? dateTxt(a.asg) + " " + timeTxt(a.asg) : "", a.stage, a.sub],
+            FU.on ? [a.fuStat, a.oc, a.ocon, a.inr, a.inm, a.talk, a.lastc ? dateTxt(a.lastc) + " " + timeTxt(a.lastc) : "", a.first >= 0 ? a.first : "", a.days, a.attempts, a.oth, a.others, a.partial ? FU.from : ""] : [],
+            AUD && FU.on ? [a.flags.join("; "), a.sug] : [], [LID.get(a.k) || ""]));
     name = "high-intent-leads";
   }
   const csv = "﻿" + [head.map(q).join(",")].concat(lines.map(l => l.map(q).join(","))).join("\r\n");
@@ -1683,6 +1816,7 @@ msEnhance("fPub");
 msEnhance("fPaid");
 msEnhance("fAudit");
 msEnhance("fEnr");
+["fFu", "fCalls", "fStage", "fSub", "fSug"].forEach(msEnhance);
 
 /* Coaches (helping hands of a coordinator): shown next to the coordinator's name */
 let COACHES = new Map();

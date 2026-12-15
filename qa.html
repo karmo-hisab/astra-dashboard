@@ -824,6 +824,17 @@ table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not
 
 @media (max-width:720px){ .lfquick{flex-wrap:wrap} .cvstats.lfstats{grid-template-columns:1fr 1fr!important} }
 /* QA upload page */
+.qrform{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px 18px;margin:6px 0 10px}
+.qrform label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--ink)}
+.qrform input{min-height:36px;max-width:120px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:14px}
+.qrform input:disabled{opacity:.7}
+.qrform small{color:var(--faint)}
+.qrbtns{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+table.qrlog{margin-top:8px;font-size:12.5px}
+table.fst td,table.fst th{white-space:nowrap}
+table.fst td.bad{color:var(--bad);font-weight:700}
+table.fst tr.coord th{text-align:left}
+
 .csf{margin:4px 0 10px}
 .csf .f.inline{min-width:150px;max-width:190px}
 .csactf{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--muted);position:relative}
@@ -1059,6 +1070,31 @@ table.qat td.col{font-weight:600;white-space:nowrap}
     <table class="cvt csleg" id="csLegend"></table>
   </section>
 
+  <section class="panel cvpanel" aria-labelledby="fsTitle" id="fsPanel">
+    <div class="cvhead">
+      <h2 class="section-title" id="fsTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-people"/></svg>Counselor follow-up after assignment</h2>
+      <span class="cvctl"><button type="button" class="csvbtn" id="fsPdf">⬇ Download PDF</button><button type="button" class="csvbtn" id="fsXls">⬇ Download Excel</button></span>
+    </div>
+    <p class="tip" id="fsNote">Loading…</p>
+    <div class="cvtop csf">
+      <label class="f inline">Assigned from<input type="date" id="fsFrom"></label>
+      <label class="f inline">to<input type="date" id="fsTo"></label>
+      <label class="f inline">Coordinator<select id="fsCoord"><option value="">All coordinators</option></select></label>
+      <label class="f inline">Traffic channel<select id="fsCh"><option value="">All channels</option></select></label>
+      <button type="button" class="csvbtn" id="fsClear">Clear dates</button>
+    </div>
+    <p class="cstitle" id="fsHead"></p>
+    <div class="cvwrap qawrap cswrap"><table class="cvt cst fst" id="fsTable"></table></div>
+  </section>
+
+  <section class="panel cvpanel" aria-labelledby="qrTitle" id="qrPanel">
+    <div class="cvhead"><h2 class="section-title" id="qrTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-filter"/></svg>QA rules</h2></div>
+    <p class="tip" id="qrNote">These rules drive the QA checks and the suggested QA category on the High Intent tab and in the follow-up summary above.</p>
+    <form id="qrForm" class="qrform" autocomplete="off"></form>
+    <div id="qrMsg" aria-live="polite"></div>
+    <div id="qrLog"></div>
+  </section>
+
   <section class="panel cvpanel" aria-labelledby="sumTitle">
     <div class="cvhead"><h2 class="section-title" id="sumTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-chart"/></svg>Feedback so far (latest audit of each lead)</h2></div>
     <div class="cvwrap"><table class="cvt" id="sumTable"></table></div>
@@ -1283,7 +1319,9 @@ function render(){
   else if (!sel.dataset.set){ const mine = AU.by.indexOf(meBy); if (mine >= 0 && counts.has(mine)) sel.value = String(mine); sel.dataset.set = "1"; }
   renderFix();
   csRender();
+  fsRender();
   loadHIMap();
+  if (!QR) qrLoad();
   $("waitPanel").hidden = !AU.waiting.length;
   $("waitTable").innerHTML = '<thead><tr><th>Sheet row</th><th>Auditor</th><th>Audit date</th><th>Feedback</th></tr></thead><tbody>' +
     AU.waiting.map(w => '<tr><td class="n">' + w[0] + '</td><td>' + esc(AU.by[w[1]]) + '</td><td class="n">' + dmy(w[2]) + '</td><td>' + esc(CHOICES[w[3]] || "–") + '</td></tr>').join("") + '</tbody>';
@@ -1416,7 +1454,7 @@ function csRender(){
 $("csCh").addEventListener("change", () => { $("csPub").value = ""; csRender(); });
 
 /* Traffic channel + publisher of each audited lead: from the High Intent data (the copy the High Intent page saved, else fetched once) */
-let HIMAP = null, hiLoading = false;
+let HIMAP = null, HIDATA = null, hiLoading = false;
 async function loadHIMap(){
   if (HIMAP || hiLoading) return; hiLoading = true;
   try{
@@ -1431,7 +1469,7 @@ async function loadHIMap(){
     const d = JSON.parse(await gunzipBase64(gz)), F = d.fields, ik = F.indexOf("k"), ic = F.indexOf("channel"), ip = F.indexOf("publisher");
     const m = new Map();
     for (const r of d.rows) m.set(r[ik], {ch: d.dict.channel[r[ic]] || "(Not given)", pub: d.dict.publisher[r[ip]] || "(Not given)"});
-    HIMAP = m; csRender();
+    HIMAP = m; HIDATA = d; csRender(); fsRender();
   }catch(e){
     ["csCh", "csPub"].forEach(id => { $(id).innerHTML = '<option value="">Not available</option>'; });
   }finally{ hiLoading = false; }
@@ -1483,6 +1521,138 @@ $("csXls").addEventListener("click", async () => {
     const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{wch: 34}, {wch: 26}, {wch: 26}, {wch: 22}];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Counselor summary"); XLSX.writeFile(wb, "QA counselor summary.xlsx");
   }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
+});
+
+
+/* ---------- Counselor follow-up after assignment (High Intent leads, activity log; same rules as the High Intent tab) ---------- */
+let FS = null;
+function fsRows(){
+  const d = HIDATA; if (!d) return null;
+  const F = {}; d.fields.forEach((f, i) => F[f] = i);
+  const info = (d.fu || {}).info || {}, R = (d.fu || {}).rules || {}, cutMs = d.fu && d.fu.cut ? new Date(d.fu.cut + "T00:00:00").getTime() : Date.now();
+  if (F.oc === undefined || !info.from) return {off: true};
+  const W = new Map(); (d.roster || []).forEach(r => W.set(String(r[0]), {name: r[1], coord: r[3] || ""}));
+  const from = $("fsFrom").value ? new Date($("fsFrom").value + "T00:00:00").getTime() : null, to = $("fsTo").value ? new Date($("fsTo").value + "T00:00:00").getTime() + 864e5 : null;
+  const fch = $("fsCh").value, fco = $("fsCoord").value, people = new Map(), chOpts = new Map(), coOpts = new Set();
+  for (const r of d.rows){
+    const uid = String(r[F.uid] || ""); if (!uid || uid === "UNASSIGNED") continue;
+    const asg = r[F.asg] || 0; if (from !== null && !(asg >= from)) continue; if (to !== null && !(asg < to)) continue;
+    const ch = d.dict.channel[r[F.channel]] || "(Not given)"; chOpts.set(ch, (chOpts.get(ch) || 0) + 1); if (fch && ch !== fch) continue;
+    const w = W.get(uid), coord = w && w.coord ? w.coord : "(Not in team structure)"; coOpts.add(coord); if (fco && coord !== fco) continue;
+    const v = n => r[F[n]] || 0, oc = v("oc"), ocon = v("ocon"), inr = v("inr"), oth = v("oth"), first = r[F.first];
+    if (!people.has(uid)) people.set(uid, {uid, name: w ? w.name : "UID " + uid, coord, n: 0, eng: 0, fu: 0, act: 0, none: 0, oc: 0, ocon: 0, talk: 0, late: 0, rapid: 0, unret: 0, pend: 0, asgMin: Infinity, asgMax: 0});
+    const p = people.get(uid); p.n++; p.oc += oc; p.ocon += ocon; p.talk += v("talk");
+    if (ocon || inr) p.eng++; else if (oc) p.fu++; else if (oth) p.act++; else p.none++;
+    const partial = asg && asg < new Date(info.from + "T00:00:00").getTime();
+    if (!partial && (first >= 0 ? first > (R.firstHours || 4) * 60 : (asg && cutMs - asg > (R.firstHours || 4) * 3600e3))) p.late++;
+    if (v("rapid")) p.rapid++; if (v("unret")) p.unret++; if (v("pend")) p.pend++;
+    if (asg){ p.asgMin = Math.min(p.asgMin, asg); p.asgMax = Math.max(p.asgMax, asg); }
+  }
+  const coords = new Map();
+  for (const p of people.values()){ if (!coords.has(p.coord)) coords.set(p.coord, {name: p.coord, people: [], n: 0, none: 0}); const c = coords.get(p.coord); c.people.push(p); c.n += p.n; c.none += p.none; }
+  const list = [...coords.values()];
+  list.forEach(c => c.people.sort((a, b) => b.none / b.n - a.none / a.n || b.n - a.n || a.name.localeCompare(b.name)));
+  list.sort((a, b) => (a.name.startsWith("(") - b.name.startsWith("(")) || b.n - a.n || a.name.localeCompare(b.name));
+  const all = [...people.values()], T = {n: 0, eng: 0, fu: 0, act: 0, none: 0, oc: 0, ocon: 0, talk: 0, late: 0, rapid: 0, unret: 0, pend: 0};
+  all.forEach(p => Object.keys(T).forEach(k => T[k] += p[k]));
+  const mn = Math.min(...all.map(p => p.asgMin)), mx = Math.max(0, ...all.map(p => p.asgMax));
+  const dd = ms => { const x = new Date(ms); return x.getDate() + " " + x.toLocaleString("en-GB", {month: "short"}); };
+  const head = "Leads assigned " + (from !== null ? dd(from) : isFinite(mn) ? dd(mn) : "–") + " – " + (to !== null ? dd(to - 864e5) : mx ? dd(mx) : "–") +
+               " [calls counted " + dd(new Date(info.from + "T00:00:00").getTime()) + " – " + dd(new Date(info.to + "T00:00:00").getTime()) + "]" + (fch ? " · " + fch : "") + (fco ? " · " + fco : "");
+  return {list, T, head, chOpts, coOpts: [...coOpts].sort(), info, R};
+}
+const FS_COLS = [["n", "Leads assigned"], ["eng", "Engagement done"], ["fu", "Follow up done"], ["act", "Activity done"], ["none", "No follow up"],
+                 ["oc", "Calls"], ["ocon", "Connected"], ["talk", "Talk time"], ["late", "First call late"], ["rapid", "Rapid repeats"], ["unret", "Missed not returned"], ["pend", "No follow-up after conversation"]];
+function fsCell(k, p){
+  if (k === "talk") return durTxt(p.talk);
+  if (k === "none") return p[k] ? fmt(p[k]) + " (" + pct(p[k], p.n) + ")" : "0";
+  return fmt(p[k]);
+}
+function durTxt(sec){ sec = Math.round(sec || 0); if (!sec) return "–"; const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h ? h + " h " + m + " min" : m ? m + " min" : sec + " s"; }
+function fsRender(){
+  if (!AU || !HIDATA) return;
+  FS = fsRows();
+  if (!FS || FS.off){ $("fsNote").textContent = "This appears after the first night of the Meritto activity log (calls are read every night after midnight)."; $("fsTable").innerHTML = ""; $("fsHead").textContent = ""; return; }
+  $("fsNote").innerHTML = "One row per counselor: High Intent leads assigned to them, and what <b>they themselves</b> did after the assignment (calls by others are not counted). Rules in use: rapid repeat under " +
+    FS.R.rapidMin + " min, first call within " + FS.R.firstHours + " h, missed calls returned within " + FS.R.cbHours + " h, next follow-up within " + FS.R.pendDays + " days of a conversation.";
+  const fill = (id, opts, all, withN) => { const el = $(id), cur = el.value; el.innerHTML = '<option value="">' + all + '</option>' + opts.map(([v, n]) => '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + '>' + esc(v) + (withN ? " (" + n + ")" : "") + '</option>').join(""); };
+  fill("fsCh", [...FS.chOpts.entries()].sort((a, b) => b[1] - a[1]), "All channels", true);
+  fill("fsCoord", FS.coOpts.map(c => [c, 0]), "All coordinators", false);
+  $("fsHead").textContent = FS.head;
+  let h = '<thead><tr><th class="cn">Counsellor</th>' + FS_COLS.map(c => '<th>' + c[1] + '</th>').join("") + '</tr></thead><tbody>';
+  if (!FS.T.n) h += '<tr><td colspan="' + (FS_COLS.length + 1) + '">No assigned High Intent leads for these filters.</td></tr>';
+  for (const c of FS.list){
+    h += '<tr class="coord"><th colspan="' + (FS_COLS.length + 1) + '">' + esc(c.name) + ' · ' + fmt(c.people.length) + ' counselor' + (c.people.length === 1 ? "" : "s") + ' · ' + fmt(c.n) + ' leads · no follow up ' + pct(c.none, c.n) + '</th></tr>';
+    for (const p of c.people) h += '<tr><th class="cn">' + esc(p.name) + (p.name.startsWith("UID") ? "" : '<small>' + esc(p.uid) + '</small>') + '</th>' +
+      FS_COLS.map(([k]) => '<td' + (k === "none" && p.none && p.none / p.n >= 0.2 ? ' class="bad"' : '') + '>' + fsCell(k, p) + '</td>').join("") + '</tr>';
+  }
+  if (FS.T.n) h += '<tr class="gt"><th class="cn">Grand Total</th>' + FS_COLS.map(([k]) => '<td>' + fsCell(k, FS.T) + '</td>').join("") + '</tr>';
+  $("fsTable").innerHTML = h + '</tbody>';
+}
+["fsFrom", "fsTo", "fsCoord", "fsCh"].forEach(id => $(id).addEventListener("change", fsRender));
+$("fsClear").addEventListener("click", () => { $("fsFrom").value = ""; $("fsTo").value = ""; fsRender(); });
+function fsFlat(){
+  const out = [];
+  for (const c of FS.list){ out.push({coord: c.name, cells: [c.name + " (" + c.people.length + " counselors)"].concat(FS_COLS.map(() => ""))});
+    for (const p of c.people) out.push({cells: [p.name + (p.name.startsWith("UID") ? "" : " - " + p.uid)].concat(FS_COLS.map(([k]) => fsCell(k, p)))}); }
+  out.push({tot: true, cells: ["Grand Total"].concat(FS_COLS.map(([k]) => fsCell(k, FS.T)))});
+  return out;
+}
+$("fsPdf").addEventListener("click", async () => {
+  if (!FS || FS.off || !FS.T.n) return;
+  const btn = $("fsPdf"), was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing…";
+  try{
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+    const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4", orientation: "landscape"}), R = fsFlat();
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.text("Counselor follow-up after assignment: " + FS.head, doc.internal.pageSize.getWidth() / 2, 30, {align: "center"});
+    doc.autoTable({startY: 42, head: [["Counsellor"].concat(FS_COLS.map(c => c[1]))], body: R.map(r => r.cells), theme: "grid",
+      styles: {fontSize: 7.5, textColor: 0, lineColor: 120, lineWidth: 0.4, halign: "center", valign: "middle"}, columnStyles: {0: {halign: "left", cellWidth: 130}},
+      headStyles: {fillColor: [255, 255, 255], textColor: 0, fontStyle: "bold"},
+      didParseCell: x => { if (x.section !== "body") return; const r = R[x.row.index]; if (r.coord){ x.cell.styles.fillColor = [226, 232, 240]; x.cell.styles.fontStyle = "bold"; } if (r.tot) x.cell.styles.fontStyle = "bold"; }});
+    doc.save("Counselor follow-up after assignment.pdf");
+  }catch(e){ alert("Couldn't make the PDF: " + e.message); }
+  finally{ btn.disabled = false; btn.textContent = was; }
+});
+$("fsXls").addEventListener("click", async () => {
+  if (!FS || FS.off || !FS.T.n) return;
+  try{
+    await loadXlsx();
+    const aoa = [["Counselor follow-up after assignment: " + FS.head], [], ["Counsellor"].concat(FS_COLS.map(c => c[1]))].concat(fsFlat().map(r => r.cells));
+    const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{wch: 34}].concat(FS_COLS.map(() => ({wch: 14})));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Follow-up"); XLSX.writeFile(wb, "Counselor follow-up after assignment.xlsx");
+  }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
+});
+
+/* ---------- QA rules (admins change them; everyone with this page can read them) ---------- */
+let QR = null;
+async function qrLoad(){
+  try{
+    const j = await api({what: "qaRules"}); if (!j.ok) throw new Error(j.message || "service error");
+    QR = j; qrPaint();
+  }catch(e){ $("qrForm").innerHTML = '<p class="tip">Couldn\'t load the rules (' + esc(e.message) + ').</p>'; }
+}
+function qrPaint(){
+  const j = QR, ed = j.canEdit;
+  $("qrNote").innerHTML = "These rules drive the QA checks and the suggested QA category on the High Intent tab and in the follow-up summary above. " +
+    (ed ? "Change a value and select <b>Save rules</b>: everything is recalculated within a few minutes, past leads included." : "Only admins can change them.");
+  $("qrForm").innerHTML = Object.keys(j.labels).map(k => '<label>' + esc(j.labels[k]) + '<input type="number" name="' + k + '" min="' + j.limits[k][0] + '" max="' + j.limits[k][1] + '" step="1" value="' + j.rules[k] + '"' + (ed ? "" : " disabled") + '>' +
+    '<small>Default ' + j.defaults[k] + ' · allowed ' + j.limits[k][0] + '–' + j.limits[k][1] + '</small></label>').join("") +
+    (ed ? '<div class="qrbtns"><button type="submit" class="qago" id="qrSave">Save rules</button><button type="button" class="csvbtn" id="qrDefaults">Fill in defaults</button></div>' : "");
+  $("qrLog").innerHTML = j.log && j.log.length ? '<table class="cvt qat qrlog"><thead><tr><th>When</th><th>Changed by</th><th>Change</th></tr></thead><tbody>' +
+    j.log.map(r => '<tr><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>').join("") + '</tbody></table>' : "";
+  if (ed) $("qrDefaults").addEventListener("click", () => { Object.keys(j.defaults).forEach(k => { $("qrForm").elements[k].value = j.defaults[k]; }); });
+}
+$("qrForm").addEventListener("submit", async e => {
+  e.preventDefault(); if (!QR || !QR.canEdit) return;
+  const set = {}; Object.keys(QR.labels).forEach(k => set[k] = $("qrForm").elements[k].value);
+  const btn = $("qrSave"); btn.disabled = true; btn.textContent = "Saving…";
+  try{
+    const j = await api({what: "qaRules", set}); if (!j.ok) throw new Error(j.message || "service error");
+    QR = j; qrPaint();
+    $("qrMsg").innerHTML = '<div class="qabox ok"><b>Rules saved.</b> The High Intent data is being recalculated; open the High Intent tab and select Refresh in a few minutes.</div>';
+    try{ sessionStorage.removeItem("hk_hi"); }catch(_){}
+  }catch(err){ $("qrMsg").innerHTML = '<div class="qabox bad"><b>Not saved.</b> ' + esc(err.message) + '</div>'; btn.disabled = false; btn.textContent = "Save rules"; }
 });
 
 /* ---------- Reading the file (in this browser; nothing is sent until you select Save) ---------- */
