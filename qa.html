@@ -1047,6 +1047,8 @@ table.qat td.col{font-weight:600;white-space:nowrap}
           </div>
         </details></div>
       <label class="f inline">Audit team type<select id="csTeam"><option value="">Internal + External</option><option value="0">Internal</option><option value="1">External</option></select></label>
+      <label class="f inline">Traffic channel<select id="csCh" disabled><option value="">Loading…</option></select></label>
+      <label class="f inline">Publisher<select id="csPub" disabled><option value="">Loading…</option></select></label>
       <button type="button" class="csvbtn" id="csClear">Clear dates</button>
     </div>
     <p class="cstitle" id="csHead"></p>
@@ -1278,6 +1280,7 @@ function render(){
   else if (!sel.dataset.set){ const mine = AU.by.indexOf(meBy); if (mine >= 0 && counts.has(mine)) sel.value = String(mine); sel.dataset.set = "1"; }
   renderFix();
   csRender();
+  loadHIMap();
   $("waitPanel").hidden = !AU.waiting.length;
   $("waitTable").innerHTML = '<thead><tr><th>Sheet row</th><th>Auditor</th><th>Audit date</th><th>Feedback</th></tr></thead><tbody>' +
     AU.waiting.map(w => '<tr><td class="n">' + w[0] + '</td><td>' + esc(AU.by[w[1]]) + '</td><td class="n">' + dmy(w[2]) + '</td><td>' + esc(CHOICES[w[3]] || "–") + '</td></tr>').join("") + '</tbody>';
@@ -1329,12 +1332,20 @@ function csBuild(){
   const W = csWho(), f = {rf: dayMs($("csRegFrom").value), rt: dayMs($("csRegTo").value), af: dayMs($("csAudFrom").value), at: dayMs($("csAudTo").value), team: $("csTeam").value};
   const ticked = [...document.querySelectorAll("#csAct input:checked")].map(x => Number(x.value)), acts = ticked.length ? ticked : null;
   const people = new Map();
-  for (const l of Object.values(AU.leads)){
+  const fch = $("csCh").value, fpub = $("csPub").value, chOpts = new Map(), pubOpts = new Map();
+  for (const [k, l] of Object.entries(AU.leads)){
     const [fb, team, on, , , , uid, reg] = l;
+    const src = HIMAP ? (HIMAP.get(k) || {ch: "(Not found)", pub: "(Not found)"}) : null;
     if (fb < 0) continue;
     if (f.team !== "" && String(team) !== f.team) continue;
     if (f.af !== null && on < f.af) continue; if (f.at !== null && on >= f.at + 864e5) continue;
     if (f.rf !== null && !(reg >= f.rf)) continue; if (f.rt !== null && !(reg < f.rt + 864e5)) continue;
+    if (src){                                                  // channel / publisher (from the High Intent data)
+      chOpts.set(src.ch, (chOpts.get(src.ch) || 0) + 1);
+      if (fch && src.ch !== fch) continue;
+      pubOpts.set(src.pub, (pubOpts.get(src.pub) || 0) + 1);
+      if (fpub && src.pub !== fpub) continue;
+    }
     const u = String(uid || ""), w = W.get(u);
     if (!people.has(u)) people.set(u, {uid: u, name: w ? w.name : (u ? "UID " + u : "(No counselor UID)"), coord: w && w.coord ? w.coord : "(Not in team structure)", n: new Map(), tot: 0, all: 0, reg: [], on: []});
     const p = people.get(u); p.all++;
@@ -1356,8 +1367,8 @@ function csBuild(){
   const aA = f.af !== null ? f.af : (ons.length ? Math.min(...ons) : 0), aB = f.at !== null ? f.at : (ons.length ? Math.max(...ons) : 0);
   const actTxt = acts ? " · Counselors with: " + ACT.filter(a => acts.includes(a.fb)).map(a => a.label).join(", ") : "";
   const head = "Lead observed " + (span(rA, rB) || "–") + " [Audit date " + (span(aA, aB) || "–") + "]" +
-               (f.team === "0" ? " · Internal audit" : f.team === "1" ? " · External audit" : "") + actTxt;
-  return {list, allC, head, acts, grand: list.reduce((s, c) => s + c.tot, 0), grandHit: list.reduce((s, c) => s + c.hit, 0)};
+               (f.team === "0" ? " · Internal audit" : f.team === "1" ? " · External audit" : "") + (fch ? " · " + fch : "") + (fpub ? " · " + fpub : "") + actTxt;
+  return {list, allC, head, acts, chOpts, pubOpts, grand: list.reduce((s, c) => s + c.tot, 0), grandHit: list.reduce((s, c) => s + c.hit, 0)};
 }
 function csRender(){
   if (!AU) return;
@@ -1365,6 +1376,13 @@ function csRender(){
   const sel = $("csCoord"), cur = sel.value;
   sel.innerHTML = '<option value="">All coordinators</option>' + CS.allC.map(c => '<option' + (c === cur ? " selected" : "") + '>' + esc(c) + '</option>').join("");
   $("csHead").textContent = CS.head;
+  if (HIMAP){
+    const fillSel = (id, m, all) => { const el = $(id), cur = el.value; el.disabled = false;
+      el.innerHTML = '<option value="">' + all + '</option>' + [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([v, n]) => '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + '>' + esc(v) + ' (' + n + ')</option>').join("");
+      if (cur && !m.has(cur)){ el.insertAdjacentHTML("beforeend", '<option value="' + esc(cur) + '" selected>' + esc(cur) + ' (0)</option>'); } };
+    fillSel("csCh", CS.chOpts, "All channels"); fillSel("csPub", CS.pubOpts, "All publishers");
+  }
   let h = '<thead><tr><th class="cn">Counsellor name</th><th>Coordinator</th><th>Action taken</th><th>Count of action taken</th></tr></thead><tbody>';
   if (!CS.grand) h += '<tr><td colspan="4">No audits for these dates.</td></tr>';
   for (const c of CS.list){
@@ -1383,7 +1401,30 @@ function csRender(){
   $("csTable").innerHTML = h + '</tbody>';
   $("csLegend").innerHTML = '<tbody>' + ACT.map(a => '<tr><td colspan="4"><b>' + a.label + '</b>' + a.def + (a.ex ? ' <i>Example: ' + a.ex + '</i>' : '') + '</td></tr>').join("") + '</tbody>';
 }
-["csRegFrom", "csRegTo", "csAudFrom", "csAudTo", "csCoord", "csTeam"].forEach(id => $(id).addEventListener("change", csRender));
+["csRegFrom", "csRegTo", "csAudFrom", "csAudTo", "csCoord", "csTeam", "csPub"].forEach(id => $(id).addEventListener("change", csRender));
+$("csCh").addEventListener("change", () => { $("csPub").value = ""; csRender(); });
+
+/* Traffic channel + publisher of each audited lead: from the High Intent data (the copy the High Intent page saved, else fetched once) */
+let HIMAP = null, hiLoading = false;
+async function loadHIMap(){
+  if (HIMAP || hiLoading) return; hiLoading = true;
+  try{
+    let gz = null;
+    try{ const c = JSON.parse(sessionStorage.getItem("hk_hi") || "null"); if (c && Date.now() - c.at < 30 * 60000) gz = c.gz; }catch(_){}
+    if (!gz){
+      const j = await api({what: "highIntent"});
+      if (!j.ok || !j.gz) throw new Error(j.message || "no data");
+      gz = j.gz;
+      try{ sessionStorage.setItem("hk_hi", JSON.stringify({at: Date.now(), gz, access: j.access || null})); }catch(_){}
+    }
+    const d = JSON.parse(await gunzipBase64(gz)), F = d.fields, ik = F.indexOf("k"), ic = F.indexOf("channel"), ip = F.indexOf("publisher");
+    const m = new Map();
+    for (const r of d.rows) m.set(r[ik], {ch: d.dict.channel[r[ic]] || "(Not given)", pub: d.dict.publisher[r[ip]] || "(Not given)"});
+    HIMAP = m; csRender();
+  }catch(e){
+    ["csCh", "csPub"].forEach(id => { $(id).innerHTML = '<option value="">Not available</option>'; });
+  }finally{ hiLoading = false; }
+}
 function csActPaint(){
   const t = ACT.filter(a => document.querySelector('#csAct input[value="' + a.fb + '"]').checked).map(a => a.label);
   $("csActTxt").textContent = !t.length ? "All counselors" : t.length === 1 ? t[0] : t.length + " actions ticked";
