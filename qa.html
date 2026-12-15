@@ -845,6 +845,9 @@ table.cst td.act{min-width:190px;font-weight:600}
 table.cst td.act.g{background:#C9E7C1;color:#1D4A17} table.cst td.act.r{background:#E7A3A0;color:#5A1411} table.cst td.act.y{background:#F7DE8C;color:#4A3A05}
 table.cst tr.ctot th,table.cst tr.ctot td{background:var(--line-2);font-weight:700}
 table.cst tr.coord th{background:var(--navy-2);color:#fff;text-align:left;font-size:13px;letter-spacing:.02em}
+table.cst tr.gfb th,table.cst tr.gfb td{border-top:0}
+table.cst tr.gfb.first td,table.cst tr.gfb.first th{border-top:2px solid var(--muted)}
+.gpct{color:var(--muted);font-weight:500}
 table.cst tr.gt th,table.cst tr.gt td{background:var(--line);font-weight:800;font-size:14px}
 table.csleg{margin-top:12px;font-size:12.5px}
 table.csleg td{text-align:left;white-space:normal;vertical-align:top}
@@ -1368,7 +1371,8 @@ function csBuild(){
   const actTxt = acts ? " · Counselors with: " + ACT.filter(a => acts.includes(a.fb)).map(a => a.label).join(", ") : "";
   const head = "Lead observed " + (span(rA, rB) || "–") + " [Audit date " + (span(aA, aB) || "–") + "]" +
                (f.team === "0" ? " · Internal audit" : f.team === "1" ? " · External audit" : "") + (fch ? " · " + fch : "") + (fpub ? " · " + fpub : "") + actTxt;
-  return {list, allC, head, acts, chOpts, pubOpts, grand: list.reduce((s, c) => s + c.tot, 0), grandHit: list.reduce((s, c) => s + c.hit, 0)};
+  const gN = new Map(); list.forEach(c => c.people.forEach(p => p.n.forEach((v, fb) => gN.set(fb, (gN.get(fb) || 0) + v))));
+  return {list, allC, head, acts, chOpts, pubOpts, gN, grand: list.reduce((s, c) => s + c.tot, 0), grandHit: list.reduce((s, c) => s + c.hit, 0)};
 }
 function csRender(){
   if (!AU) return;
@@ -1397,7 +1401,14 @@ function csRender(){
     }
     if (CS.list.length > 1) h += '<tr class="ctot"><td></td><th>' + esc(c.name) + ' total</th><td></td><td>' + fmt(c.tot) + '</td></tr>';
   }
-  if (CS.grand) h += '<tr class="gt"><th class="cn">Grand Total</th><td></td><td>' + (CS.acts ? fmt(CS.grandHit) + ' with the ticked actions (' + pct(CS.grandHit, CS.grand) + ')' : '') + '</td><td>' + fmt(CS.grand) + '</td></tr>';
+  if (CS.grand){                                    // overall total of each feedback, then the grand total
+    const ga = ACT.filter(a => CS.gN.get(a.fb));
+    ga.forEach((a, i) => {
+      h += '<tr class="gfb' + (i === 0 ? ' first' : '') + '">' + (i === 0 ? '<th class="cn" rowspan="' + ga.length + '">All counselors above<small>total of each feedback</small></th><td rowspan="' + ga.length + '">' + (CS.list.length === 1 ? esc(CS.list[0].name) : fmt(CS.list.length) + ' coordinators') + '</td>' : '') +
+           '<td class="act ' + a.c + (CS.acts && CS.acts.includes(a.fb) ? ' hit' : '') + '">' + a.label + '</td><td><b>' + fmt(CS.gN.get(a.fb)) + '</b> <small class="gpct">(' + pct(CS.gN.get(a.fb), CS.grand) + ')</small></td></tr>';
+    });
+    h += '<tr class="gt"><th class="cn">Grand Total</th><td></td><td>' + (CS.acts ? fmt(CS.grandHit) + ' with the ticked actions (' + pct(CS.grandHit, CS.grand) + ')' : '') + '</td><td>' + fmt(CS.grand) + '</td></tr>';
+  }
   $("csTable").innerHTML = h + '</tbody>';
   $("csLegend").innerHTML = '<tbody>' + ACT.map(a => '<tr><td colspan="4"><b>' + a.label + '</b>' + a.def + (a.ex ? ' <i>Example: ' + a.ex + '</i>' : '') + '</td></tr>').join("") + '</tbody>';
 }
@@ -1440,6 +1451,7 @@ function csRows(){        // flat rows for the downloads
     ACT.filter(a => p.n.get(a.fb)).forEach((a, i) => out.push({cells: [i ? "" : p.name + (p.uid && !p.name.startsWith("UID") ? " - " + p.uid : ""), i ? "" : c.name, a.label, p.n.get(a.fb)], c: a.c}));
     out.push({cells: ["", "Total", CS.acts ? p.hit + " with the ticked actions (" + pct(p.hit, p.tot) + ")" : "", p.tot], tot: true});
   }
+  ACT.filter(a => CS.gN.get(a.fb)).forEach((a, i) => out.push({cells: [i ? "" : "All counselors (total of each feedback)", "", a.label, CS.gN.get(a.fb) + " (" + pct(CS.gN.get(a.fb), CS.grand) + ")"], c: a.c}));
   out.push({cells: ["Grand Total", "", CS.acts ? CS.grandHit + " with the ticked actions (" + pct(CS.grandHit, CS.grand) + ")" : "", CS.grand], tot: true});
   return out;
 }
