@@ -222,14 +222,14 @@
     var p = JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")))));
     var k = "hk_tasks_ok_" + p.email, day = new Date(Date.now() + 198e5).toISOString().slice(0, 10), c = JSON.parse(localStorage.getItem(k) || "null");
     if (c) a.hidden = !c.ok;                         // last known answer, shown straight away
-    if ((c && c.d === day) || p.exp * 1000 < Date.now()) return;   // re-check once a day, with a valid sign-in
+    if ((c && Date.now() - (c.at || 0) < 30 * 60000) || p.exp * 1000 < Date.now()) return;   // re-check once a day, with a valid sign-in
     fetch(URL_, {method: "POST", body: JSON.stringify({token: t, what: "canSee"})}).then(function(r){ return r.json(); }).then(function(j){
       if (!j.ok) return; localStorage.setItem(k, JSON.stringify({d: day, ok: !!j.allowed})); a.hidden = !j.allowed;
     }).catch(function(){});
   }catch(e){}
 })();
 
-/* Conversions menu item: shown only to heads (admins), coordinators and coaches; Lead Inflow and Telephonic Report: heads (admins) only; QA Audits: auditors and admins (the data service decides; checked once a day) */
+/* Conversions menu item: shown only to heads (admins), coordinators and coaches; Lead Inflow and Telephonic Report: heads (admins) only; QA Audits: auditors and admins (the data service decides; checked again every 30 minutes, so a new admin gets the links quickly) */
 (function(){
   var URL_ = "https://script.google.com/macros/s/AKfycbwrIMxy6N874vreI4gv83OndtlEsfYKWwqIaWs4sdTwtxnTUObiv7BpEQNVTpeqd1Cc/exec";
   var a = document.querySelector('#sidenav a[data-page="conv"]'); if (!a) return;
@@ -240,11 +240,11 @@
   try{
     var t = localStorage.getItem("hk_token"); if (!t) return;
     var p = JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")))));
-    var k = "hk_conv4_ok_" + p.email, day = new Date(Date.now() + 198e5).toISOString().slice(0, 10), c = JSON.parse(localStorage.getItem(k) || "null");
+    var k = "hk_conv5_ok_" + p.email, c = JSON.parse(localStorage.getItem(k) || "null");
     if (c){ a.hidden = !c.ok; lf.hidden = !c.lf; tl.hidden = !c.lf; qa.hidden = !c.qa; }
     if ((c && c.d === day) || p.exp * 1000 < Date.now()) return;
     fetch(URL_, {method: "POST", body: JSON.stringify({token: t, what: "convAccess"})}).then(function(r){ return r.json(); }).then(function(j){
-      if (!j.ok) return; localStorage.setItem(k, JSON.stringify({d: day, ok: !!j.allowed, lf: !!j.inflow, qa: !!j.qa})); a.hidden = !j.allowed; lf.hidden = !j.inflow; tl.hidden = !j.inflow; qa.hidden = !j.qa;
+      if (!j.ok) return; localStorage.setItem(k, JSON.stringify({at: Date.now(), ok: !!j.allowed, lf: !!j.inflow, qa: !!j.qa})); a.hidden = !j.allowed; lf.hidden = !j.inflow; tl.hidden = !j.inflow; qa.hidden = !j.qa;
     }).catch(function(){});
   }catch(e){}
 })();
