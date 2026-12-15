@@ -212,6 +212,12 @@ html.nav-mini .sidenav span.two{display:none}
 .tfilters.one{grid-template-columns:minmax(0,2fr) minmax(0,2fr)}
 .tfilters.six{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media (max-width: 1250px){ .tfilters.six{grid-template-columns:repeat(3,minmax(0,1fr))} }
+.lidsearch{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.lidsearch input{flex:1 1 320px;max-width:440px;min-height:38px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:13px ui-monospace,Menlo,Consolas,monospace}
+.lidmsg{font-size:13px;color:var(--muted)}
+.lidmsg b{color:var(--ink)}
+.lidmsg.bad{color:var(--bad)}
+.lidmsg button{margin-left:6px}
 .viewbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px}
 .seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px;gap:3px}
 .seg button{border:none;background:none;padding:6px 16px;border-radius:4px;font-weight:600;color:var(--muted)}
@@ -845,6 +851,11 @@ td{border-color:var(--line-2)}
       <a class="csvbtn upqa" id="qaUpBtn" href="qa.html" hidden title="Upload a file of QA audit feedback (admins, coaches and auditors)">⬆ Upload QA audits</a>
       <button type="button" class="csvbtn" id="csvBtn" title="Download what is shown (all filters applied) as a CSV file">⬇ Download CSV</button></span>
   </div>
+  <form class="lidsearch" id="lidForm" autocomplete="off">
+    <input id="lidQ" type="search" placeholder="Search Lead ID: paste the 32-character Lead Id" aria-label="Search Lead ID" spellcheck="false">
+    <button type="submit" class="csvbtn" id="lidGo">Search</button>
+    <span class="lidmsg" id="lidMsg" aria-live="polite"></span>
+  </form>
   <div class="viewopts" id="summaryOnly" hidden>
     <label class="f inline">Group by
       <select id="groupBy">
@@ -1323,6 +1334,33 @@ function audCell(a){
     (d.rem ? '<small class="subl audrem">“' + esc(d.rem.length > 60 ? d.rem.slice(0, 58) + "…" : d.rem) + '”</small>' : '') + '</span>';
 }
 
+/* ---------- Search one Lead ID (the data service finds it; Lead IDs stay encrypted on the server) ---------- */
+let SEARCH_K = "";
+function lidMsg(html, bad){ $("lidMsg").className = "lidmsg" + (bad ? " bad" : ""); $("lidMsg").innerHTML = html; }
+function lidClear(){ SEARCH_K = ""; $("lidQ").value = ""; lidMsg(""); render(); }
+$("lidForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const id = $("lidQ").value.replace(/\s+/g, "").toLowerCase();
+  if (!id){ if (SEARCH_K) lidClear(); return; }
+  if (!/^[0-9a-f]{32}$/.test(id)){ lidMsg("A Lead ID has exactly 32 letters (a-f) and numbers" + (/^\d{6,9}$/.test(id) ? " (this looks like a User Id)" : "") + ".", true); return; }
+  if (!tokenOk(idToken)){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
+  $("lidGo").disabled = true; lidMsg("Searching…");
+  try{
+    const res = await fetch(API_URL, {method: "POST", body: JSON.stringify({token: idToken, what: "findLead", leadId: id})});
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.message || "service error");
+    if (!j.key){ SEARCH_K = ""; render(); lidMsg("Not found in the High Intent leads (registered since 1 Sep 2026). New leads appear after the morning refresh.", true); return; }
+    if (!HI.some(a => a.k === j.key)){ lidMsg("This lead isn't in your list.", true); return; }
+    SEARCH_K = j.key; LID.set(j.key, id);
+    if (view !== "list") view = "list";
+    pg = 1; render();
+    lidMsg('Showing Lead ID <b>' + esc(id.slice(0, 8)) + '…</b> (filters are ignored while searching) <button type="button" class="csvbtn" id="lidX">✕ Clear search</button>');
+    $("lidX").addEventListener("click", lidClear);
+  }catch(err){ lidMsg("Couldn't search: " + esc(err.message), true); }
+  finally{ $("lidGo").disabled = false; }
+});
+$("lidQ").addEventListener("input", () => { if (!$("lidQ").value && SEARCH_K) lidClear(); });
+
 /* ---------- Render ---------- */
 let LIST_ROWS = [], SUM_ROWS = null;
 const GROUPS = {
@@ -1358,7 +1396,7 @@ function render(){
   if (!AUD && $("fAudit").value) $("fAudit").value = "";
   { const o = document.querySelector('#groupBy option[value="audit"]'); if (o) o.hidden = !AUD; if (!AUD && groupBy === "audit"){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   const f = readF(); buildFilters(f); const g = readF();
-  const base = HI.filter(a => passes(a, g, []));
+  const base = SEARCH_K ? HI.filter(a => a.k === SEARCH_K) : HI.filter(a => passes(a, g, []));   // a searched Lead ID ignores the filters
   const n = base.length, paid = base.filter(a => a.paid).length, enr = base.filter(a => a.enrolled).length;
   const open = n - paid, recent = base.filter(a => !a.paid && a.reg >= Date.now() - 3 * DAYMS).length;
   $("kLeads").textContent = fmt(n); $("kLeadsSub").textContent = "registered " + ($("fWhen").value ? "in the last " + $("fWhen").value + " days" : "since 1 Sep 2026");
