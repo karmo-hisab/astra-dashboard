@@ -1068,7 +1068,7 @@ table.cqt tr.gt th,table.cqt tr.gt td{background:var(--line)!important;font-weig
       <span><button type="button" class="linkbtn" id="cqExpand">Expand all</button> · <button type="button" class="linkbtn" id="cqCollapse">Collapse all</button></span>
     </div>
     <div class="cvwrap cswrap"><table class="cvt cqt" id="cqTable"></table></div>
-    <p class="tip" style="margin-top:10px">The team row is the team's total. Inside it every person is shown on their own: a team leader's row shows only their own calls, and the counselors under them are listed separately (click to open). From the Ameyo call report: <b>Calls handled</b> = System Disposition CONNECTED · <b>Wrap timeout</b> = Disposition Code wrap.timeout · <b>Ringing over 5 sec</b> = User Ringing Time above 5 seconds · <b>Cut by counselor</b> = connected calls with Hangup Details AGENT_HANGUP. Calls no counselor took (missed, IVR, failed auto-dials) are not counted.</p>
+    <p class="tip" style="margin-top:10px">The team row is the team's total. Inside it every person is shown on their own: a team leader's row shows only their own calls, and the counselors under them are listed separately (click to open). From the Ameyo call report: <b>Calls handled</b> = System Disposition CONNECTED · <b>Wrap timeout</b> = Disposition Code wrap.timeout · <b>Ringing over 5 sec</b> = User Ringing Time above 5 seconds · <b>Cut by counselor</b> = connected calls with Hangup Details AGENT_HANGUP. Calls no counselor took (missed, IVR, failed auto-dials) and people who are not in the telephonic team structure are not counted.</p>
   </section>
   </div>
 
@@ -1301,7 +1301,8 @@ function cqBuild(){
   const inRange = CQ.rows.filter(r => !((f && r[0] < f) || (t && r[0] > t)));
   const opt = {c: new Map(), t: new Map(), p: new Map()};
   for (const r of inRange){
-    const uid = String(r[1]), w = who(uid), c = w.coord || "(Not in team structure)";
+    const uid = String(r[1]); if (!W.has(uid)) continue;   // only people in the telephonic team structure
+    const w = who(uid), c = w.coord || "(Not in team structure)";
     opt.c.set(c, (opt.c.get(c) || 0) + r[3]);
     if (!msHas("fCoord", c)) continue;
     opt.t.set(w.tl, (opt.t.get(w.tl) || 0) + r[3]);
