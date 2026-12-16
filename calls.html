@@ -932,6 +932,8 @@ table.cqt td .pc.na{color:var(--faint)}
 table.cqt thead th{white-space:normal;min-width:78px;max-width:118px;line-height:1.2}
 table.cqt thead th.cn{max-width:none}
 table.cqt th.cn{min-width:250px}
+table.cqt thead th.srt{cursor:pointer;user-select:none}
+table.cqt thead th.srt:hover{filter:brightness(1.12)}
 table.cqt td.g-base{color:var(--muted)}
 </style>
 <script>
@@ -1079,7 +1081,7 @@ table.cqt td.g-base{color:var(--muted)}
       <span><button type="button" class="linkbtn" id="cqExpand">Expand all</button> · <button type="button" class="linkbtn" id="cqCollapse">Collapse all</button></span>
     </div>
     <div class="cvwrap cswrap"><table class="cvt cqt" id="cqTable"></table></div>
-    <p class="tip" style="margin-top:10px">The team row is the team's total; inside it every person is shown on their own (a team leader's row is only their own calls). From the Ameyo call report: <b>Total calls</b> = every call in the report · <b>Assigned to counselor</b> = calls dialled by or given to a counselor · <b>Connected</b> = System Disposition CONNECTED · <b>Wrap timeout</b> = Disposition Code wrap.timeout · <b>Ringing over 5 sec</b> = User Ringing Time above 5 seconds · <b>Cut by counselor</b> = connected calls with Hangup Details AGENT_HANGUP. People outside the telephonic team structure are not counted. PDF and Excel download exactly what is on screen.</p>
+    <p class="tip" style="margin-top:10px">Click any column heading to sort (click again to reverse); the % columns sort by their %. The team row is the team's total; inside it every person is shown on their own (a team leader's row is only their own calls). From the Ameyo call report: <b>Total calls</b> = every call in the report · <b>Assigned to counselor</b> = calls dialled by or given to a counselor · <b>Connected</b> = System Disposition CONNECTED · <b>Wrap timeout</b> = Disposition Code wrap.timeout · <b>Ringing over 5 sec</b> = User Ringing Time above 5 seconds · <b>Cut by counselor</b> = connected calls with Hangup Details AGENT_HANGUP. People outside the telephonic team structure are not counted. PDF and Excel download exactly what is on screen.</p>
   </section>
   </div>
 
@@ -1307,6 +1309,25 @@ const tag = w => [w.role, w.sim === null || w.sim === undefined ? "" : (w.sim ? 
 const blank = () => ({total: 0, connected: 0, wrap: 0, ring5: 0, agentHangup: 0, dayset: new Set()});
 function add(a, b){ a.total += b.total; a.connected += b.connected; a.wrap += b.wrap; a.ring5 += b.ring5; a.agentHangup += b.agentHangup; b.dayset.forEach(d => a.dayset.add(d)); }
 
+/* Sorting: click a column heading (again = reverse). The same order is used for teams, team leaders and counselors. */
+let SORT = {k: "connected", dir: -1};
+try{ const sv = JSON.parse(localStorage.getItem("hk_calls_sort") || "null"); if (sv && sv.k) SORT = sv; }catch(_){}
+function sortVal(a){
+  if (a.none) return null;
+  if (SORT.k === "name") return a.name.toLowerCase();
+  const c = COLS.find(x => x.k === SORT.k); if (!c) return a.connected;
+  if (c.k === "people") return a.n || a.under || 0;
+  if (c.k === "cpd") return a.connected / (a.n || 1) / Math.max(1, a.dayset.size);
+  if (c.pctSort) return pctOf(c, a);
+  return a[c.k];
+}
+function bySort(a, b){
+  const ua = a.name.startsWith("("), ub = b.name.startsWith("("); if (ua !== ub) return ua - ub;
+  const x = sortVal(a), y = sortVal(b);
+  if (x === null || y === null) return (x === null) - (y === null) || a.name.localeCompare(b.name);
+  const r = typeof x === "string" ? x.localeCompare(y) : x - y;
+  return r * SORT.dir || a.name.localeCompare(b.name);
+}
 function cqBuild(){
   const [f, t] = period(), people = new Map();
   const inRange = CQ.rows.filter(r => !((f && r[0] < f) || (t && r[0] > t)));
@@ -1337,9 +1358,8 @@ function cqBuild(){
     if (p.w.isTL) g.self = p; else g.people.push(p);
   }
   const T = blank(); for (const p of people.values()) add(T, p); T.n = people.size;
-  const byName = (a, b) => (a.name.startsWith("(") - b.name.startsWith("(")) || b.connected - a.connected || a.name.localeCompare(b.name);
-  const list = [...coords.values()].sort(byName);
-  list.forEach(c => { c.own.sort(byName); c.tlList = [...c.tls.values()].sort((a, b) => (a.name.startsWith("(") - b.name.startsWith("(")) || b.sort - a.sort || a.name.localeCompare(b.name)); c.tlList.forEach(g => g.people.sort(byName)); });
+  const list = [...coords.values()].sort(bySort);
+  list.forEach(c => { c.own.sort(bySort); c.tlList = [...c.tls.values()].sort((a, b) => bySort(a.self || {name: a.name, none: true}, b.self || {name: b.name, none: true})); c.tlList.forEach(g => g.people.sort(bySort)); });
   const head = (f || t ? (f === t ? dLbl(f) : dLbl(f) + " – " + dLbl(t)) : "All days") + " · " + people.size + " people";
   return {list, T, head, opt, people: people.size, allCalls, allKnown};
 }
@@ -1351,9 +1371,9 @@ const COLS = [
   {k: "total",       g: "call", t: "Assigned to counselor", gs: 1},
   {k: "connected",   g: "call", t: "Connected",            p: ["connected", "total"],   pt: "of assigned"},
   {k: "cpd",         g: "call", t: "Connected / person / day"},
-  {k: "wrap",        g: "wrap", t: "Wrap timeout",         p: ["wrap", "connected"],    pt: "of connected", lim: [5, 10], gs: 1},
-  {k: "ring5",       g: "ring", t: "Ringing > 5 sec",      p: ["ring5", "total"],       pt: "of assigned",  lim: [10, 20], gs: 1},
-  {k: "agentHangup", g: "cut",  t: "Cut by counselor",     p: ["agentHangup", "connected"], pt: "of connected", lim: [20, 30], gs: 1}];
+  {k: "wrap", pctSort: 1,        g: "wrap", t: "Wrap timeout",         p: ["wrap", "connected"],    pt: "of connected", lim: [5, 10], gs: 1},
+  {k: "ring5", pctSort: 1,       g: "ring", t: "Ringing > 5 sec",      p: ["ring5", "total"],       pt: "of assigned",  lim: [10, 20], gs: 1},
+  {k: "agentHangup", pctSort: 1, g: "cut",  t: "Cut by counselor",     p: ["agentHangup", "connected"], pt: "of connected", lim: [20, 30], gs: 1}];
 function pctOf(c, a){ const d = a[c.p[1]]; return d ? a[c.p[0]] * 100 / d : null; }
 function pill(c, a){
   const v = pctOf(c, a); if (v === null) return '<span class="pc na">–</span>';
@@ -1394,7 +1414,8 @@ function render(){
   $("kHang").textContent = fmt(T.agentHangup); $("kHangS").textContent = pct(T.agentHangup, T.connected) + " of connected";
   $("cqHead").textContent = CQV.head;
   if (CQV.list.length === 1) openC.add(CQV.list[0].name);
-  let h = '<thead><tr><th class="cn">Team / Team leader / Counselor</th>' + COLS.map(c => '<th class="h-' + c.g + (c.gs ? " gs" : "") + '">' + c.t + (c.pt ? '<small>% ' + c.pt + '</small>' : '') + '</th>').join("") + '</tr></thead><tbody>';
+  const arrow = k => SORT.k === k ? (SORT.dir < 0 ? ' ▼' : ' ▲') : '';
+  let h = '<thead><tr><th class="cn srt" data-sort="name" title="Sort by name">Team / Team leader / Counselor' + arrow("name") + '</th>' + COLS.map(c => '<th class="srt h-' + c.g + (c.gs ? " gs" : "") + '" data-sort="' + c.k + '" title="Sort by this column (click again to reverse)">' + c.t + arrow(c.k) + (c.pt ? '<small>% ' + c.pt + '</small>' : '') + '</th>').join("") + '</tr></thead><tbody>';
   if (!T.total) h += '<tr><td colspan="' + (COLS.length + 1) + '">' + (CQ.days.length ? "No calls for these filters." : "No call data yet. Paste the Ameyo report in the call sheet, then select Update now.") + '</td></tr>';
   const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.w.missing ? "" : p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p) + '</tr>';
   for (const c of CQV.list){
@@ -1413,6 +1434,8 @@ function render(){
   $("cqTable").innerHTML = h + '</tbody>';
 }
 $("cqTable").addEventListener("click", e => {
+  const th = e.target.closest("th.srt");
+  if (th){ const k = th.dataset.sort; SORT = SORT.k === k ? {k, dir: -SORT.dir} : {k, dir: k === "name" ? 1 : -1}; try{ localStorage.setItem("hk_calls_sort", JSON.stringify(SORT)); }catch(_){} render(); return; }
   const tr = e.target.closest("tr.clk"); if (!tr) return;
   if (tr.dataset.c !== undefined){ const k = tr.dataset.c; openC.has(k) ? openC.delete(k) : openC.add(k); }
   else { const k = tr.dataset.t; openT.has(k) ? openT.delete(k) : openT.add(k); }
