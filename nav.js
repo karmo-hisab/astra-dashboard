@@ -262,3 +262,14 @@
     a.hidden = PREVIEW.indexOf(String(p.email || "").toLowerCase()) < 0;
   }catch(e){}
 })();
+
+/* Long menu on a computer: the page list scrolls inside the left menu (the bottom bar on phones is unchanged) */
+(function(){
+  try{
+    var st = document.createElement("style");
+    st.textContent = "@media (min-width: 721px){#sidenav{overflow:hidden}#sidenav > nav{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent;padding-bottom:8px}" +
+      "#sidenav > nav::-webkit-scrollbar{width:6px}#sidenav > nav::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:3px}}";
+    document.head.appendChild(st);
+    var cur = document.querySelector('#sidenav a[aria-current="page"]'); if (cur && cur.scrollIntoView) setTimeout(function(){ cur.scrollIntoView({block: "nearest"}); }, 50);
+  }catch(e){}
+})();

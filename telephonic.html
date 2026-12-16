@@ -1500,7 +1500,19 @@ $("pdfBtn").addEventListener("click", async () => {
       const styles = {fontSize: fs, cellPadding: fs * .3, halign: "center", valign: "middle", lineColor: [150, 158, 172], lineWidth: .5, textColor: 0};
       const headStyles = {fillColor: navy, textColor: 255, fontStyle: "bold", fontSize: fs, halign: "center"};
       doc.setFontSize(13); doc.setFont("helvetica", "bold"); doc.text(asc(title), 24, 28);
-      doc.autoTable({startY: 38, margin: {left: 24, right: 24, bottom: 10}, theme: "grid", styles, headStyles, pageBreak: "avoid", rowPageBreak: "avoid",
+      /* the summary above the table: the date range line and the two cards */
+      doc.setFontSize(9); doc.setFont("helvetica", "normal"); doc.setTextColor(90); doc.text(asc($("tlRange").textContent.trim()), 24, 44);
+      const cw = (W - 48 - 12) / 2, cards = [[$("kApps"), $("kAppsSub"), "LPUNEST applications 2027", navy], [$("kClaim"), $("kClaimSub"), "Telephonic counselors' share 2027", [180, 110, 20]]];
+      cards.forEach(([big, subEl, label, col], i) => {
+        const x = 24 + i * (cw + 12), y = 52;
+        doc.setDrawColor(200, 205, 215); doc.setLineWidth(.6); doc.roundedRect(x, y, cw, 50, 4, 4, "S");
+        doc.setFillColor(...col); doc.rect(x, y, cw, 3, "F");
+        doc.setTextColor(80); doc.setFontSize(9.5); doc.setFont("helvetica", "bold"); doc.text(asc(label), x + 10, y + 16);
+        doc.setTextColor(20); doc.setFontSize(17); doc.text(asc(big.textContent.trim()), x + 10, y + 34);
+        doc.setTextColor(90); doc.setFontSize(8.5); doc.setFont("helvetica", "normal"); doc.text(asc(subEl.textContent.replace(/\s+/g, " ").trim()), x + 10, y + 45);
+      });
+      doc.setTextColor(0); doc.setDrawColor(0);
+      doc.autoTable({startY: 112, margin: {left: 24, right: 24, bottom: 10}, theme: "grid", styles, headStyles, pageBreak: "avoid", rowPageBreak: "avoid",
         head: [[{content: "Period", rowSpan: 2, styles: {halign: "left", valign: "bottom"}}, {content: "LPUNEST applications", colSpan: 5}, {content: "Converted with telephonic coupon", colSpan: 5}], sub.concat(sub)],
         body: main, columnStyles: {0: {halign: "left", cellWidth: 80}},
         didParseCell: d => { if (d.section !== "body") return; const o = shown[d.row.index];
