@@ -1070,7 +1070,7 @@ table.qat td.col{font-weight:600;white-space:nowrap}
     <table class="cvt csleg" id="csLegend"></table>
   </section>
 
-  <section class="panel cvpanel" aria-labelledby="fsTitle" id="fsPanel">
+  <section class="panel cvpanel" aria-labelledby="fsTitle" id="fsPanel" hidden>
     <div class="cvhead">
       <h2 class="section-title" id="fsTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-people"/></svg>Counselor follow-up after assignment</h2>
       <span class="cvctl"><button type="button" class="csvbtn" id="fsPdf">⬇ Download PDF</button><button type="button" class="csvbtn" id="fsXls">⬇ Download Excel</button></span>
@@ -1087,7 +1087,7 @@ table.qat td.col{font-weight:600;white-space:nowrap}
     <div class="cvwrap qawrap cswrap"><table class="cvt cst fst" id="fsTable"></table></div>
   </section>
 
-  <section class="panel cvpanel" aria-labelledby="qrTitle" id="qrPanel">
+  <section class="panel cvpanel" aria-labelledby="qrTitle" id="qrPanel" hidden>
     <div class="cvhead"><h2 class="section-title" id="qrTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-filter"/></svg>QA rules</h2></div>
     <p class="tip" id="qrNote">These rules drive the QA checks and the suggested QA category on the High Intent tab and in the follow-up summary above.</p>
     <form id="qrForm" class="qrform" autocomplete="off"></form>
@@ -1321,7 +1321,7 @@ function render(){
   csRender();
   fsRender();
   loadHIMap();
-  if (!QR) qrLoad();
+  if (!QR && FU_LIVE) qrLoad();
   $("waitPanel").hidden = !AU.waiting.length;
   $("waitTable").innerHTML = '<thead><tr><th>Sheet row</th><th>Auditor</th><th>Audit date</th><th>Feedback</th></tr></thead><tbody>' +
     AU.waiting.map(w => '<tr><td class="n">' + w[0] + '</td><td>' + esc(AU.by[w[1]]) + '</td><td class="n">' + dmy(w[2]) + '</td><td>' + esc(CHOICES[w[3]] || "–") + '</td></tr>').join("") + '</tbody>';
@@ -1569,8 +1569,10 @@ function fsCell(k, p){
   return fmt(p[k]);
 }
 function durTxt(sec){ sec = Math.round(sec || 0); if (!sec) return "–"; const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h ? h + " h " + m + " min" : m ? m + " min" : sec + " s"; }
+const FU_LIVE = false;   // follow-up summary and QA rules stay hidden until the owner switches them on
 function fsRender(){
-  if (!AU || !HIDATA) return;
+  $("fsPanel").hidden = !FU_LIVE; $("qrPanel").hidden = !FU_LIVE;
+  if (!FU_LIVE || !AU || !HIDATA) return;
   FS = fsRows();
   if (!FS || FS.off){ $("fsNote").textContent = "This appears after the first night of the Meritto activity log (calls are read every night after midnight)."; $("fsTable").innerHTML = ""; $("fsHead").textContent = ""; return; }
   $("fsNote").innerHTML = "One row per counselor: High Intent leads assigned to them, and what <b>they themselves</b> did after the assignment (calls by others are not counted). Rules in use: rapid repeat under " +

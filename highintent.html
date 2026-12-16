@@ -1318,12 +1318,13 @@ function prepare(data){
   });
 }
 /* ---------- Follow-up after assignment (Meritto activity log, assigned counselor only) ---------- */
+const FU_LIVE = false;   // follow-up columns stay hidden from everyone until the owner switches them on
 let FU = {on: false, from: "", to: "", rules: {}, cutMs: 0};
 const FU_ST = {eng: "Engagement done", fu: "Follow up done", act: "Activity done", none: "No follow up", un: "Unassigned"};
 const FU_CLS = {"Engagement done": "ok", "Follow up done": "wait", "Activity done": "neutral", "No follow up": "bad", "Unassigned": "neutral"};
 function fuSetup(data){
   const f = data.fu || {}, i = f.info || {};
-  FU = {on: !!(i.from && data.fields.includes("oc")), from: i.from || "", to: i.to || "", rules: f.rules || {},
+  FU = {on: FU_LIVE && !!(i.from && data.fields.includes("oc")), from: i.from || "", to: i.to || "", rules: f.rules || {},
         cutMs: f.cut ? new Date(f.cut + "T00:00:00").getTime() : Date.now()};
 }
 function followOf(r, F, D, un){
@@ -1546,7 +1547,7 @@ const CM_GROUPS = [["lead", "Lead details"], ["fu", "Follow-up after assignment"
 function colPrefs(){ try{ const p = JSON.parse(localStorage.getItem("hk_hi_cols2") || "null"); return p && p.on ? p : {order: [], on: {}}; }catch(_){ return {order: [], on: {}}; } }
 function colOnP(c, p){ return c.fixed || (c.k in p.on ? !!p.on[c.k] : !c.off); }
 function colOn(c){ return colOnP(c, colPrefs()); }
-function colAllowed(c){ return !c.need || c.need(); }                                   // e.g. QA columns: admins, coaches, auditors
+function colAllowed(c){ return (!c.fu || FU_LIVE) && (!c.need || c.need()); }                                   // e.g. QA columns: admins, coaches, auditors
 function colReady(c){ return !c.fu || FU.on || c.k === "stage" || c.k === "asg"; }      // follow-up columns wait for the activity log
 function orderedCols(p){
   const pos = new Map((p.order || []).map((k, i) => [k, i]));
@@ -1614,12 +1615,14 @@ function render(){
     $("viewCount").textContent = ""; $("pageInfo").textContent = ""; return;
   }
   $("fAudit").closest("label").hidden = !AUD; $("qaUpBtn").hidden = !AUD_UP;
+  $("fuRow").hidden = !FU_LIVE; ["fStage", "fSub"].forEach(id => { if (!FU_LIVE && $(id).value) $(id).value = ""; });
+  { const o = document.querySelector('#groupBy option[value="stage"]'); if (o) o.hidden = !FU_LIVE; if (!FU_LIVE && groupBy === "stage"){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   $("fSug").closest("label").hidden = !(AUD && FU.on); if (!(AUD && FU.on) && $("fSug").value) $("fSug").value = "";
   ["fFu", "fCalls"].forEach(id => { $(id).closest("label").hidden = !FU.on; if (!FU.on && $(id).value) $(id).value = ""; });
   { const o = document.querySelector('#groupBy option[value="sug"]'); if (o) o.hidden = !(AUD && FU.on); const o2 = document.querySelector('#groupBy option[value="fu"]'); if (o2) o2.hidden = !FU.on;
     if ((groupBy === "sug" && !(AUD && FU.on)) || (groupBy === "fu" && !FU.on)){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   paintColMenu();
-  $("fuNote").innerHTML = FU.on ? 'Follow-up counts only the <b>lead owner’s own</b> calls and actions <b>after the lead was assigned</b>, from ' + esc(FU.from) + ' to ' + esc(FU.to) + ' (Meritto activity log, updated every night).'
+  $("fuNote").innerHTML = !FU_LIVE ? "" : FU.on ? 'Follow-up counts only the <b>lead owner’s own</b> calls and actions <b>after the lead was assigned</b>, from ' + esc(FU.from) + ' to ' + esc(FU.to) + ' (Meritto activity log, updated every night).'
     : 'Follow-up after assignment (calls, talk time, status) appears here after the first night of the activity log.';
   if (!AUD && $("fAudit").value) $("fAudit").value = "";
   { const o = document.querySelector('#groupBy option[value="audit"]'); if (o) o.hidden = !AUD; if (!AUD && groupBy === "audit"){ groupBy = "owner"; $("groupBy").value = "owner"; } }
@@ -1768,12 +1771,12 @@ async function csvDownload(){
     }
     head = ["Registered on", "Time", "Skill", "Program", "Discipline", "Traffic channel", "Publisher", "Lead owner", "Owner UID", "Team leader", "Coordinator", "Coach",
             "Payment approved", "Payment date", "Enrolment", "Enrolment date", "Current owner", "Owner at payment"].concat(AUD ? ["QA audit", "Audit team", "Audit date", "Audit remarks", "Owner UID at audit", "Times audited"] : [],
-            ["Assigned on", "Lead stage", "Sub stage"], FU.on ? ["Follow-up status", "Outbound calls after assignment", "Connected outbound calls", "Inbound received", "Inbound missed", "Talk time (seconds)",
+            FU_LIVE ? ["Assigned on", "Lead stage", "Sub stage"] : [], FU.on ? ["Follow-up status", "Outbound calls after assignment", "Connected outbound calls", "Inbound received", "Inbound missed", "Talk time (seconds)",
             "Last call", "First response (minutes)", "Days tried", "Attempts (rapid repeats merged)", "Other actions", "Calls by others", "Counted from"] : [], AUD && FU.on ? ["QA checks", "Suggested QA"] : [], ["Lead Id"]);
     lines = LIST_ROWS.map(a => [dateTxt(a.reg), timeTxt(a.reg), a.skill, a.program, a.discipline, a.channel, a.publisher, a.uid === "UNASSIGNED" ? "Unassigned" : a.owner,
             a.uid === "UNASSIGNED" ? "" : a.uid, a.tlName, a.coord, coachesOf(a.coord).join(", "), a.paidStat, a.paidOn ? dateTxt(a.paidOn) : "",
             a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : "", a.curOwner, a.payOwner].concat(AUD ? [a.audStat, a.aud ? a.aud.team : "", a.aud ? dateTxt(a.aud.on) : "", a.aud ? a.aud.rem : "", a.aud ? a.aud.ownerAt : "", a.aud ? a.aud.n : ""] : [],
-            [a.asg ? dateTxt(a.asg) + " " + timeTxt(a.asg) : "", a.stage, a.sub],
+            FU_LIVE ? [a.asg ? dateTxt(a.asg) + " " + timeTxt(a.asg) : "", a.stage, a.sub] : [],
             FU.on ? [a.fuStat, a.oc, a.ocon, a.inr, a.inm, a.talk, a.lastc ? dateTxt(a.lastc) + " " + timeTxt(a.lastc) : "", a.first >= 0 ? a.first : "", a.days, a.attempts, a.oth, a.others, a.partial ? FU.from : ""] : [],
             AUD && FU.on ? [a.flags.join("; "), a.sug] : [], [LID.get(a.k) || ""]));
     name = "high-intent-leads";
