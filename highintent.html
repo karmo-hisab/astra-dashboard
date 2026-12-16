@@ -337,6 +337,43 @@ tbody tr.hl td b{color:var(--ink)}
 .tagx{display:inline-block;font-size:11.5px;font-weight:700;border-radius:3px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap}
 .tagx.ok{color:var(--ok);background:var(--ok-bg)} .tagx.hot{color:#2F7F86;background:rgba(47,127,134,.10)}
 .tagx.wait{color:var(--wait);background:var(--wait-bg)} .tagx.bad{color:var(--bad);background:var(--bad-bg)}
+.cmodal{--cmblue:#2563EB;--cmblue-bg:rgba(37,99,235,.08)}
+.cmodal{position:fixed;inset:0;z-index:200;background:rgba(10,15,30,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.cmodal[hidden]{display:none}
+body.cmopen{overflow:hidden}
+.cmbox{width:min(980px,100%);max-height:min(720px,calc(100vh - 32px));display:flex;flex-direction:column;background:var(--card);color:var(--ink);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.35);overflow:hidden}
+.cmhead{display:flex;gap:12px;align-items:flex-start;padding:18px 20px 14px;border-bottom:1px solid var(--line)}
+.cmicon{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--cmblue-bg);color:var(--cmblue);flex:none}
+.cmhead h3{margin:0;font-size:17px}
+.cmhead p{margin:3px 0 0;font-size:13px;color:var(--muted)}
+.cmx{margin-left:auto;border:0;background:none;color:var(--muted);font-size:18px;cursor:pointer;padding:4px 6px;border-radius:6px}
+.cmx:hover{background:var(--line)}
+.cmbody{display:grid;grid-template-columns:1fr 1fr;min-height:0;flex:1}
+.cmleft{padding:16px 18px;border-right:1px solid var(--line);overflow:auto;min-height:0}
+.cmright{padding:16px 18px;overflow:auto;min-height:0}
+#cmSearch{width:100%;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:14px;margin-bottom:10px}
+.cmgroup{margin:14px 0 6px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.cmitem{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;margin-bottom:6px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:14px;line-height:1.3}
+.cmitem:hover{border-color:var(--cmblue)}
+.cmitem.on{border-color:var(--cmblue);background:var(--cmblue-bg)}
+.cmitem input[type=checkbox]{width:16px!important;height:16px!important;min-height:0!important;margin:1px 0 0!important;flex:none;accent-color:var(--cmblue)}
+.cmitem span{display:flex;flex-direction:column}
+.cmitem small,.cmo small{font-size:11.5px;color:var(--muted);font-weight:400}
+.cmitem.wait span{color:var(--muted)}
+.cmnone{color:var(--muted);font-size:13px}
+.cmrhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.cmrhead span{text-transform:none;letter-spacing:0;color:var(--muted)}
+.cmo{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:14px;cursor:grab;user-select:none}
+.cmo small{margin-left:6px}
+.cmo.fixed{cursor:default;opacity:.7}
+.cmo.drag{border-style:dashed;border-color:var(--cmblue);opacity:.6}
+.grip{color:var(--muted);letter-spacing:-2px;font-size:12px}
+.cmrm{margin-left:auto;border:0;background:none;color:var(--muted);cursor:pointer;font-size:14px;padding:2px 6px;border-radius:6px}
+.cmrm:hover{background:var(--line);color:var(--ink)}
+.cmfoot{display:flex;justify-content:space-between;padding:14px 20px;border-top:1px solid var(--line)}
+.cmreset{min-height:40px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:600;cursor:pointer}
+.cmapply{min-height:40px;padding:0 26px;border:0;border-radius:8px;background:var(--cmblue);color:#fff;font-weight:700;cursor:pointer}
+@media (max-width:720px){ .cmbody{grid-template-columns:1fr} .cmleft{border-right:0;border-bottom:1px solid var(--line)} }
 .funote{margin:0 0 8px;font-size:12.5px;color:var(--muted)}
 .funote b{color:var(--ink)}
 .colmenu{position:relative}
@@ -869,8 +906,28 @@ td{border-color:var(--line-2)}
       </span>
       <span class="resultbar" id="viewCount"></span>
       <a class="csvbtn upqa" id="qaUpBtn" href="qa.html" hidden title="Upload a file of QA audit feedback (admins, coaches and auditors)">⬆ Upload QA audits</a>
-      <details class="colmenu" id="colMenu"><summary class="csvbtn">☰ Columns</summary><div class="colpop" id="colPop"></div></details>
+      <button type="button" class="csvbtn" id="colBtn" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg> Columns</button>
       <button type="button" class="csvbtn" id="csvBtn" title="Download what is shown (all filters applied) as a CSV file">⬇ Download CSV</button></span>
+  </div>
+  <div class="cmodal" id="colModal" hidden role="dialog" aria-modal="true" aria-labelledby="cmTitle">
+    <div class="cmbox">
+      <div class="cmhead">
+        <span class="cmicon"><svg class="ic lg" aria-hidden="true"><use href="#i-table"/></svg></span>
+        <div><h3 id="cmTitle">Customize columns</h3><p>Choose the columns in the lead list and drag to change their order.</p></div>
+        <button type="button" class="cmx" id="cmClose" aria-label="Close">✕</button>
+      </div>
+      <div class="cmbody">
+        <div class="cmleft">
+          <input type="search" id="cmSearch" placeholder="Search column" aria-label="Search column">
+          <div id="cmList"></div>
+        </div>
+        <div class="cmright">
+          <div class="cmrhead"><b>Selected column order</b><span>Drag to reorder</span></div>
+          <div id="cmOrder"></div>
+        </div>
+      </div>
+      <div class="cmfoot"><button type="button" class="cmreset" id="cmReset">↺ Reset</button><button type="button" class="cmapply" id="cmApply">Apply</button></div>
+    </div>
   </div>
   <p class="funote" id="fuNote"></p>
   <form class="lidsearch" id="lidForm" autocomplete="off">
@@ -1457,51 +1514,87 @@ const GROUPS = {
 /* Lead list columns: everyone can show / hide them (remembered in this browser). */
 const COLS = [
   {k: "reg", t: "Registered on", fixed: true, sort: a => a.reg, cell: a => '<b>' + dateTxt(a.reg) + '</b><small class="subl">' + timeTxt(a.reg) + ' · ' + agoTxt(a.reg) + '</small>'},
-  {k: "skill", t: "Skill", sort: a => a.skill, cell: a => '<b>' + esc(a.skill || "–") + '</b>'},
-  {k: "program", t: "Program", sort: a => a.program, cell: a => esc(a.program || "–")},
-  {k: "discipline", t: "Discipline", sort: a => a.discipline, cell: a => esc(a.discipline || "–")},
-  {k: "channel", t: "Traffic channel", sort: a => a.channel, cell: a => esc(a.channel || "–")},
-  {k: "publisher", t: "Publisher", sort: a => a.publisher, cell: a => esc(a.publisher || "–")},
-  {k: "owner", t: "Lead owner", sort: a => a.owner, cell: a => a.uid === "UNASSIGNED" ? '<span class="tagx wait">Unassigned</span>'
+  {k: "skill", g: "lead", t: "Skill", sort: a => a.skill, cell: a => '<b>' + esc(a.skill || "–") + '</b>'},
+  {k: "program", g: "lead", t: "Program", sort: a => a.program, cell: a => esc(a.program || "–")},
+  {k: "discipline", g: "lead", t: "Discipline", sort: a => a.discipline, cell: a => esc(a.discipline || "–")},
+  {k: "channel", g: "lead", t: "Traffic channel", sort: a => a.channel, cell: a => esc(a.channel || "–")},
+  {k: "publisher", g: "lead", t: "Publisher", sort: a => a.publisher, cell: a => esc(a.publisher || "–")},
+  {k: "owner", g: "lead", t: "Lead owner", sort: a => a.owner, cell: a => a.uid === "UNASSIGNED" ? '<span class="tagx wait">Unassigned</span>'
       : '<span class="who"><b>' + esc(a.owner) + '</b><small>UID ' + esc(a.uid) + (a.coord ? " · " + esc(a.coord) : "") + '</small>' +
         (a.moved ? '<span class="moved">' + (CREDIT === "pay" ? "Now with " : "At payment: ") + esc(a.otherOwner) + '</span>' : '') + '</span>'},
-  {k: "paid", t: "Payment approved", sort: a => a.paid ? (a.paidOn || 1) : 0, cell: a => a.paid ? '<span class="tagx ok">Approved</span>' + (a.paidOn ? '<small class="subl">' + dateTxt(a.paidOn) + '</small>' : "") : '<span class="tagx wait">Not yet</span>'},
-  {k: "enr", t: "Enrolment", sort: a => a.enrolled ? (a.enrolledOn || 1) : 0, cell: a => a.enrolled ? '<span class="tagx ok">Enrolled</span>' + (a.enrolledOn ? '<small class="subl">' + dateTxt(a.enrolledOn) + '</small>' : "") : '<span class="na">' + (a.paid ? "Not yet" : "–") + '</span>'},
-  {k: "aud", t: "QA audit", need: () => !!AUD, sort: a => a.aud ? a.aud.on : 0, cell: a => audCell(a)},
-  {k: "asg", t: "Assigned on", fu: true, sort: a => a.asg || 0, cell: a => a.asg ? '<b>' + dateTxt(a.asg) + '</b><small class="subl">' + timeTxt(a.asg) + '</small>' : '<span class="na">–</span>'},
-  {k: "calls", t: "Calls after assignment", fu: true, sort: a => a.oc * 1000 + a.ocon, cell: a => !FU.on || a.uid === "UNASSIGNED" ? '<span class="na">–</span>'
+  {k: "paid", g: "lead", t: "Payment approved", sort: a => a.paid ? (a.paidOn || 1) : 0, cell: a => a.paid ? '<span class="tagx ok">Approved</span>' + (a.paidOn ? '<small class="subl">' + dateTxt(a.paidOn) + '</small>' : "") : '<span class="tagx wait">Not yet</span>'},
+  {k: "enr", g: "lead", t: "Enrolment", sort: a => a.enrolled ? (a.enrolledOn || 1) : 0, cell: a => a.enrolled ? '<span class="tagx ok">Enrolled</span>' + (a.enrolledOn ? '<small class="subl">' + dateTxt(a.enrolledOn) + '</small>' : "") : '<span class="na">' + (a.paid ? "Not yet" : "–") + '</span>'},
+  {k: "aud", g: "qa", t: "QA audit", need: () => !!AUD, sort: a => a.aud ? a.aud.on : 0, cell: a => audCell(a)},
+  {k: "asg", g: "fu", t: "Assigned on", fu: true, sort: a => a.asg || 0, cell: a => a.asg ? '<b>' + dateTxt(a.asg) + '</b><small class="subl">' + timeTxt(a.asg) + '</small>' : '<span class="na">–</span>'},
+  {k: "calls", g: "fu", t: "Calls after assignment", fu: true, sort: a => a.oc * 1000 + a.ocon, cell: a => !FU.on || a.uid === "UNASSIGNED" ? '<span class="na">–</span>'
       : '<b>' + a.oc + ' call' + (a.oc === 1 ? "" : "s") + ' · ' + a.ocon + ' connected</b>' + (a.lastc ? '<small class="subl">last call ' + dateTxt(a.lastc) + ', ' + timeTxt(a.lastc) + '</small>' : "") +
         (a.partial ? '<small class="subl">counted from ' + esc(FU.from) + '</small>' : "")},
-  {k: "talk", t: "Talk time", fu: true, sort: a => a.talk, cell: a => FU.on ? durTxt(a.talk) : '<span class="na">–</span>', cls: "num"},
-  {k: "fu", t: "Follow-up status", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
-  {k: "stage", t: "Lead stage", fu: true, sort: a => a.stage, cell: a => a.stage ? '<b>' + esc(a.stage) + '</b>' + (a.sub ? '<small class="subl">' + esc(a.sub) + '</small>' : "") : '<span class="na">–</span>'},
-  {k: "inb", t: "Inbound calls", fu: true, off: true, sort: a => a.inr * 1000 + a.inm, cell: a => FU.on && (a.inr || a.inm) ? a.inr + ' received · ' + a.inm + ' missed' : '<span class="na">–</span>'},
-  {k: "oth", t: "Other actions", fu: true, off: true, sort: a => a.oth, cell: a => FU.on && a.oth ? a.oth + ' (WhatsApp, e-mail, notes…)' : '<span class="na">–</span>'},
-  {k: "first", t: "First response", fu: true, off: true, sort: a => a.first < 0 ? 1e12 : a.first, cell: a => FU.on && a.first >= 0 ? durTxt(a.first * 60) + '<small class="subl">after assignment</small>' : '<span class="na">–</span>'},
-  {k: "days", t: "Days tried", fu: true, off: true, sort: a => a.days, cell: a => FU.on && a.oc ? a.days + ' day' + (a.days === 1 ? "" : "s") + '<small class="subl">' + a.attempts + ' attempt' + (a.attempts === 1 ? "" : "s") + (a.rapid ? ' (' + a.rapid + ' rapid repeat)' : '') + '</small>' : '<span class="na">–</span>'},
-  {k: "flags", t: "QA checks", fu: true, need: () => !!AUD, off: true, sort: a => a.flags.length, cell: a => a.flags.length ? a.flags.map(x => '<span class="qflag">' + esc(x) + '</span>').join("") : (FU.on && a.uid !== "UNASSIGNED" ? '<span class="na">No issues</span>' : '<span class="na">–</span>')},
-  {k: "sug", t: "Suggested QA", fu: true, need: () => !!AUD, sort: a => a.sug, cell: a => a.sug ? '<span class="sugqa">' + esc(a.sug) + '</span>' : '<span class="na">–</span>'},
+  {k: "talk", g: "fu", t: "Talk time", fu: true, sort: a => a.talk, cell: a => FU.on ? durTxt(a.talk) : '<span class="na">–</span>', cls: "num"},
+  {k: "fu", g: "fu", t: "Follow-up status", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
+  {k: "stage", g: "fu", t: "Lead stage", fu: true, sort: a => a.stage, cell: a => a.stage ? '<b>' + esc(a.stage) + '</b>' + (a.sub ? '<small class="subl">' + esc(a.sub) + '</small>' : "") : '<span class="na">–</span>'},
+  {k: "inb", g: "fu", t: "Inbound calls", fu: true, off: true, sort: a => a.inr * 1000 + a.inm, cell: a => FU.on && (a.inr || a.inm) ? a.inr + ' received · ' + a.inm + ' missed' : '<span class="na">–</span>'},
+  {k: "oth", g: "fu", t: "Other actions", fu: true, off: true, sort: a => a.oth, cell: a => FU.on && a.oth ? a.oth + ' (WhatsApp, e-mail, notes…)' : '<span class="na">–</span>'},
+  {k: "first", g: "fu", t: "First response", fu: true, off: true, sort: a => a.first < 0 ? 1e12 : a.first, cell: a => FU.on && a.first >= 0 ? durTxt(a.first * 60) + '<small class="subl">after assignment</small>' : '<span class="na">–</span>'},
+  {k: "days", g: "fu", t: "Days tried", fu: true, off: true, sort: a => a.days, cell: a => FU.on && a.oc ? a.days + ' day' + (a.days === 1 ? "" : "s") + '<small class="subl">' + a.attempts + ' attempt' + (a.attempts === 1 ? "" : "s") + (a.rapid ? ' (' + a.rapid + ' rapid repeat)' : '') + '</small>' : '<span class="na">–</span>'},
+  {k: "flags", g: "qa", t: "QA checks", fu: true, need: () => !!AUD, off: true, sort: a => a.flags.length, cell: a => a.flags.length ? a.flags.map(x => '<span class="qflag">' + esc(x) + '</span>').join("") : (FU.on && a.uid !== "UNASSIGNED" ? '<span class="na">No issues</span>' : '<span class="na">–</span>')},
+  {k: "sug", g: "qa", t: "Suggested QA", fu: true, need: () => !!AUD, sort: a => a.sug, cell: a => a.sug ? '<span class="sugqa">' + esc(a.sug) + '</span>' : '<span class="na">–</span>'},
   {k: "lid", t: "Lead Id", fixed: true, cell: (a, canCopy) => canCopy ? '<div class="lidcell"><code class="lid" data-k="' + esc(a.k) + '">' + esc(LID.get(a.k) || "Loading…") + '</code>' +
         '<button type="button" class="copybtn" data-k="' + esc(a.k) + '" title="Copy this Lead Id, then paste it into Meritto’s search">Copy</button></div>' : '<span class="na">–</span>'}
 ];
-function colPrefs(){ try{ return JSON.parse(localStorage.getItem("hk_hi_cols") || "null") || {}; }catch(_){ return {}; } }
-function colOn(c){ const p = colPrefs(); return c.fixed || (c.k in p ? !!p[c.k] : !c.off); }
-function colUsable(c){ return (!c.need || c.need()) && (!c.fu || FU.on || c.k === "stage" || c.k === "asg"); }
-function visibleCols(){ return COLS.filter(c => colUsable(c) && colOn(c)); }
-function paintColMenu(){
-  const box = $("colPop"); if (!box) return;
-  box.innerHTML = COLS.filter(c => !c.fixed && colUsable(c)).map(c => '<label><input type="checkbox" data-col="' + c.k + '"' + (colOn(c) ? " checked" : "") + '> ' + esc(c.t) + '</label>').join("") +
-    '<button type="button" class="csvbtn" id="colReset">Default columns</button>';
+/* Column settings (remembered in this browser): {order: [keys], on: {key: true/false}} */
+const CM_GROUPS = [["lead", "Lead details"], ["fu", "Follow-up after assignment"], ["qa", "QA"]];
+function colPrefs(){ try{ const p = JSON.parse(localStorage.getItem("hk_hi_cols2") || "null"); return p && p.on ? p : {order: [], on: {}}; }catch(_){ return {order: [], on: {}}; } }
+function colOnP(c, p){ return c.fixed || (c.k in p.on ? !!p.on[c.k] : !c.off); }
+function colOn(c){ return colOnP(c, colPrefs()); }
+function colAllowed(c){ return !c.need || c.need(); }                                   // e.g. QA columns: admins, coaches, auditors
+function colReady(c){ return !c.fu || FU.on || c.k === "stage" || c.k === "asg"; }      // follow-up columns wait for the activity log
+function orderedCols(p){
+  const pos = new Map((p.order || []).map((k, i) => [k, i]));
+  const mid = COLS.filter(c => !c.fixed).map((c, i) => ({c, i}));
+  mid.sort((x, y) => (pos.has(x.c.k) ? pos.get(x.c.k) : 1000 + x.i) - (pos.has(y.c.k) ? pos.get(y.c.k) : 1000 + y.i));
+  return [COLS[0]].concat(mid.map(x => x.c), [COLS[COLS.length - 1]]);
 }
-document.addEventListener("change", e => {
-  const c = e.target.closest && e.target.closest("#colPop input[data-col]"); if (!c) return;
-  const p = colPrefs(); p[c.dataset.col] = c.checked; try{ localStorage.setItem("hk_hi_cols", JSON.stringify(p)); }catch(_){}
-  render();
+function visibleCols(){ const p = colPrefs(); return orderedCols(p).filter(c => colAllowed(c) && colReady(c) && colOnP(c, p)); }
+function paintColMenu(){}
+let CM = null;                                                                           // working copy while the window is open
+function cmOpen(){ const p = colPrefs(); CM = {order: orderedCols(p).filter(c => !c.fixed).map(c => c.k), on: {}};
+  COLS.forEach(c => { if (!c.fixed) CM.on[c.k] = colOnP(c, p); }); $("cmSearch").value = ""; cmPaint(); $("colModal").hidden = false; document.body.classList.add("cmopen"); $("cmSearch").focus(); }
+function cmClose(){ $("colModal").hidden = true; document.body.classList.remove("cmopen"); CM = null; }
+function cmPaint(){
+  const q = $("cmSearch").value.trim().toLowerCase(), byK = Object.fromEntries(COLS.map(c => [c.k, c]));
+  $("cmList").innerHTML = CM_GROUPS.map(([g, title]) => {
+    const items = COLS.filter(c => !c.fixed && c.g === g && colAllowed(c) && (!q || c.t.toLowerCase().includes(q)));
+    if (!items.length) return "";
+    return '<div class="cmgroup">' + esc(title) + '</div>' + items.map(c => {
+      const ready = colReady(c);
+      return '<label class="cmitem' + (CM.on[c.k] ? " on" : "") + (ready ? "" : " wait") + '"><input type="checkbox" data-col="' + c.k + '"' + (CM.on[c.k] ? " checked" : "") + '><span>' + esc(c.t) +
+        (ready ? "" : '<small>Shows after the first night of call data</small>') + '</span></label>'; }).join("");
+  }).join("") || '<p class="cmnone">No column matches.</p>';
+  $("cmOrder").innerHTML = '<div class="cmo fixed"><span class="grip">⋮⋮</span>Registered on<small>always first</small></div>' +
+    CM.order.filter(k => CM.on[k] && colAllowed(byK[k])).map(k => '<div class="cmo" draggable="true" data-k="' + k + '"><span class="grip">⋮⋮</span>' + esc(byK[k].t) +
+      (colReady(byK[k]) ? "" : '<small>after first night</small>') + '<button type="button" class="cmrm" data-k="' + k + '" aria-label="Remove ' + esc(byK[k].t) + '">✕</button></div>').join("") +
+    '<div class="cmo fixed"><span class="grip">⋮⋮</span>Lead Id<small>always last</small></div>';
+}
+$("colBtn").addEventListener("click", cmOpen);
+$("cmClose").addEventListener("click", cmClose);
+$("colModal").addEventListener("click", e => { if (e.target.id === "colModal") cmClose(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && CM) cmClose(); });
+$("cmSearch").addEventListener("input", cmPaint);
+$("cmList").addEventListener("change", e => { const c = e.target.closest("input[data-col]"); if (!c) return; CM.on[c.dataset.col] = c.checked; cmPaint(); });
+$("cmOrder").addEventListener("click", e => { const b = e.target.closest(".cmrm"); if (!b) return; CM.on[b.dataset.k] = false; cmPaint(); });
+let cmDrag = null;
+$("cmOrder").addEventListener("dragstart", e => { const r = e.target.closest(".cmo[data-k]"); if (!r) return; cmDrag = r.dataset.k; r.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; });
+$("cmOrder").addEventListener("dragend", () => { cmDrag = null; cmPaint(); });
+$("cmOrder").addEventListener("dragover", e => {
+  if (!cmDrag) return; e.preventDefault();
+  const r = e.target.closest(".cmo[data-k]"); if (!r || r.dataset.k === cmDrag) return;
+  const from = CM.order.indexOf(cmDrag); CM.order.splice(from, 1);
+  const box = r.getBoundingClientRect(), after = e.clientY > box.top + box.height / 2;
+  CM.order.splice(CM.order.indexOf(r.dataset.k) + (after ? 1 : 0), 0, cmDrag);
+  cmPaint(); const n = $("cmOrder").querySelector('.cmo[data-k="' + cmDrag + '"]'); if (n) n.classList.add("drag");
 });
-document.addEventListener("click", e => {
-  if (e.target.closest("#colReset")){ try{ localStorage.removeItem("hk_hi_cols"); }catch(_){} paintColMenu(); render(); return; }
-  const d = $("colMenu"); if (d && d.open && !e.target.closest("#colMenu")) d.open = false;
-});
+$("cmReset").addEventListener("click", () => { CM.order = COLS.filter(c => !c.fixed).map(c => c.k); COLS.forEach(c => { if (!c.fixed) CM.on[c.k] = !c.off; }); cmPaint(); });
+$("cmApply").addEventListener("click", () => { try{ localStorage.setItem("hk_hi_cols2", JSON.stringify({order: CM.order, on: CM.on})); }catch(_){} cmClose(); render(); });
 const SCOPE_TXT = {own: "your own", team: "your team's", teams: "your teams'", all: "all"};
 function render(){
   const pv = ACCESS && ACCESS.preview;
