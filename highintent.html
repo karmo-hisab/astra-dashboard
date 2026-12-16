@@ -1246,11 +1246,11 @@ document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id
 
 /* ---------- Data: saved copy shown instantly for up to 30 minutes, refreshed quietly after 5 ---------- */
 let staleHI = false;
-function sharedHI(){
+async function sharedHI(){
   try{
-    const c = JSON.parse(sessionStorage.getItem("hk_hi") || "null");
-    if (!c || Date.now() - c.at > 30 * 60000) return null;
-    staleHI = Date.now() - c.at > 5 * 60000;
+    const c = window.hkCache ? await hkCache.get("hk_hi", 30 * 60000) : null;   // saved in IndexedDB (too big for sessionStorage)
+    if (!c) return null;
+    staleHI = false;                                   // High Intent changes once a day: use the saved copy for 30 minutes
     return c;
   }catch(_){ return null; }
 }
@@ -1258,7 +1258,7 @@ async function fetchHI(useShared){
   if (!tokenOk(idToken)){ const e = new Error("sign-in expired"); e.auth = true; throw e; }
   staleHI = false;
   const viewAs = previewEmail();
-  const sh = useShared && !viewAs ? sharedHI() : null;
+  const sh = useShared && !viewAs ? await sharedHI() : null;
   let gz = sh ? sh.gz : null, access = sh ? sh.access || null : null;
   if (!gz){
     const res = await fetch(API_URL, {method:"POST", body: JSON.stringify({token: idToken, what: "highIntent", fresh: forceFresh, viewAs: viewAs || undefined})});
@@ -1267,7 +1267,7 @@ async function fetchHI(useShared){
     const j = await res.json();
     if (!j.ok){ const e = new Error(j.message || "service error"); if (j.error === "auth") e.auth = true; throw e; }
     gz = j.gz; access = j.access || null;
-    if (!viewAs) try{ sessionStorage.setItem("hk_hi", JSON.stringify({at: Date.now(), gz, access})); }catch(_){}
+    if (!viewAs && window.hkCache) hkCache.set("hk_hi", {at: Date.now(), gz, access});
   }
   const data = JSON.parse(await gunzipBase64(gz));
   ACCESS = access;
@@ -1440,7 +1440,7 @@ const AUD_CLS = ["ok", "neutral", "wait", "bad", "wait"];        // Follow up do
 async function loadAudits(isBackground){
   try{
     let c = null;
-    try{ c = JSON.parse(sessionStorage.getItem("hk_au2") || "null"); if (c && (Date.now() - c.at > 5 * 60000 || isBackground || audFresh)) c = null; }catch(_){ c = null; }
+    try{ c = JSON.parse(sessionStorage.getItem("hk_au2") || "null"); if (c && (Date.now() - c.at > 15 * 60000 || isBackground || audFresh)) c = null; }catch(_){ c = null; }
     if (!c){
       if (!tokenOk(idToken)) return;
       const res = await fetch(API_URL, {method: "POST", body: JSON.stringify({token: idToken, what: "audits", fresh: audFresh})});

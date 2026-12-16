@@ -1244,7 +1244,7 @@ async function fetchLF(useShared){
   if (!tokenOk(idToken)){ const e = new Error("sign-in expired"); e.auth = true; throw e; }
   staleLF = false;
   let c = null;
-  if (useShared) try{ c = JSON.parse(sessionStorage.getItem("hk_lf") || "null"); if (c && Date.now() - c.at > 30 * 60000) c = null; if (c) staleLF = Date.now() - c.at > 5 * 60000; }catch(_){ c = null; }
+  if (useShared) try{ c = window.hkCache ? await hkCache.get("hk_lf", 30 * 60000) : null; staleLF = false; }catch(_){ c = null; }   // lead inflow changes once a day
   if (!c){
     const res = await fetch(API_URL, {method:"POST", body: JSON.stringify({token: idToken, what: "inflow", fresh: forceFresh})});
     forceFresh = false;
@@ -1252,7 +1252,7 @@ async function fetchLF(useShared){
     const j = await res.json();
     if (!j.ok){ const e = new Error(j.message || "service error"); if (j.error === "auth") e.auth = true; throw e; }
     c = {at: Date.now(), gz: j.gz || "", access: j.access || null, denied: !!j.denied};
-    try{ sessionStorage.setItem("hk_lf", JSON.stringify(c)); }catch(_){}
+    if (window.hkCache) hkCache.set("hk_lf", c);
   }
   ACCESS = c.access;
   if (c.denied) return {denied: true};

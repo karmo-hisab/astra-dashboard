@@ -1,3 +1,38 @@
+/* Karmo cache: big page data (High Intent, Conversions, Applications, Lead Inflow, audits) is saved in the browser's
+   IndexedDB, which has no 5 MB limit (the quick "sessionStorage" refused High Intent). Saved per signed-in person,
+   read only when younger than the page asks for, and wiped on Sign out. */
+window.hkCache = (function(){
+  var dbp = null;
+  function db(){
+    if (!dbp) dbp = new Promise(function(ok, no){
+      try{ var r = indexedDB.open("hk_cache", 1);
+        r.onupgradeneeded = function(){ r.result.createObjectStore("kv"); };
+        r.onsuccess = function(){ ok(r.result); }; r.onerror = function(){ no(r.error); };
+      }catch(e){ no(e); } });
+    return dbp;
+  }
+  function who(){
+    try{ var t = localStorage.getItem("hk_token"); return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))).email || ""; }catch(e){ return ""; }
+  }
+  function run(mode, fn){
+    return db().then(function(d){ return new Promise(function(ok, no){
+      var t = d.transaction("kv", mode), r = fn(t.objectStore("kv"));
+      t.oncomplete = function(){ ok(r && r.result); }; t.onerror = function(){ no(t.error); }; t.onabort = function(){ no(t.error); };
+    }); });
+  }
+  return {
+    /* the saved object (with its own .at) when it belongs to this person and is younger than maxMs; else null */
+    get: function(k, maxMs){
+      return run("readonly", function(s){ return s.get(k); }).then(function(v){
+        if (!v || !v.who || v.who !== who() || !v.val || (maxMs && Date.now() - (v.val.at || 0) > maxMs)) return null;
+        return v.val; }).catch(function(){ return null; });
+    },
+    set: function(k, val){ return run("readwrite", function(s){ return s.put({who: who(), val: val}, k); }).catch(function(){}); },
+    clear: function(){ return run("readwrite", function(s){ return s.clear(); }).catch(function(){}); }
+  };
+})();
+document.addEventListener("click", function(e){ if (e.target.closest && e.target.closest("#signOutBtn")) window.hkCache.clear(); }, true);
+
 /* Karmo Ka HisabKitab: ONE menu for every page.
    To add or rename a page, edit ONLY the MENU list below and upload this file.
    Every page loads this file right after its menu, so a page uploaded with an older menu still shows the full one. */

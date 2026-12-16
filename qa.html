@@ -1459,12 +1459,12 @@ async function loadHIMap(){
   if (HIMAP || hiLoading) return; hiLoading = true;
   try{
     let gz = null;
-    try{ const c = JSON.parse(sessionStorage.getItem("hk_hi") || "null"); if (c && Date.now() - c.at < 30 * 60000) gz = c.gz; }catch(_){}
+    try{ const c = window.hkCache ? await hkCache.get("hk_hi", 30 * 60000) : null; if (c) gz = c.gz; }catch(_){}
     if (!gz){
       const j = await api({what: "highIntent"});
       if (!j.ok || !j.gz) throw new Error(j.message || "no data");
       gz = j.gz;
-      try{ sessionStorage.setItem("hk_hi", JSON.stringify({at: Date.now(), gz, access: j.access || null})); }catch(_){}
+      if (window.hkCache) hkCache.set("hk_hi", {at: Date.now(), gz, access: j.access || null});
     }
     const d = JSON.parse(await gunzipBase64(gz)), F = d.fields, ik = F.indexOf("k"), ic = F.indexOf("channel"), ip = F.indexOf("publisher");
     const m = new Map();

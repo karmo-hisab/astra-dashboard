@@ -1191,13 +1191,13 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "pvEmail"){ e.preventDefault(); $("pvGo").click(); } });
 
-/* Saved copy shown instantly for up to 30 minutes; refreshed quietly once older than 5 minutes */
+/* Saved copy shown instantly for up to 30 minutes; refreshed quietly once older than 15 minutes */
 let staleApps = false;
-function sharedApps(){
+async function sharedApps(){
   try{
-    const c = JSON.parse(sessionStorage.getItem("hk_apps") || "null");
-    if (!c || Date.now() - c.at > 30 * 60000 || !c.access) return null;   // copies from before access control: fetch fresh
-    staleApps = Date.now() - c.at > 5 * 60000;
+    const c = window.hkCache ? await hkCache.get("hk_apps", 30 * 60000) : null;   // saved in IndexedDB (no 5 MB limit)
+    if (!c || !c.access) return null;
+    staleApps = Date.now() - c.at > 15 * 60000;
     return c;
   }catch(_){ return null; }
 }
@@ -1205,7 +1205,7 @@ async function fetchApps(useShared){
   if (!tokenOk(idToken)){ const e = new Error("sign-in expired"); e.auth = true; throw e; }
   staleApps = false;
   const viewAs = previewEmail();
-  const sh = useShared && !viewAs ? sharedApps() : null;
+  const sh = useShared && !viewAs ? await sharedApps() : null;
   let gz = sh ? sh.gz : null, me = sh ? sh.me || "" : "", access = sh ? sh.access || null : null;
   if (!gz){
     const res = await fetch(API_URL, {method:"POST", body: JSON.stringify({token: idToken, what: "apps", fresh: forceFresh, viewAs: viewAs || undefined})});
@@ -1214,7 +1214,7 @@ async function fetchApps(useShared){
     const j = await res.json();
     if (!j.ok){ const e = new Error(j.message || "service error"); if (j.error === "auth") e.auth = true; throw e; }
     gz = j.gz; me = j.me || ""; access = j.access || null;          // me = signed-in person's UID; access = what they may see
-    if (!viewAs) try{ sessionStorage.setItem("hk_apps", JSON.stringify({at: Date.now(), gz, me, access})); }catch(_){}
+    if (!viewAs && window.hkCache) hkCache.set("hk_apps", {at: Date.now(), gz, me, access});
   }
   const data = JSON.parse(await gunzipBase64(gz));
   data.me = me; ACCESS = access;
