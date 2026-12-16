@@ -1503,12 +1503,32 @@ $("csvBtn").addEventListener("click", () => {
   if (!CV) return;
   const M = monthCalc($("cvMonth").value), out = [];
   out.push([ymLabel(M.ym) + " targets (counted up to " + (M.upto ? dLong(M.upto) : "-") + ")"]);
-  out.push(["Coordinator", "Target", "Achieved", "% achieved", "Pending", "Should be", "Status", "Week 1", "Week 1 target", "Week 2", "Week 2 target", "Week 3", "Week 3 target", "Week 4", "Week 4 target", "Admissions"]);
-  M.list.filter(r => r.target !== null || r.a > 0).forEach(r => {
-    const st = statusOf(r, M), exp = r.target !== null ? Math.round(r.target * M.elapsed / M.n) : "";
-    out.push([r.name, r.target ?? "", r.a, r.target ? pctS(pctN(r.a, r.target)) : "", r.target !== null ? Math.max(0, r.target - r.a) : "", exp, st.txt]
-      .concat([0, 1, 2, 3].flatMap(w => [r.wa[w], weekTarget(r, w) ?? ""])).concat([r.m]));
+  /* Same rows, same order and same figures as the target table on screen */
+  const admin = !!(ACCESS && ACCESS.admin), daysLeft = Math.max(0, M.n - M.elapsed);
+  const SK = {name: r => r.name.toLowerCase(), target: r => r.target, e: r => r.e, pct: r => r.target ? r.e / r.target : null,
+    should: r => shouldBy(r, M), spct: r => { const x = shouldBy(r, M); return x ? r.e / x : null; }, gap: r => r.target !== null ? r.e - shouldBy(r, M) : null,
+    need: r => r.target !== null && daysLeft ? Math.max(0, r.target - r.e) / daysLeft : null};
+  const f = SK[TSORT.key] || SK.pct;
+  const rows = M.list.filter(r => (r.target !== null || r.aAll > 0) && (admin || !isBucket(r.name))).sort((x, y) => {
+    if (isBucket(x.name) !== isBucket(y.name)) return isBucket(x.name) ? 1 : -1;
+    const a = f(x), b = f(y);
+    if (a === null || b === null) return a === b ? x.name.localeCompare(y.name) : a === null ? 1 : -1;
+    return (a < b ? -1 : a > b ? 1 : 0) * TSORT.dir || x.name.localeCompare(y.name);
   });
+  out.push(["Coordinator", "Approval %", "Month target", "Achieved (approved + pending x approval %)", "Approved (Hits)", "Likely from pending", "Pending verification", "% of month target", "Should be at", "% achieved (of should be at)", "Gap (achieved - should be)", "Needed per day", "Week 1", "Week 1 target", "Week 2", "Week 2 target", "Week 3", "Week 3 target", "Week 4", "Week 4 target", "Admissions (Hits)"]);
+  const csvLine = (name, rate, T, E, A, W, S, wk, adm) => {
+    const left = T !== null ? Math.max(0, T - E) : null;
+    return [name, rate, T ?? "", E, A, E - A, W, T ? pctS(pctN(E, T)) : "", S ?? "", S ? pctS(pctN(E, S)) : "", T !== null && S !== null ? E - S : "",
+      left && daysLeft ? Math.ceil(left / daysLeft) : left === 0 ? 0 : ""].concat(wk).concat([adm]);
+  };
+  rows.forEach(r => out.push(csvLine(r.name, pctS(pctN(r.rate, 1)) + (r.rateOwn ? "" : " (all teams)"), r.target, r.e, r.a, r.wait, shouldBy(r, M),
+    [0, 1, 2, 3].flatMap(w => [M.dayNo >= w * 7 + 1 ? r.we[w] : "", weekTarget(r, w) ?? ""]), r.m)));
+  if (admin && rows.length > 1){
+    const real = rows.filter(r => !isBucket(r.name)), sum = g => real.reduce((s, r) => s + (g(r) || 0), 0);
+    const T = rows.reduce((s, r) => s + (r.target || 0), 0) || null;
+    out.push(csvLine("Total", "", T, sum(r => r.e), sum(r => r.a), sum(r => r.wait), T ? sum(r => r.target !== null ? shouldBy(r, M) : 0) : null,
+      [0, 1, 2, 3].flatMap(w => [M.dayNo >= w * 7 + 1 ? sum(r => r.we[w]) : "", T ? sum(r => weekTarget(r, w)) : ""]), sum(r => r.m)));
+  }
   out.push([]);
   const dates = []; for (let i = 0; i < M.dayNo; i++) dates.push(dStr(dUTC(M.upto) - i * DAYMS));
   ["Arrow claims (applications)", "Brahmastra claims (admissions)"].forEach((word, ix) => {
