@@ -887,12 +887,42 @@ table.qat td code{font:12px ui-monospace,Menlo,Consolas,monospace;word-break:bre
 table.qat td.col{font-weight:600;white-space:nowrap}
 .qastats{grid-template-columns:repeat(4,1fr)!important}
 @media (max-width: 720px){ .qastats{grid-template-columns:1fr 1fr!important} }
+/* Call quality: one colour per measure */
+:root{--c-call:#2563EB;--c-wrap:#D97706;--c-ring:#7C3AED;--c-cut:#DC2626;--t-call:rgba(37,99,235,.07);--t-wrap:rgba(217,119,6,.08);--t-ring:rgba(124,58,237,.07);--t-cut:rgba(220,38,38,.07)}
 .cqstats{grid-template-columns:repeat(5,1fr)!important}
-@media (max-width: 720px){ .cqstats{grid-template-columns:1fr 1fr!important} }
-table.cqt tr.coord th{text-align:left}
-table.cqt tr.tlrow th,table.cqt tr.tlrow td{background:var(--line-2);font-weight:700}
-table.cqt th.cn.ind{padding-left:24px;font-weight:500}
-table.cqt td.bad{color:var(--bad);font-weight:700}
+@media (max-width: 900px){ .cqstats{grid-template-columns:1fr 1fr!important} }
+.stat.k-call{box-shadow:inset 0 3px 0 var(--c-call)} .stat.k-call h2 .ic,.stat.k-call .big{color:var(--c-call)}
+.stat.k-tot{box-shadow:inset 0 3px 0 var(--navy-2)}
+.stat.k-wrap{box-shadow:inset 0 3px 0 var(--c-wrap)} .stat.k-wrap h2 .ic,.stat.k-wrap .big{color:var(--c-wrap)}
+.stat.k-ring{box-shadow:inset 0 3px 0 var(--c-ring)} .stat.k-ring h2 .ic,.stat.k-ring .big{color:var(--c-ring)}
+.stat.k-cut{box-shadow:inset 0 3px 0 var(--c-cut)} .stat.k-cut h2 .ic,.stat.k-cut .big{color:var(--c-cut)}
+table.cqt thead tr.grp th{font-size:12px;letter-spacing:.06em;padding:7px 8px;border-bottom:none}
+table.cqt thead th.h-call{background:var(--c-call)} table.cqt thead th.h-wrap{background:var(--c-wrap)}
+table.cqt thead th.h-ring{background:var(--c-ring)} table.cqt thead th.h-cut{background:var(--c-cut)}
+table.cqt thead tr.sub th.h-call{background:#1D4ED8} table.cqt thead tr.sub th.h-wrap{background:#B45309}
+table.cqt thead tr.sub th.h-ring{background:#6D28D9} table.cqt thead tr.sub th.h-cut{background:#B91C1C}
+table.cqt thead tr + tr th{top:30px}
+table.cqt td.g-call{background:var(--t-call)} table.cqt td.g-wrap{background:var(--t-wrap)}
+table.cqt td.g-ring{background:var(--t-ring)} table.cqt td.g-cut{background:var(--t-cut)}
+table.cqt td.gs,table.cqt th.gs{border-left:2px solid var(--line)!important}
+table.cqt td.g-call b{color:var(--c-call)}
+.pill{display:inline-block;min-width:44px;padding:2px 8px;border-radius:999px;font-weight:700;font-size:12.5px}
+.pill.ok{background:rgba(22,163,74,.14);color:#15803D} .pill.mid{background:rgba(217,119,6,.16);color:#B45309} .pill.hi{background:rgba(220,38,38,.15);color:#B91C1C} .pill.na{color:var(--faint)}
+:root[data-theme="dark"] .pill.ok{color:#4ADE80} :root[data-theme="dark"] .pill.mid{color:#FBBF24} :root[data-theme="dark"] .pill.hi{color:#F87171}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .pill.ok{color:#4ADE80} :root:not([data-theme="light"]) .pill.mid{color:#FBBF24} :root:not([data-theme="light"]) .pill.hi{color:#F87171} }
+table.cqt tbody tr.lv0 th.cn,table.cqt tbody tr.lv0 td{font-weight:700;border-top:2px solid var(--line)}
+table.cqt tbody tr.lv0 th.cn{font-size:14px}
+table.cqt tbody tr.lv1 th.cn{padding-left:30px;font-weight:600}
+table.cqt tbody tr.lv2 th.cn{padding-left:56px;font-weight:500}
+table.cqt tbody tr.lv2 th.cn,table.cqt tbody tr.lv2 td{font-size:12.5px}
+table.cqt tbody tr.clk{cursor:pointer}
+table.cqt tbody tr.clk:hover th,table.cqt tbody tr.clk:hover td{filter:brightness(.97)}
+.tw{display:inline-flex;width:18px;height:18px;align-items:center;justify-content:center;margin-right:6px;border-radius:4px;background:var(--neutral-bg);font-size:11px;color:var(--muted);transition:transform .15s}
+tr.open .tw{transform:rotate(90deg)}
+.cqbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px}
+.cqlegend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted)}
+.cqlegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+table.cqt tr.gt th,table.cqt tr.gt td{background:var(--line)!important;font-weight:800}
 </style>
 <script>
   /* Google's sign-in library may finish loading before the page code; start it whenever both are ready */
@@ -1002,30 +1032,43 @@ table.cqt td.bad{color:var(--bad);font-weight:700}
   <div id="accessNote"></div>
 
   <div id="cqMain" hidden>
+  <section class="panel filterpanel" aria-label="Filters">
+    <div class="filterhead">
+      <h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-filter"/></svg>Filters</h2>
+      <button class="linkbtn" id="resetBtn" type="button">Clear all</button>
+    </div>
+    <div class="tfilters six main">
+      <label class="f">Coordinator<select id="fCoord"></select></label>
+      <label class="f">Team leader<select id="fTeam"></select></label>
+      <label class="f">Counselor<select id="fPerson"></select></label>
+      <label class="f">Counselor type<select id="fSim"><option value="">All</option><option value="SIM">SIM</option><option value="Normal">Normal</option></select></label>
+      <label class="f">Period<select id="fPeriod"><option value="last">Latest day</option><option value="7d">Last 7 days</option><option value="month">This month</option><option value="30d">Last 30 days</option><option value="all">All days</option><option value="custom">Custom dates…</option></select></label>
+      <label class="f" id="pFromWrap" hidden>From<input id="pFrom" type="date"></label>
+      <label class="f" id="pToWrap" hidden>To<input id="pTo" type="date"></label>
+    </div>
+  </section>
+
   <section class="stats cvstats cqstats" aria-label="Call quality summary">
-    <div class="stat ok"><h2><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg>Calls handled</h2><div class="big" id="kCon">–</div><div class="sub" id="kConS">connected calls</div></div>
-    <div class="stat tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-total"/></svg>Total calls</h2><div class="big" id="kTot">–</div><div class="sub" id="kTotS">&nbsp;</div></div>
-    <div class="stat wait"><h2><svg class="ic" aria-hidden="true"><use href="#i-pending"/></svg>Wrap timeout</h2><div class="big" id="kWrap">–</div><div class="sub" id="kWrapS">&nbsp;</div></div>
-    <div class="stat wait"><h2><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg>Ringing over 5 sec</h2><div class="big" id="kRing">–</div><div class="sub" id="kRingS">&nbsp;</div></div>
-    <div class="stat bad"><h2><svg class="ic" aria-hidden="true"><use href="#i-miss"/></svg>Cut by counselor</h2><div class="big" id="kHang">–</div><div class="sub" id="kHangS">&nbsp;</div></div>
+    <div class="stat k-call"><h2><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg>Calls handled</h2><div class="big" id="kCon">–</div><div class="sub" id="kConS">connected calls</div></div>
+    <div class="stat k-tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-total"/></svg>Total calls</h2><div class="big" id="kTot">–</div><div class="sub" id="kTotS">&nbsp;</div></div>
+    <div class="stat k-wrap"><h2><svg class="ic" aria-hidden="true"><use href="#i-pending"/></svg>Wrap timeout</h2><div class="big" id="kWrap">–</div><div class="sub" id="kWrapS">&nbsp;</div></div>
+    <div class="stat k-ring"><h2><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg>Ringing over 5 sec</h2><div class="big" id="kRing">–</div><div class="sub" id="kRingS">&nbsp;</div></div>
+    <div class="stat k-cut"><h2><svg class="ic" aria-hidden="true"><use href="#i-miss"/></svg>Cut by counselor</h2><div class="big" id="kHang">–</div><div class="sub" id="kHangS">&nbsp;</div></div>
   </section>
 
   <section class="panel cvpanel" aria-labelledby="cqTitle">
     <div class="cvhead">
-      <h2 class="section-title" id="cqTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-people"/></svg>Counselor call quality</h2>
-      <span class="cvctl"><button type="button" class="csvbtn" id="cqUpdate" hidden>⟳ Update now</button><button type="button" class="csvbtn" id="cqPdf">⬇ Download PDF</button><button type="button" class="csvbtn" id="cqXls">⬇ Download Excel</button></span>
+      <h2 class="section-title" id="cqTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-people"/></svg>Team call quality</h2>
+      <span class="cvctl"><button type="button" class="csvbtn" id="cqUpdate" hidden>⟳ Update now</button><button type="button" class="csvbtn" id="cqPdf">⬇ PDF</button><button type="button" class="csvbtn" id="cqXls">⬇ Excel</button></span>
     </div>
-    <p class="tip" id="cqNote">From the Ameyo call report. <b>Calls handled</b> = System Disposition CONNECTED. <b>Wrap timeout</b> = Disposition Code wrap.timeout. <b>Ringing over 5 sec</b> = User Ringing Time above 5 seconds. <b>Cut by counselor</b> = connected calls with Hangup Details AGENT_HANGUP. Wrap timeout and cut by counselor are shown as % of calls handled; ringing as % of total calls. Calls no counselor took (missed, IVR, failed auto-dials) are not counted.</p>
     <div id="cqMsg" aria-live="polite"></div>
-    <div class="cvtop csf">
-      <label class="f inline">From<input type="date" id="cqFrom"></label>
-      <label class="f inline">to<input type="date" id="cqTo"></label>
-      <label class="f inline">Coordinator<select id="cqCoord"><option value="">All coordinators</option></select></label>
-      <label class="f inline">Team Leader<select id="cqTl"><option value="">All team leaders</option></select></label>
-      <label class="f inline">Search counselor<input type="search" id="cqQ" placeholder="Name or UID"></label>
-    </div>
     <p class="cstitle" id="cqHead"></p>
-    <div class="cvwrap cswrap"><table class="cvt cst cqt" id="cqTable"></table></div>
+    <div class="cqbar">
+      <div class="cqlegend"><span><i style="background:var(--c-call)"></i>Calls handled = connected</span><span><i style="background:var(--c-wrap)"></i>Wrap timeout (% of handled)</span><span><i style="background:var(--c-ring)"></i>Ringing over 5 sec (% of total)</span><span><i style="background:var(--c-cut)"></i>Cut by counselor (% of handled)</span><span><span class="pill ok">Good</span> <span class="pill mid">Watch</span> <span class="pill hi">High</span></span></div>
+      <span><button type="button" class="linkbtn" id="cqExpand">Expand all</button> · <button type="button" class="linkbtn" id="cqCollapse">Collapse all</button></span>
+    </div>
+    <div class="cvwrap cswrap"><table class="cvt cqt" id="cqTable"></table></div>
+    <p class="tip" style="margin-top:10px">The team row is the team's total. Inside it every person is shown on their own: a team leader's row shows only their own calls, and the counselors under them are listed separately (click to open). From the Ameyo call report: <b>Calls handled</b> = System Disposition CONNECTED · <b>Wrap timeout</b> = Disposition Code wrap.timeout · <b>Ringing over 5 sec</b> = User Ringing Time above 5 seconds · <b>Cut by counselor</b> = connected calls with Hangup Details AGENT_HANGUP. Calls no counselor took (missed, IVR, failed auto-dials) are not counted.</p>
   </section>
   </div>
 
@@ -1128,25 +1171,105 @@ async function api(body){
   if (!j.ok && j.error === "auth"){ const e = new Error(j.message || "sign-in"); e.auth = true; throw e; }
   return j;
 }
+/* ================== Multi-select dropdowns ==================
+   A filter <select> becomes a checkbox list (search, Select all, Clear). The original <select> stays in the page,
+   switched to "multiple" and hidden, so the page keeps building its options and counts as before.
+   msVals(id) = chosen values ([] = All); msHas(id, v) = passes the filter; msSet(id, values) = choose. */
+const MS = {};
+function msVals(id){ const s = typeof id === "string" ? $(id) : id; return s ? [...s.options].filter(o => o.selected && o.value !== "").map(o => o.value) : []; }
+function msHas(id, v){ const a = msVals(id); return !a.length || a.includes(v); }
+function msSet(id, vals){
+  const s = typeof id === "string" ? $(id) : id; if (!s) return;
+  const want = new Set((Array.isArray(vals) ? vals : [vals]).filter(v => v !== "" && v !== null && v !== undefined));
+  for (const o of s.options) o.selected = o.value !== "" && want.has(o.value);
+  msText(s);
+}
+function msText(s){
+  const m = MS[s.id]; if (!m) return;
+  const sel = [...s.options].filter(o => o.selected && o.value !== "");
+  const clean = o => o.textContent.replace(/\s*\(\d[\d,]*\)\s*$/, "").replace(/\s·\sCoach:.*$/, "");
+  m.text.textContent = !sel.length ? (s.options[0] && s.options[0].value === "" ? s.options[0].textContent : "All") : sel.length === 1 ? clean(sel[0]) : clean(sel[0]) + " +" + (sel.length - 1);
+  m.btn.classList.toggle("on", sel.length > 0);
+  m.btn.title = sel.length > 1 ? sel.map(clean).join(", ") : "";
+  if (m.open) msList(s);
+}
+function msList(s){
+  const m = MS[s.id], q = m.search.value.trim().toLowerCase();
+  const opts = [...s.options].filter(o => o.value !== "" && (!q || o.textContent.toLowerCase().includes(q)));
+  // "Name · Coach: X (12)" -> name, coach in small text below, count small and grey on the right
+  const parts = t => { const m = String(t).match(/^(.*?)(?:\s·\sCoach:\s(.*?))?(?:\s\((\d[\d,]*)\))?$/) || []; return {name: m[1] || t, coach: m[2] || "", n: m[3] || ""}; };
+  m.list.innerHTML = opts.length ? opts.map(o => { const p = parts(o.textContent);
+    return '<label class="ms-opt' + (o.disabled && !o.selected ? " dim" : "") + '"><input type="checkbox" value="' + esc(o.value) + '"' +
+      (o.selected ? " checked" : "") + (o.disabled && !o.selected ? " disabled" : "") + '><span class="ms-lab"><span>' + esc(p.name) + '</span>' +
+      (p.coach ? '<small class="ms-coach">Coach: ' + esc(p.coach) + '</small>' : "") + '</span>' + (p.n ? '<small class="ms-n">' + esc(p.n) + '</small>' : "") + '</label>'; }).join("")
+    : '<div class="ms-none">No matches</div>';
+  m.search.parentNode.hidden = s.options.length <= 8;
+}
+function msFire(s){ msText(s); s.dispatchEvent(new Event("change", {bubbles: true})); }
+function msClose(except){ for (const id in MS){ const m = MS[id]; if (m.open && m !== except){ m.open = false; m.panel.hidden = true; m.btn.setAttribute("aria-expanded", "false"); } } }
+function msEnhance(id){
+  const s = $(id); if (!s || MS[id]) return;
+  const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  s.multiple = true; s.classList.add("ms-native"); s.tabIndex = -1; s.setAttribute("aria-hidden", "true");
+  Object.defineProperty(s, "value", {configurable: true, get(){ const v = msVals(s); return v.length ? v[0] : ""; },
+    set(v){ desc.set.call(s, v); if (v === "" || v === null) for (const o of s.options) o.selected = false; msText(s); }});
+  const box = document.createElement("div"); box.className = "ms";
+  s.parentNode.insertBefore(box, s); box.appendChild(s);
+  box.insertAdjacentHTML("beforeend", '<button type="button" class="ms-btn" aria-haspopup="true" aria-expanded="false"><span class="ms-text">All</span></button>' +
+    '<div class="ms-panel" hidden><div class="ms-search"><input type="search" placeholder="Search…" aria-label="Search options"></div>' +
+    '<div class="ms-acts"><button type="button" data-ms="all">Select all</button><button type="button" data-ms="none">Clear</button></div><div class="ms-list" role="group"></div></div>');
+  const m = MS[id] = {box, btn: box.querySelector(".ms-btn"), text: box.querySelector(".ms-text"), panel: box.querySelector(".ms-panel"),
+                      list: box.querySelector(".ms-list"), search: box.querySelector(".ms-search input"), open: false};
+  const lab = s.closest("label"); if (lab){ const t = (lab.childNodes[0] && lab.childNodes[0].textContent || "").trim(); if (t) m.btn.setAttribute("aria-label", t + ": choose one or more"); }
+  m.btn.addEventListener("click", e => { e.preventDefault(); const open = !m.open; msClose(); m.open = open; m.panel.hidden = !open; m.btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open){ m.search.value = ""; msList(s); if (!m.search.parentNode.hidden) m.search.focus(); } });
+  m.search.addEventListener("input", () => msList(s));
+  m.list.addEventListener("change", e => { const c = e.target.closest("input[type=checkbox]"); if (!c) return;
+    for (const o of s.options) if (o.value === c.value) o.selected = c.checked;
+    if (s.options[0] && s.options[0].value === "") s.options[0].selected = false;
+    msFire(s); });
+  m.panel.querySelector(".ms-acts").addEventListener("click", e => { const b = e.target.closest("button[data-ms]"); if (!b) return;
+    const q = m.search.value.trim().toLowerCase();
+    for (const o of s.options){ if (o.value === "") { o.selected = false; continue; }
+      if (b.dataset.ms === "none") o.selected = false;
+      else if ((!q || o.textContent.toLowerCase().includes(q)) && !o.disabled) o.selected = true; }
+    msFire(s); });
+  new MutationObserver(() => msText(s)).observe(s, {childList: true, subtree: true, characterData: true, attributes: true});
+  for (const o of s.options) if (o.value === "") o.selected = false;
+  msText(s);
+}
+document.addEventListener("click", e => { if (!e.target.closest(".ms")) msClose(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") msClose(); });
+
 
 /* ---------- Call quality ---------- */
-let CQ = null, CQV = null;
+let CQ = null, CQV = null, W = null;
+const openC = new Set(), openT = new Set();
 const CQ_FROM_DAYS = 120;
 const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-const dLbl = s => { if (!s) return "–"; const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}); };
+const parseDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const dLbl = s => s ? parseDay(s).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}) : "–";
+const teamName = c => c.startsWith("(") ? c : c + " Team";
 async function load(isBackground, update){
   if (!isBackground && !CQ) showNotice("load", "Loading call quality…<div class='bar'><i></i></div>");
   setUpdated(update ? "Updating from the call sheet…" : "Updating…", true); $("refreshBtn").disabled = true; $("cqUpdate").disabled = true;
   try{
-    const from = isoDay(new Date(Date.now() - CQ_FROM_DAYS * 864e5));
-    const j = await api({what: "callQuality", from, update: !!update});
+    const j = await api({what: "callQuality", from: isoDay(new Date(Date.now() - CQ_FROM_DAYS * 864e5)), update: !!update});
     if (!j.ok){
       if (j.error === "noaccess"){ showNotice("", ""); $("cqMain").hidden = true; $("accessNote").innerHTML = '<div class="accnote">🔒 ' + esc(j.message || "This page is not open yet.") + '</div>'; setUpdated("–", false); return; }
       throw new Error(j.message || "service error");
     }
-    const first = !CQ; CQ = j; showNotice("", ""); $("accessNote").innerHTML = ""; $("cqMain").hidden = false;
-    $("cqUpdate").hidden = !j.canUpdate;
-    if (first || update){ const last = j.days[j.days.length - 1] || ""; if (first && last){ $("cqFrom").value = last; $("cqTo").value = last; } }
+    CQ = j; W = new Map(); const names = new Map(), tlOf = new Set();
+    (j.roster || []).forEach(r => { names.set(String(r[0]), r[1]); if (r[4] && String(r[4]) !== String(r[0])) tlOf.add(String(r[4])); });
+    (j.roster || []).forEach(r => {
+      const uid = String(r[0]), role = String(r[2] || ""), tlUid = String(r[4] || "");
+      const isTL = /team\s*lead|^tl\b/i.test(role) || tlOf.has(uid) || tlUid === uid;
+      const isCo = !isTL && /coordinat/i.test(role);
+      W.set(uid, {name: r[1], coord: r[3] || "", role: isTL ? "Team Leader" : isCo ? "Coordinator" : (role || "Counselor"), isTL, isCo,
+                  tlUid: isTL ? uid : tlUid, tl: isTL ? r[1] : (r[5] || names.get(tlUid) || (tlUid ? "TL " + tlUid : "(No team leader)")),
+                  sim: r[6] === undefined ? null : !!r[6]});
+    });
+    showNotice("", ""); $("accessNote").innerHTML = ""; $("cqMain").hidden = false; $("cqUpdate").hidden = !j.canUpdate;
     if (update) $("cqMsg").innerHTML = '<div class="notice ok">Updated from the call sheet. ' + esc(j.note || "") + '</div>';
     render();
     setUpdated("Calls up to " + dLbl(j.days[j.days.length - 1]) + (j.updated ? " · summary made " + j.updated : ""), false);
@@ -1158,91 +1281,150 @@ async function load(isBackground, update){
 }
 $("cqUpdate").addEventListener("click", () => { $("cqMsg").innerHTML = ""; load(false, true); });
 
-const CQ_COLS = [["days", "Days"], ["total", "Total calls"], ["connected", "Calls handled"], ["perDay", "Handled / day"],
-                 ["wrap", "Wrap timeout"], ["wrapP", "% of handled"], ["ring5", "Ringing > 5 sec"], ["ring5P", "% of total"], ["agentHangup", "Cut by counselor"], ["hangP", "% of handled"]];
-const blank = () => ({total: 0, connected: 0, wrap: 0, ring5: 0, agentHangup: 0, dayset: new Set()});
-function addTo(a, r){ a.total += r[2]; a.connected += r[3]; a.wrap += r[4]; a.ring5 += r[5]; a.agentHangup += r[6]; a.dayset.add(r[0]); }
-function cqCell(k, a){
-  const d = a.dayset.size;
-  if (k === "days") return fmt(d);
-  if (k === "perDay") return d ? fmt(Math.round(a.connected / d)) : "–";
-  if (k === "wrapP") return pct(a.wrap, a.connected);
-  if (k === "ring5P") return pct(a.ring5, a.total);
-  if (k === "hangP") return pct(a.agentHangup, a.connected);
-  return fmt(a[k]);
+/* Period -> [from, to] (ISO days) */
+function period(){
+  const last = CQ.days[CQ.days.length - 1] || isoDay(new Date()), p = $("fPeriod").value || "last", L = parseDay(last);
+  if (p === "custom") return [$("pFrom").value || "", $("pTo").value || ""];
+  if (p === "all") return ["", ""];
+  if (p === "7d") return [isoDay(new Date(L - 6 * 864e5)), last];
+  if (p === "30d") return [isoDay(new Date(L - 29 * 864e5)), last];
+  if (p === "month") return [last.slice(0, 8) + "01", last];
+  return [last, last];
 }
+const who = uid => W.get(uid) || {name: "UID " + uid, coord: "(Not in team structure)", tl: "(Not in team structure)", tlUid: "", role: "", missing: true, sim: null};
+const tag = w => [w.role, w.sim === null || w.sim === undefined ? "" : (w.sim ? "SIM" : "No SIM")].filter(Boolean).join(" · ");
+const blank = () => ({total: 0, connected: 0, wrap: 0, ring5: 0, agentHangup: 0, dayset: new Set()});
+function add(a, b){ a.total += b.total; a.connected += b.connected; a.wrap += b.wrap; a.ring5 += b.ring5; a.agentHangup += b.agentHangup; b.dayset.forEach(d => a.dayset.add(d)); }
+
 function cqBuild(){
-  const W = new Map(), names = new Map();
-  (CQ.roster || []).forEach(r => { W.set(String(r[0]), {name: r[1], role: r[2], coord: r[3] || "", tlUid: String(r[4] || ""), tlName: r[5] || ""}); names.set(String(r[0]), r[1]); });
-  const f = $("cqFrom").value, t = $("cqTo").value, fco = $("cqCoord").value, ftl = $("cqTl").value, q = $("cqQ").value.trim().toLowerCase();
-  const people = new Map(), coOpts = new Set(), tlOpts = new Set();
-  for (const r of CQ.rows){
-    if ((f && r[0] < f) || (t && r[0] > t)) continue;
-    const uid = String(r[1]), w = W.get(uid);
-    const coord = w && w.coord ? w.coord : "(Not in team structure)";
-    const tl = w ? (w.tlName || names.get(w.tlUid) || (w.tlUid ? "TL " + w.tlUid : "(No team leader)")) : "(Not in team structure)";
-    coOpts.add(coord); if (fco && coord !== fco) continue;
-    tlOpts.add(tl); if (ftl && tl !== ftl) continue;
-    const name = w ? w.name : "UID " + uid;
-    if (q && !(name.toLowerCase().includes(q) || uid.includes(q))) continue;
-    if (!people.has(uid)) people.set(uid, Object.assign(blank(), {uid, name, coord, tl}));
-    addTo(people.get(uid), r);
+  const [f, t] = period(), people = new Map();
+  const inRange = CQ.rows.filter(r => !((f && r[0] < f) || (t && r[0] > t)));
+  const opt = {c: new Map(), t: new Map(), p: new Map()};
+  for (const r of inRange){
+    const uid = String(r[1]), w = who(uid), c = w.coord || "(Not in team structure)";
+    opt.c.set(c, (opt.c.get(c) || 0) + r[3]);
+    if (!msHas("fCoord", c)) continue;
+    opt.t.set(w.tl, (opt.t.get(w.tl) || 0) + r[3]);
+    if (!msHas("fTeam", w.tl)) continue;
+    const st = w.sim === null ? "" : w.sim ? "SIM" : "Normal"; if ($("fSim").value && st !== $("fSim").value) continue;
+    opt.p.set(uid, w.name + (w.missing ? "" : " (" + uid + ")"));
+    if (!msHas("fPerson", uid)) continue;
+    if (!people.has(uid)) people.set(uid, Object.assign(blank(), {uid, name: w.name, coord: c, w}));
+    const a = people.get(uid); a.total += r[2]; a.connected += r[3]; a.wrap += r[4]; a.ring5 += r[5]; a.agentHangup += r[6]; a.dayset.add(r[0]);
   }
+  // Team (coordinator) -> team leader (their OWN calls) -> counselors (each on their own). Only the team row is a total.
   const coords = new Map();
   for (const p of people.values()){
-    if (!coords.has(p.coord)) coords.set(p.coord, Object.assign(blank(), {name: p.coord, tls: new Map()}));
-    const c = coords.get(p.coord);
-    if (!c.tls.has(p.tl)) c.tls.set(p.tl, Object.assign(blank(), {name: p.tl, people: []}));
-    const g = c.tls.get(p.tl); g.people.push(p);
-    for (const a of [c, g]){ a.total += p.total; a.connected += p.connected; a.wrap += p.wrap; a.ring5 += p.ring5; a.agentHangup += p.agentHangup; p.dayset.forEach(d => a.dayset.add(d)); }
+    if (!coords.has(p.coord)) coords.set(p.coord, Object.assign(blank(), {name: p.coord, tls: new Map(), own: [], n: 0}));
+    const c = coords.get(p.coord); add(c, p); c.n++;
+    if (p.w.isCo){ c.own.push(p); continue; }
+    const key = p.w.tlUid || "name:" + p.w.tl;
+    if (!c.tls.has(key)) { const tw = W.get(p.w.tlUid); c.tls.set(key, {key, name: tw ? tw.name : p.w.tl, tw: tw || null, uid: p.w.tlUid, self: null, people: [], sort: 0}); }
+    const g = c.tls.get(key); g.sort += p.connected;
+    if (p.w.isTL) g.self = p; else g.people.push(p);
   }
-  const T = blank(); for (const p of people.values()){ T.total += p.total; T.connected += p.connected; T.wrap += p.wrap; T.ring5 += p.ring5; T.agentHangup += p.agentHangup; p.dayset.forEach(d => T.dayset.add(d)); }
-  const list = [...coords.values()].sort((a, b) => (a.name.startsWith("(") - b.name.startsWith("(")) || b.connected - a.connected || a.name.localeCompare(b.name));
-  list.forEach(c => { c.tlList = [...c.tls.values()].sort((a, b) => (a.name.startsWith("(") - b.name.startsWith("(")) || b.connected - a.connected); c.tlList.forEach(g => g.people.sort((a, b) => b.connected - a.connected || a.name.localeCompare(b.name))); });
-  const head = (f || t ? (f === t ? dLbl(f) : dLbl(f) + " – " + dLbl(t)) : "All days") + (fco ? " · " + fco : "") + (ftl ? " · TL " + ftl : "");
-  return {list, T, head, coOpts: [...coOpts].sort(), tlOpts: [...tlOpts].sort(), people: people.size};
+  const T = blank(); for (const p of people.values()) add(T, p);
+  const byName = (a, b) => (a.name.startsWith("(") - b.name.startsWith("(")) || b.connected - a.connected || a.name.localeCompare(b.name);
+  const list = [...coords.values()].sort(byName);
+  list.forEach(c => { c.own.sort(byName); c.tlList = [...c.tls.values()].sort((a, b) => (a.name.startsWith("(") - b.name.startsWith("(")) || b.sort - a.sort || a.name.localeCompare(b.name)); c.tlList.forEach(g => g.people.sort(byName)); });
+  const head = (f || t ? (f === t ? dLbl(f) : dLbl(f) + " – " + dLbl(t)) : "All days") + " · " + people.size + " people";
+  return {list, T, head, opt, people: people.size};
+}
+
+/* thresholds for the % pills: [watch from, high from] */
+const LIM = {wrapP: [5, 10], ring5P: [10, 20], hangP: [20, 30]};
+function pctPill(k, n, d){
+  if (!d) return '<span class="pill na">–</span>';
+  const v = n * 100 / d, [w, h] = LIM[k], cls = v >= h ? "hi" : v >= w ? "mid" : "ok";
+  return '<span class="pill ' + cls + '">' + Math.round(v) + '%</span>';
+}
+const COLS = [
+  {k: "total",   g: "call", t: "Total calls"},
+  {k: "connected", g: "call", t: "Handled"},
+  {k: "perDay",  g: "call", t: "Handled / day"},
+  {k: "wrap",    g: "wrap", t: "Count", gs: 1},
+  {k: "wrapP",   g: "wrap", t: "%"},
+  {k: "ring5",   g: "ring", t: "Count", gs: 1},
+  {k: "ring5P",  g: "ring", t: "%"},
+  {k: "agentHangup", g: "cut", t: "Count", gs: 1},
+  {k: "hangP",   g: "cut", t: "%"}];
+function val(k, a, html){
+  const d = a.dayset.size;
+  if (k === "perDay") return d ? fmt(Math.round(a.connected / d)) : "–";
+  if (k === "wrapP")  return html ? pctPill(k, a.wrap, a.connected) : pct(a.wrap, a.connected);
+  if (k === "ring5P") return html ? pctPill(k, a.ring5, a.total) : pct(a.ring5, a.total);
+  if (k === "hangP")  return html ? pctPill(k, a.agentHangup, a.connected) : pct(a.agentHangup, a.connected);
+  if (k === "connected" && html) return "<b>" + fmt(a[k]) + "</b>";
+  return fmt(a[k]);
+}
+const cells = a => COLS.map(c => '<td class="g-' + c.g + (c.gs ? " gs" : "") + '">' + (a ? val(c.k, a, true) : '<span class="pill na">–</span>') + '</td>').join("");
+
+function fillSelect(id, entries, allText){
+  const s = $(id), keep = new Set(msVals(id));
+  s.innerHTML = '<option value="">' + allText + '</option>' + entries.map(([v, label]) => '<option value="' + esc(v) + '"' + (keep.has(v) ? " selected" : "") + '>' + esc(label) + '</option>').join("");
 }
 function render(){
   if (!CQ) return;
   CQV = cqBuild();
+  const o = CQV.opt;
+  fillSelect("fCoord", [...o.c.entries()].sort((a, b) => b[1] - a[1]).map(([v]) => [v, teamName(v)]), "All teams");
+  fillSelect("fTeam", [...o.t.entries()].sort((a, b) => b[1] - a[1]).map(([v]) => [v, v]), "All team leaders");
+  fillSelect("fPerson", [...o.p.entries()].sort((a, b) => a[1].localeCompare(b[1])), "All counselors");
   const T = CQV.T;
-  $("kCon").textContent = fmt(T.connected); $("kConS").textContent = CQV.people + " counselor" + (CQV.people === 1 ? "" : "s") + (T.dayset.size > 1 ? " · " + T.dayset.size + " days" : "");
+  $("kCon").textContent = fmt(T.connected); $("kConS").textContent = CQV.people + " people" + (T.dayset.size > 1 ? " · " + T.dayset.size + " days" : "");
   $("kTot").textContent = fmt(T.total); $("kTotS").textContent = pct(T.connected, T.total) + " connected";
   $("kWrap").textContent = fmt(T.wrap); $("kWrapS").textContent = pct(T.wrap, T.connected) + " of calls handled";
   $("kRing").textContent = fmt(T.ring5); $("kRingS").textContent = pct(T.ring5, T.total) + " of total calls";
   $("kHang").textContent = fmt(T.agentHangup); $("kHangS").textContent = pct(T.agentHangup, T.connected) + " of calls handled";
-  const fill = (id, opts, all) => { const el = $(id), cur = el.value; el.innerHTML = '<option value="">' + all + '</option>' + opts.map(v => '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + '>' + esc(v) + '</option>').join(""); };
-  fill("cqCoord", CQV.coOpts, "All coordinators"); fill("cqTl", CQV.tlOpts, "All team leaders");
   $("cqHead").textContent = CQV.head;
-  const n = CQ_COLS.length + 1, flag = (k, a) => (k === "wrapP" && a.connected && a.wrap / a.connected >= 0.1) || (k === "hangP" && a.connected && a.agentHangup / a.connected >= 0.3) || (k === "ring5P" && a.total && a.ring5 / a.total >= 0.2);
-  const cells = a => CQ_COLS.map(([k]) => '<td' + (flag(k, a) ? ' class="bad"' : '') + '>' + cqCell(k, a) + '</td>').join("");
-  let h = '<thead><tr><th class="cn">Counsellor</th>' + CQ_COLS.map(c => '<th>' + c[1] + '</th>').join("") + '</tr></thead><tbody>';
-  if (!T.total) h += '<tr><td colspan="' + n + '">' + (CQ.days.length ? "No calls for these filters." : "No call data yet. Paste the Ameyo report in the call sheet, then select Update now.") + '</td></tr>';
+  if (CQV.list.length === 1) openC.add(CQV.list[0].name);
+  let h = '<thead><tr class="grp"><th class="cn" rowspan="2">Team / Team leader / Counselor</th>' +
+    '<th class="h-call" colspan="3">Calls</th><th class="h-wrap gs" colspan="2">Wrap timeout</th><th class="h-ring gs" colspan="2">Ringing &gt; 5 sec</th><th class="h-cut gs" colspan="2">Cut by counselor</th></tr>' +
+    '<tr class="sub">' + COLS.map(c => '<th class="h-' + c.g + (c.gs ? " gs" : "") + '">' + c.t + '</th>').join("") + '</tr></thead><tbody>';
+  if (!T.total) h += '<tr><td colspan="' + (COLS.length + 1) + '">' + (CQ.days.length ? "No calls for these filters." : "No call data yet. Paste the Ameyo report in the call sheet, then select Update now.") + '</td></tr>';
+  const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.w.missing ? "" : p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p) + '</tr>';
   for (const c of CQV.list){
-    h += '<tr class="coord"><th colspan="' + n + '">' + esc(c.name) + ' · ' + fmt(c.connected) + ' calls handled · wrap timeout ' + pct(c.wrap, c.connected) + ' · cut by counselor ' + pct(c.agentHangup, c.connected) + '</th></tr>';
+    const co = openC.has(c.name);
+    h += '<tr class="lv0 clk' + (co ? " open" : "") + '" data-c="' + esc(c.name) + '"><th class="cn"><span class="tw">▶</span>' + esc(teamName(c.name)) + '<small>Team total · ' + c.n + ' people · ' + c.tlList.length + ' team leader' + (c.tlList.length === 1 ? "" : "s") + '</small></th>' + cells(c) + '</tr>';
+    if (!co) continue;
+    for (const p of c.own) h += person(p, 1);
     for (const g of c.tlList){
-      h += '<tr class="tlrow"><th class="cn">TL: ' + esc(g.name) + '<small>' + g.people.length + ' counselor' + (g.people.length === 1 ? "" : "s") + '</small></th>' + cells(g) + '</tr>';
-      for (const p of g.people) h += '<tr><th class="cn ind">' + esc(p.name) + (p.name.startsWith("UID") ? "" : '<small>' + esc(p.uid) + '</small>') + '</th>' + cells(p) + '</tr>';
+      const key = c.name + "|" + g.key, to = openT.has(key), n = g.people.length, tw = g.self ? g.self.w : (g.tw || {role: "Team Leader", sim: null});
+      const sub = [g.uid && !String(g.key).startsWith("name:") ? g.uid : "", tag(Object.assign({}, tw, {role: "Team Leader"})), n ? n + " counselor" + (n === 1 ? "" : "s") + " under" : ""].filter(Boolean).join(" · ");
+      h += '<tr class="lv1' + (n ? " clk" : "") + (to ? " open" : "") + '" data-t="' + esc(key) + '"><th class="cn">' + (n ? '<span class="tw">▶</span>' : '<span class="tw" style="visibility:hidden">▶</span>') + esc(g.name) + '<small>' + esc(sub) + (g.self ? "" : " · no calls of their own") + '</small></th>' + cells(g.self) + '</tr>';
+      if (to) for (const p of g.people) h += person(p, 2);
     }
   }
-  if (T.total) h += '<tr class="gt"><th class="cn">Grand Total</th>' + CQ_COLS.map(([k]) => '<td>' + cqCell(k, T) + '</td>').join("") + '</tr>';
+  if (T.total) h += '<tr class="gt"><th class="cn">Grand Total</th>' + COLS.map(c => '<td class="' + (c.gs ? "gs" : "") + '">' + val(c.k, T, true) + '</td>').join("") + '</tr>';
   $("cqTable").innerHTML = h + '</tbody>';
 }
-["cqFrom", "cqTo", "cqCoord", "cqTl"].forEach(id => $(id).addEventListener("change", render));
-$("cqQ").addEventListener("input", render);
+$("cqTable").addEventListener("click", e => {
+  const tr = e.target.closest("tr.clk"); if (!tr) return;
+  if (tr.dataset.c !== undefined){ const k = tr.dataset.c; openC.has(k) ? openC.delete(k) : openC.add(k); }
+  else { const k = tr.dataset.t; openT.has(k) ? openT.delete(k) : openT.add(k); }
+  render();
+});
+$("cqExpand").addEventListener("click", () => { if (!CQV) return; CQV.list.forEach(c => { openC.add(c.name); c.tlList.forEach(g => openT.add(c.name + "|" + g.key)); }); render(); });
+$("cqCollapse").addEventListener("click", () => { openC.clear(); openT.clear(); render(); });
+["fCoord", "fTeam", "fPerson", "fSim", "pFrom", "pTo"].forEach(id => $(id).addEventListener("change", render));
+$("fPeriod").addEventListener("change", () => { const c = $("fPeriod").value === "custom"; $("pFromWrap").hidden = $("pToWrap").hidden = !c;
+  if (c && !$("pFrom").value){ const [f, t] = [CQ.days[0] || "", CQ.days[CQ.days.length - 1] || ""]; $("pFrom").value = f; $("pTo").value = t; } render(); });
+$("resetBtn").addEventListener("click", () => { ["fCoord", "fTeam", "fPerson"].forEach(id => msSet(id, [])); $("fPeriod").value = "last"; $("fSim").value = ""; $("pFromWrap").hidden = $("pToWrap").hidden = true; openC.clear(); openT.clear(); render(); });
 
-function cqFlat(){
-  const out = [];
+/* PDF / Excel: every level, whatever is expanded on screen */
+function flat(){
+  const out = [], dash = COLS.map(() => "–"), row = (label, a, kind) => out.push({kind, cells: [label].concat(a ? COLS.map(c => val(c.k, a, false)) : dash)});
   for (const c of CQV.list){
-    out.push({coord: true, cells: [c.name].concat(CQ_COLS.map(([k]) => cqCell(k, c)))});
+    row(teamName(c.name) + " (team total)", c, "c");
+    for (const p of c.own) row("   " + p.name + " - " + p.uid + " (" + tag(p.w) + ")", p, "t");
     for (const g of c.tlList){
-      out.push({tl: true, cells: ["TL: " + g.name].concat(CQ_COLS.map(([k]) => cqCell(k, g)))});
-      for (const p of g.people) out.push({cells: ["   " + p.name + (p.name.startsWith("UID") ? "" : " - " + p.uid)].concat(CQ_COLS.map(([k]) => cqCell(k, p)))});
+      row("   TL: " + g.name + (g.self ? "" : " (no calls of their own)"), g.self, "t");
+      for (const p of g.people) row("      " + p.name + (p.w.missing ? "" : " - " + p.uid) + (tag(p.w) ? " (" + tag(p.w) + ")" : ""), p, "p");
     }
   }
-  out.push({tot: true, cells: ["Grand Total"].concat(CQ_COLS.map(([k]) => cqCell(k, CQV.T)))});
-  return out;
+  row("Grand Total", CQV.T, "g"); return out;
 }
+const XHEAD = ["Team / Team leader / Counselor", "Total calls", "Calls handled", "Handled / day", "Wrap timeout", "Wrap timeout %", "Ringing > 5 sec", "Ringing %", "Cut by counselor", "Cut %"];
 function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); }); }
 $("cqPdf").addEventListener("click", async () => {
   if (!CQV || !CQV.T.total) return;
@@ -1250,16 +1432,18 @@ $("cqPdf").addEventListener("click", async () => {
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
-    const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4", orientation: "landscape"}), R = cqFlat();
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.text("Counselor call quality: " + CQV.head, doc.internal.pageSize.getWidth() / 2, 30, {align: "center"});
-    doc.autoTable({startY: 42, head: [["Counsellor"].concat(CQ_COLS.map(c => c[1]))], body: R.map(r => r.cells), theme: "grid",
-      styles: {fontSize: 7.5, textColor: 0, lineColor: 120, lineWidth: 0.4, halign: "center", valign: "middle"}, columnStyles: {0: {halign: "left", cellWidth: 170}},
-      headStyles: {fillColor: [255, 255, 255], textColor: 0, fontStyle: "bold"},
-      didParseCell: x => { if (x.section !== "body") return; const r = R[x.row.index];
-        if (r.coord){ x.cell.styles.fillColor = [203, 213, 225]; x.cell.styles.fontStyle = "bold"; }
-        else if (r.tl){ x.cell.styles.fillColor = [241, 245, 249]; x.cell.styles.fontStyle = "bold"; }
-        if (r.tot) x.cell.styles.fontStyle = "bold"; }});
-    doc.save("Counselor call quality.pdf");
+    const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4", orientation: "landscape"}), R = flat();
+    const GC = [null, [37, 99, 235], [37, 99, 235], [37, 99, 235], [217, 119, 6], [217, 119, 6], [124, 58, 237], [124, 58, 237], [220, 38, 38], [220, 38, 38]];
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.text("Team call quality: " + CQV.head, doc.internal.pageSize.getWidth() / 2, 30, {align: "center"});
+    doc.autoTable({startY: 42, head: [XHEAD], body: R.map(r => r.cells), theme: "grid",
+      styles: {fontSize: 7.5, textColor: 0, lineColor: 150, lineWidth: 0.4, halign: "center", valign: "middle"}, columnStyles: {0: {halign: "left", cellWidth: 190}},
+      headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold"},
+      didParseCell: x => { if (x.section === "head" && GC[x.column.index]) x.cell.styles.fillColor = GC[x.column.index];
+        if (x.section !== "body") return; const r = R[x.row.index];
+        if (r.kind === "c"){ x.cell.styles.fillColor = [203, 213, 225]; x.cell.styles.fontStyle = "bold"; }
+        else if (r.kind === "t"){ x.cell.styles.fillColor = [241, 245, 249]; x.cell.styles.fontStyle = "bold"; }
+        else if (r.kind === "g") x.cell.styles.fontStyle = "bold"; }});
+    doc.save("Team call quality.pdf");
   }catch(e){ alert("Couldn't make the PDF: " + e.message); }
   finally{ btn.disabled = false; btn.textContent = was; }
 });
@@ -1267,11 +1451,12 @@ $("cqXls").addEventListener("click", async () => {
   if (!CQV || !CQV.T.total) return;
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
-    const aoa = [["Counselor call quality: " + CQV.head], [], ["Counsellor"].concat(CQ_COLS.map(c => c[1]))].concat(cqFlat().map(r => r.cells));
-    const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{wch: 38}].concat(CQ_COLS.map(() => ({wch: 14})));
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Call quality"); XLSX.writeFile(wb, "Counselor call quality.xlsx");
+    const ws = XLSX.utils.aoa_to_sheet([["Team call quality: " + CQV.head], [], XHEAD].concat(flat().map(r => r.cells)));
+    ws["!cols"] = [{wch: 42}].concat(XHEAD.slice(1).map(() => ({wch: 14})));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Call quality"); XLSX.writeFile(wb, "Team call quality.xlsx");
   }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
 });
+["fCoord", "fTeam", "fPerson"].forEach(msEnhance);
 
 /* Page name under the title; account menu (initial badge) */
 (function(){
@@ -1284,6 +1469,25 @@ $("cqXls").addEventListener("click", async () => {
   menu.addEventListener("click", e => { if (e.target.closest(".menuitem")) open(false); });
 })();
 
+/* Filters: Hide / Show (remembered per page) */
+(function(){
+  const panel = document.querySelector(".filterpanel"), head = panel && panel.querySelector(".filterhead");
+  if (!head) return;
+  const key = "hk_filters_" + ((location.pathname.split("/").pop() || "index.html").replace(".html", "") || "index");
+  const reset = head.querySelector("#resetBtn");
+  const box = document.createElement("div"); box.className = "fbtns";
+  const btn = document.createElement("button"); btn.type = "button"; btn.className = "ftoggle";
+  btn.setAttribute("aria-expanded", "true");
+  box.appendChild(btn); if (reset) box.appendChild(reset); head.appendChild(box);
+  const set = c => {
+    panel.classList.toggle("fcollapsed", c);
+    btn.setAttribute("aria-expanded", c ? "false" : "true");
+    btn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>' + (c ? "Show filters" : "Hide filters");
+  };
+  let c = false; try{ c = localStorage.getItem(key) === "1"; }catch(_){}
+  set(c);
+  btn.addEventListener("click", () => { c = !panel.classList.contains("fcollapsed"); set(c); try{ localStorage.setItem(key, c ? "1" : "0"); }catch(_){} });
+})();
 
 /* Left menu: highlight the current page, collapse (remembered), slide-out on phones */
 (function(){
