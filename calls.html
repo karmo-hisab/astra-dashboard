@@ -7,7 +7,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Call Quality: Karmo Ka HisabKitab</title>
+<title>Calls Handling: Karmo Ka HisabKitab</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -889,8 +889,8 @@ table.qat td.col{font-weight:600;white-space:nowrap}
 @media (max-width: 720px){ .qastats{grid-template-columns:1fr 1fr!important} }
 /* Call quality: one colour per measure */
 :root{--c-call:#2563EB;--c-wrap:#D97706;--c-ring:#7C3AED;--c-cut:#DC2626;--t-call:rgba(37,99,235,.07);--t-wrap:rgba(217,119,6,.08);--t-ring:rgba(124,58,237,.07);--t-cut:rgba(220,38,38,.07)}
-.cqstats{grid-template-columns:repeat(5,1fr)!important}
-@media (max-width: 900px){ .cqstats{grid-template-columns:1fr 1fr!important} }
+.cqstats{grid-template-columns:repeat(6,1fr)!important}
+@media (max-width: 1200px){ .cqstats{grid-template-columns:repeat(3,1fr)!important} } @media (max-width: 720px){ .cqstats{grid-template-columns:1fr 1fr!important} }
 .stat.k-call{box-shadow:inset 0 3px 0 var(--c-call)} .stat.k-call h2 .ic,.stat.k-call .big{color:var(--c-call)}
 .stat.k-tot{box-shadow:inset 0 3px 0 var(--navy-2)}
 .stat.k-wrap{box-shadow:inset 0 3px 0 var(--c-wrap)} .stat.k-wrap h2 .ic,.stat.k-wrap .big{color:var(--c-wrap)}
@@ -923,6 +923,16 @@ tr.open .tw{transform:rotate(90deg)}
 .cqlegend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted)}
 .cqlegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 table.cqt tr.gt th,table.cqt tr.gt td{background:var(--line)!important;font-weight:800}
+table.cqt thead th.h-base{background:var(--navy-2,#1B2A4A)}
+table.cqt thead th small{margin-top:2px}
+table.cqt td{vertical-align:middle;line-height:1.25}
+table.cqt td .pc{display:block;width:max-content;margin:4px auto 0}
+table.cqt td .pc.na{color:var(--faint)}
+.pill.pl{background:var(--neutral-bg);color:var(--muted)}
+table.cqt thead th{white-space:normal;min-width:78px;max-width:118px;line-height:1.2}
+table.cqt thead th.cn{max-width:none}
+table.cqt th.cn{min-width:250px}
+table.cqt td.g-base{color:var(--muted)}
 </style>
 <script>
   /* Google's sign-in library may finish loading before the page code; start it whenever both are ready */
@@ -989,7 +999,7 @@ table.cqt tr.gt th,table.cqt tr.gt td{background:var(--line)!important;font-weig
     <img src="icon-192.png" alt="" onerror="this.style.display='none'">
     <div class="titles">
       <div class="titlerow">
-        <h1>Karmo Ka HisabKitab<span>Call Quality</span></h1>
+        <h1>Karmo Ka HisabKitab<span>Calls Handling</span></h1>
       </div>
       <div class="subline"><span id="pageName"></span></div>
     </div>
@@ -1019,7 +1029,7 @@ table.cqt tr.gt th,table.cqt tr.gt td{background:var(--line)!important;font-weig
   <div class="gatecard">
     <img src="icon-192.png" alt="" onerror="this.style.display='none'">
     <h2>Karmo Ka HisabKitab</h2>
-    <p>Sign in with your <b>@lpu.co.in</b> Google account to see call quality.</p>
+    <p>Sign in with your <b>@lpu.co.in</b> Google account to see calls handling.</p>
     <div id="gBtn"></div>
     <div class="gatemsg" id="gateMsg" role="alert"></div>
     <div class="gatefoot">For LPU internal use only.</div>
@@ -1048,9 +1058,10 @@ table.cqt tr.gt th,table.cqt tr.gt td{background:var(--line)!important;font-weig
     </div>
   </section>
 
-  <section class="stats cvstats cqstats" aria-label="Call quality summary">
-    <div class="stat k-call"><h2><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg>Calls handled</h2><div class="big" id="kCon">–</div><div class="sub" id="kConS">connected calls</div></div>
-    <div class="stat k-tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-total"/></svg>Total calls</h2><div class="big" id="kTot">–</div><div class="sub" id="kTotS">&nbsp;</div></div>
+  <section class="stats cvstats cqstats" aria-label="Call handling summary">
+    <div class="stat k-tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-total"/></svg>Total calls</h2><div class="big" id="kAll">–</div><div class="sub" id="kAllS">all calls in the report</div></div>
+    <div class="stat k-tot"><h2><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg>Assigned to counselor</h2><div class="big" id="kTot">–</div><div class="sub" id="kTotS">&nbsp;</div></div>
+    <div class="stat k-call"><h2><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg>Connected</h2><div class="big" id="kCon">–</div><div class="sub" id="kConS">&nbsp;</div></div>
     <div class="stat k-wrap"><h2><svg class="ic" aria-hidden="true"><use href="#i-pending"/></svg>Wrap timeout</h2><div class="big" id="kWrap">–</div><div class="sub" id="kWrapS">&nbsp;</div></div>
     <div class="stat k-ring"><h2><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg>Ringing over 5 sec</h2><div class="big" id="kRing">–</div><div class="sub" id="kRingS">&nbsp;</div></div>
     <div class="stat k-cut"><h2><svg class="ic" aria-hidden="true"><use href="#i-miss"/></svg>Cut by counselor</h2><div class="big" id="kHang">–</div><div class="sub" id="kHangS">&nbsp;</div></div>
@@ -1058,17 +1069,17 @@ table.cqt tr.gt th,table.cqt tr.gt td{background:var(--line)!important;font-weig
 
   <section class="panel cvpanel" aria-labelledby="cqTitle">
     <div class="cvhead">
-      <h2 class="section-title" id="cqTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-people"/></svg>Team call quality</h2>
+      <h2 class="section-title" id="cqTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-people"/></svg>Calls handling by team</h2>
       <span class="cvctl"><button type="button" class="csvbtn" id="cqUpdate" hidden>⟳ Update now</button><button type="button" class="csvbtn" id="cqPdf">⬇ PDF</button><button type="button" class="csvbtn" id="cqXls">⬇ Excel</button></span>
     </div>
     <div id="cqMsg" aria-live="polite"></div>
     <p class="cstitle" id="cqHead"></p>
     <div class="cqbar">
-      <div class="cqlegend"><span><i style="background:var(--c-call)"></i>Calls handled = connected</span><span><i style="background:var(--c-wrap)"></i>Wrap timeout (% of handled)</span><span><i style="background:var(--c-ring)"></i>Ringing over 5 sec (% of total)</span><span><i style="background:var(--c-cut)"></i>Cut by counselor (% of handled)</span><span><span class="pill ok">Good</span> <span class="pill mid">Watch</span> <span class="pill hi">High</span></span></div>
+      <div class="cqlegend"><span><i style="background:var(--c-call)"></i>Assigned / Connected</span><span><i style="background:var(--c-wrap)"></i>Wrap timeout</span><span><i style="background:var(--c-ring)"></i>Ringing over 5 sec</span><span><i style="background:var(--c-cut)"></i>Cut by counselor</span><span><span class="pill ok">Good</span> <span class="pill mid">Watch</span> <span class="pill hi">High</span></span></div>
       <span><button type="button" class="linkbtn" id="cqExpand">Expand all</button> · <button type="button" class="linkbtn" id="cqCollapse">Collapse all</button></span>
     </div>
     <div class="cvwrap cswrap"><table class="cvt cqt" id="cqTable"></table></div>
-    <p class="tip" style="margin-top:10px">The team row is the team's total. Inside it every person is shown on their own: a team leader's row shows only their own calls, and the counselors under them are listed separately (click to open). From the Ameyo call report: <b>Calls handled</b> = System Disposition CONNECTED · <b>Wrap timeout</b> = Disposition Code wrap.timeout · <b>Ringing over 5 sec</b> = User Ringing Time above 5 seconds · <b>Cut by counselor</b> = connected calls with Hangup Details AGENT_HANGUP. Calls no counselor took (missed, IVR, failed auto-dials) and people who are not in the telephonic team structure are not counted.</p>
+    <p class="tip" style="margin-top:10px">The team row is the team's total; inside it every person is shown on their own (a team leader's row is only their own calls). From the Ameyo call report: <b>Total calls</b> = every call in the report · <b>Assigned to counselor</b> = calls dialled by or given to a counselor · <b>Connected</b> = System Disposition CONNECTED · <b>Wrap timeout</b> = Disposition Code wrap.timeout · <b>Ringing over 5 sec</b> = User Ringing Time above 5 seconds · <b>Cut by counselor</b> = connected calls with Hangup Details AGENT_HANGUP. People outside the telephonic team structure are not counted. PDF and Excel download exactly what is on screen.</p>
   </section>
   </div>
 
@@ -1251,7 +1262,7 @@ const parseDay = s => { const [y, m, d] = s.split("-").map(Number); return new D
 const dLbl = s => s ? parseDay(s).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}) : "–";
 const teamName = c => c.startsWith("(") ? c : c + " Team";
 async function load(isBackground, update){
-  if (!isBackground && !CQ) showNotice("load", "Loading call quality…<div class='bar'><i></i></div>");
+  if (!isBackground && !CQ) showNotice("load", "Loading call handling…<div class='bar'><i></i></div>");
   setUpdated(update ? "Updating from the call sheet…" : "Updating…", true); $("refreshBtn").disabled = true; $("cqUpdate").disabled = true;
   try{
     const j = await api({what: "callQuality", from: isoDay(new Date(Date.now() - CQ_FROM_DAYS * 864e5)), update: !!update});
@@ -1276,7 +1287,7 @@ async function load(isBackground, update){
   }catch(e){
     setUpdated("Not updated", false);
     if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
-    showNotice("err", "<b>Couldn't load call quality.</b><br>Select Refresh to try again. (" + esc(e.message) + ")");
+    showNotice("err", "<b>Couldn't load call handling.</b><br>Select Refresh to try again. (" + esc(e.message) + ")");
   }finally{ $("refreshBtn").disabled = false; $("cqUpdate").disabled = false; }
 }
 $("cqUpdate").addEventListener("click", () => { $("cqMsg").innerHTML = ""; load(false, true); });
@@ -1299,6 +1310,7 @@ function add(a, b){ a.total += b.total; a.connected += b.connected; a.wrap += b.
 function cqBuild(){
   const [f, t] = period(), people = new Map();
   const inRange = CQ.rows.filter(r => !((f && r[0] < f) || (t && r[0] > t)));
+  let allCalls = 0, allKnown = false; for (const r of inRange) if (String(r[1]) === "ALL"){ allCalls += r[2]; allKnown = true; }
   const opt = {c: new Map(), t: new Map(), p: new Map()};
   for (const r of inRange){
     const uid = String(r[1]); if (!W.has(uid)) continue;   // only people in the telephonic team structure
@@ -1324,41 +1336,41 @@ function cqBuild(){
     const g = c.tls.get(key); g.sort += p.connected;
     if (p.w.isTL) g.self = p; else g.people.push(p);
   }
-  const T = blank(); for (const p of people.values()) add(T, p);
+  const T = blank(); for (const p of people.values()) add(T, p); T.n = people.size;
   const byName = (a, b) => (a.name.startsWith("(") - b.name.startsWith("(")) || b.connected - a.connected || a.name.localeCompare(b.name);
   const list = [...coords.values()].sort(byName);
   list.forEach(c => { c.own.sort(byName); c.tlList = [...c.tls.values()].sort((a, b) => (a.name.startsWith("(") - b.name.startsWith("(")) || b.sort - a.sort || a.name.localeCompare(b.name)); c.tlList.forEach(g => g.people.sort(byName)); });
   const head = (f || t ? (f === t ? dLbl(f) : dLbl(f) + " – " + dLbl(t)) : "All days") + " · " + people.size + " people";
-  return {list, T, head, opt, people: people.size};
+  return {list, T, head, opt, people: people.size, allCalls, allKnown};
 }
 
-/* thresholds for the % pills: [watch from, high from] */
-const LIM = {wrapP: [5, 10], ring5P: [10, 20], hangP: [20, 30]};
-function pctPill(k, n, d){
-  if (!d) return '<span class="pill na">–</span>';
-  const v = n * 100 / d, [w, h] = LIM[k], cls = v >= h ? "hi" : v >= w ? "mid" : "ok";
-  return '<span class="pill ' + cls + '">' + Math.round(v) + '%</span>';
-}
+/* Columns. Each measure shows its count with its % underneath (more measures can be added to this list later).
+   p = [numerator, denominator] for the %; lim = [watch from, high from] for the coloured pill (no lim = plain %). */
 const COLS = [
-  {k: "total",   g: "call", t: "Total calls"},
-  {k: "connected", g: "call", t: "Handled"},
-  {k: "perDay",  g: "call", t: "Handled / day"},
-  {k: "wrap",    g: "wrap", t: "Count", gs: 1},
-  {k: "wrapP",   g: "wrap", t: "%"},
-  {k: "ring5",   g: "ring", t: "Count", gs: 1},
-  {k: "ring5P",  g: "ring", t: "%"},
-  {k: "agentHangup", g: "cut", t: "Count", gs: 1},
-  {k: "hangP",   g: "cut", t: "%"}];
-function val(k, a, html){
-  const d = a.dayset.size;
-  if (k === "perDay") return d ? fmt(Math.round(a.connected / d)) : "–";
-  if (k === "wrapP")  return html ? pctPill(k, a.wrap, a.connected) : pct(a.wrap, a.connected);
-  if (k === "ring5P") return html ? pctPill(k, a.ring5, a.total) : pct(a.ring5, a.total);
-  if (k === "hangP")  return html ? pctPill(k, a.agentHangup, a.connected) : pct(a.agentHangup, a.connected);
-  if (k === "connected" && html) return "<b>" + fmt(a[k]) + "</b>";
-  return fmt(a[k]);
+  {k: "people",      g: "base", t: "People"},
+  {k: "total",       g: "call", t: "Assigned to counselor", gs: 1},
+  {k: "connected",   g: "call", t: "Connected",            p: ["connected", "total"],   pt: "of assigned"},
+  {k: "cpd",         g: "call", t: "Connected / person / day"},
+  {k: "wrap",        g: "wrap", t: "Wrap timeout",         p: ["wrap", "connected"],    pt: "of connected", lim: [5, 10], gs: 1},
+  {k: "ring5",       g: "ring", t: "Ringing > 5 sec",      p: ["ring5", "total"],       pt: "of assigned",  lim: [10, 20], gs: 1},
+  {k: "agentHangup", g: "cut",  t: "Cut by counselor",     p: ["agentHangup", "connected"], pt: "of connected", lim: [20, 30], gs: 1}];
+function pctOf(c, a){ const d = a[c.p[1]]; return d ? a[c.p[0]] * 100 / d : null; }
+function pill(c, a){
+  const v = pctOf(c, a); if (v === null) return '<span class="pc na">–</span>';
+  const cls = !c.lim ? "pl" : v >= c.lim[1] ? "hi" : v >= c.lim[0] ? "mid" : "ok";
+  return '<span class="pill pc ' + cls + '">' + Math.round(v) + '%</span>';
 }
-const cells = a => COLS.map(c => '<td class="g-' + c.g + (c.gs ? " gs" : "") + '">' + (a ? val(c.k, a, true) : '<span class="pill na">–</span>') + '</td>').join("");
+/* a.n = people in a group (team row / grand total); single people have no n */
+function val(c, a, html){
+  const days = Math.max(1, a.dayset.size), n = a.n || 1;
+  if (c.k === "people") return a.n ? fmt(a.n) : (a.under ? a.under + " under" : "–");
+  if (a.empty) return html ? '<span class="pc na">–</span>' : "–";
+  if (c.k === "cpd") return fmt(Math.round(a.connected / n / days));
+  const num = fmt(a[c.k]);
+  if (!html) return c.p ? num + " (" + (pctOf(c, a) === null ? "–" : Math.round(pctOf(c, a)) + "%") + ")" : num;
+  return '<b>' + num + '</b>' + (c.p ? pill(c, a) : "");
+}
+const cells = a => COLS.map(c => '<td class="g-' + c.g + (c.gs ? " gs" : "") + '">' + (a ? val(c, a, true) : '<span class="pc na">–</span>') + '</td>').join("");
 
 function fillSelect(id, entries, allText){
   const s = $(id), keep = new Set(msVals(id));
@@ -1372,16 +1384,17 @@ function render(){
   fillSelect("fTeam", [...o.t.entries()].sort((a, b) => b[1] - a[1]).map(([v]) => [v, v]), "All team leaders");
   fillSelect("fPerson", [...o.p.entries()].sort((a, b) => a[1].localeCompare(b[1])), "All counselors");
   const T = CQV.T;
-  $("kCon").textContent = fmt(T.connected); $("kConS").textContent = CQV.people + " people" + (T.dayset.size > 1 ? " · " + T.dayset.size + " days" : "");
-  $("kTot").textContent = fmt(T.total); $("kTotS").textContent = pct(T.connected, T.total) + " connected";
-  $("kWrap").textContent = fmt(T.wrap); $("kWrapS").textContent = pct(T.wrap, T.connected) + " of calls handled";
-  $("kRing").textContent = fmt(T.ring5); $("kRingS").textContent = pct(T.ring5, T.total) + " of total calls";
-  $("kHang").textContent = fmt(T.agentHangup); $("kHangS").textContent = pct(T.agentHangup, T.connected) + " of calls handled";
+  const filtered = msVals("fCoord").length || msVals("fTeam").length || msVals("fPerson").length || $("fSim").value;
+  $("kAll").textContent = CQV.allKnown ? fmt(CQV.allCalls) : "–";
+  $("kAllS").textContent = !CQV.allKnown ? "select Update now once" : filtered ? "whole report (filters don't apply)" : "all calls in the report";
+  $("kTot").textContent = fmt(T.total); $("kTotS").textContent = CQV.people + " people" + (T.dayset.size > 1 ? " · " + T.dayset.size + " days" : "") + (CQV.allKnown && !filtered ? " · " + pct(T.total, CQV.allCalls) + " of total" : "");
+  $("kCon").textContent = fmt(T.connected); $("kConS").textContent = pct(T.connected, T.total) + " of assigned";
+  $("kWrap").textContent = fmt(T.wrap); $("kWrapS").textContent = pct(T.wrap, T.connected) + " of connected";
+  $("kRing").textContent = fmt(T.ring5); $("kRingS").textContent = pct(T.ring5, T.total) + " of assigned";
+  $("kHang").textContent = fmt(T.agentHangup); $("kHangS").textContent = pct(T.agentHangup, T.connected) + " of connected";
   $("cqHead").textContent = CQV.head;
   if (CQV.list.length === 1) openC.add(CQV.list[0].name);
-  let h = '<thead><tr class="grp"><th class="cn" rowspan="2">Team / Team leader / Counselor</th>' +
-    '<th class="h-call" colspan="3">Calls</th><th class="h-wrap gs" colspan="2">Wrap timeout</th><th class="h-ring gs" colspan="2">Ringing &gt; 5 sec</th><th class="h-cut gs" colspan="2">Cut by counselor</th></tr>' +
-    '<tr class="sub">' + COLS.map(c => '<th class="h-' + c.g + (c.gs ? " gs" : "") + '">' + c.t + '</th>').join("") + '</tr></thead><tbody>';
+  let h = '<thead><tr><th class="cn">Team / Team leader / Counselor</th>' + COLS.map(c => '<th class="h-' + c.g + (c.gs ? " gs" : "") + '">' + c.t + (c.pt ? '<small>% ' + c.pt + '</small>' : '') + '</th>').join("") + '</tr></thead><tbody>';
   if (!T.total) h += '<tr><td colspan="' + (COLS.length + 1) + '">' + (CQ.days.length ? "No calls for these filters." : "No call data yet. Paste the Ameyo report in the call sheet, then select Update now.") + '</td></tr>';
   const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.w.missing ? "" : p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p) + '</tr>';
   for (const c of CQV.list){
@@ -1392,11 +1405,11 @@ function render(){
     for (const g of c.tlList){
       const key = c.name + "|" + g.key, to = openT.has(key), n = g.people.length, tw = g.self ? g.self.w : (g.tw || {role: "Team Leader", sim: null});
       const sub = [g.uid && !String(g.key).startsWith("name:") ? g.uid : "", tag(Object.assign({}, tw, {role: "Team Leader"})), n ? n + " counselor" + (n === 1 ? "" : "s") + " under" : ""].filter(Boolean).join(" · ");
-      h += '<tr class="lv1' + (n ? " clk" : "") + (to ? " open" : "") + '" data-t="' + esc(key) + '"><th class="cn">' + (n ? '<span class="tw">▶</span>' : '<span class="tw" style="visibility:hidden">▶</span>') + esc(g.name) + '<small>' + esc(sub) + (g.self ? "" : " · no calls of their own") + '</small></th>' + cells(g.self) + '</tr>';
+      h += '<tr class="lv1' + (n ? " clk" : "") + (to ? " open" : "") + '" data-t="' + esc(key) + '"><th class="cn">' + (n ? '<span class="tw">▶</span>' : '<span class="tw" style="visibility:hidden">▶</span>') + esc(g.name) + '<small>' + esc(sub) + (g.self ? "" : " · no calls of their own") + '</small></th>' + cells(g.self ? Object.assign({}, g.self, {under: n}) : (n ? Object.assign(blank(), {under: n, empty: true}) : null)) + '</tr>';
       if (to) for (const p of g.people) h += person(p, 2);
     }
   }
-  if (T.total) h += '<tr class="gt"><th class="cn">Grand Total</th>' + COLS.map(c => '<td class="' + (c.gs ? "gs" : "") + '">' + val(c.k, T, true) + '</td>').join("") + '</tr>';
+  if (T.total) h += '<tr class="gt"><th class="cn">Grand Total</th>' + COLS.map(c => '<td class="' + (c.gs ? "gs" : "") + '">' + val(c, T, true) + '</td>').join("") + '</tr>';
   $("cqTable").innerHTML = h + '</tbody>';
 }
 $("cqTable").addEventListener("click", e => {
@@ -1412,20 +1425,21 @@ $("fPeriod").addEventListener("change", () => { const c = $("fPeriod").value ===
   if (c && !$("pFrom").value){ const [f, t] = [CQ.days[0] || "", CQ.days[CQ.days.length - 1] || ""]; $("pFrom").value = f; $("pTo").value = t; } render(); });
 $("resetBtn").addEventListener("click", () => { ["fCoord", "fTeam", "fPerson"].forEach(id => msSet(id, [])); $("fPeriod").value = "last"; $("fSim").value = ""; $("pFromWrap").hidden = $("pToWrap").hidden = true; openC.clear(); openT.clear(); render(); });
 
-/* PDF / Excel: every level, whatever is expanded on screen */
+/* PDF / Excel: exactly what is on screen (filters, and which teams / team leaders are open) */
 function flat(){
-  const out = [], dash = COLS.map(() => "–"), row = (label, a, kind) => out.push({kind, cells: [label].concat(a ? COLS.map(c => val(c.k, a, false)) : dash)});
+  const out = [], dash = COLS.map(() => "–"), row = (label, a, kind) => out.push({kind, cells: [label].concat(a ? COLS.map(c => val(c, a, false)) : dash)});
   for (const c of CQV.list){
     row(teamName(c.name) + " (team total)", c, "c");
+    if (!openC.has(c.name)) continue;
     for (const p of c.own) row("   " + p.name + " - " + p.uid + " (" + tag(p.w) + ")", p, "t");
     for (const g of c.tlList){
       row("   TL: " + g.name + (g.self ? "" : " (no calls of their own)"), g.self, "t");
-      for (const p of g.people) row("      " + p.name + (p.w.missing ? "" : " - " + p.uid) + (tag(p.w) ? " (" + tag(p.w) + ")" : ""), p, "p");
+      if (openT.has(c.name + "|" + g.key)) for (const p of g.people) row("      " + p.name + (p.w.missing ? "" : " - " + p.uid) + (tag(p.w) ? " (" + tag(p.w) + ")" : ""), p, "p");
     }
   }
   row("Grand Total", CQV.T, "g"); return out;
 }
-const XHEAD = ["Team / Team leader / Counselor", "Total calls", "Calls handled", "Handled / day", "Wrap timeout", "Wrap timeout %", "Ringing > 5 sec", "Ringing %", "Cut by counselor", "Cut %"];
+const XHEAD = ["Team / Team leader / Counselor"].concat(COLS.map(c => c.t + (c.pt ? " (% " + c.pt + ")" : "")));
 function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); }); }
 $("cqPdf").addEventListener("click", async () => {
   if (!CQV || !CQV.T.total) return;
@@ -1434,8 +1448,8 @@ $("cqPdf").addEventListener("click", async () => {
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
     const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4", orientation: "landscape"}), R = flat();
-    const GC = [null, [37, 99, 235], [37, 99, 235], [37, 99, 235], [217, 119, 6], [217, 119, 6], [124, 58, 237], [124, 58, 237], [220, 38, 38], [220, 38, 38]];
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.text("Team call quality: " + CQV.head, doc.internal.pageSize.getWidth() / 2, 30, {align: "center"});
+    const GCOL = {base: [27, 42, 74], call: [37, 99, 235], wrap: [217, 119, 6], ring: [124, 58, 237], cut: [220, 38, 38]}, GC = [null].concat(COLS.map(c => GCOL[c.g]));
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.text("Calls handling: " + CQV.head, doc.internal.pageSize.getWidth() / 2, 30, {align: "center"});
     doc.autoTable({startY: 42, head: [XHEAD], body: R.map(r => r.cells), theme: "grid",
       styles: {fontSize: 7.5, textColor: 0, lineColor: 150, lineWidth: 0.4, halign: "center", valign: "middle"}, columnStyles: {0: {halign: "left", cellWidth: 190}},
       headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold"},
@@ -1444,7 +1458,7 @@ $("cqPdf").addEventListener("click", async () => {
         if (r.kind === "c"){ x.cell.styles.fillColor = [203, 213, 225]; x.cell.styles.fontStyle = "bold"; }
         else if (r.kind === "t"){ x.cell.styles.fillColor = [241, 245, 249]; x.cell.styles.fontStyle = "bold"; }
         else if (r.kind === "g") x.cell.styles.fontStyle = "bold"; }});
-    doc.save("Team call quality.pdf");
+    doc.save("Team call handling.pdf");
   }catch(e){ alert("Couldn't make the PDF: " + e.message); }
   finally{ btn.disabled = false; btn.textContent = was; }
 });
@@ -1452,9 +1466,9 @@ $("cqXls").addEventListener("click", async () => {
   if (!CQV || !CQV.T.total) return;
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
-    const ws = XLSX.utils.aoa_to_sheet([["Team call quality: " + CQV.head], [], XHEAD].concat(flat().map(r => r.cells)));
+    const ws = XLSX.utils.aoa_to_sheet([["Calls handling: " + CQV.head], [], XHEAD].concat(flat().map(r => r.cells)));
     ws["!cols"] = [{wch: 42}].concat(XHEAD.slice(1).map(() => ({wch: 14})));
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Call quality"); XLSX.writeFile(wb, "Team call quality.xlsx");
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Call handling"); XLSX.writeFile(wb, "Team call handling.xlsx");
   }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
 });
 ["fCoord", "fTeam", "fPerson"].forEach(msEnhance);
