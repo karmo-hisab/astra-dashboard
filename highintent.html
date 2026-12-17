@@ -768,6 +768,13 @@ td{border-color:var(--line-2)}
 .openn{color:var(--wait)}
 .lidcell{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .lid{font:12px ui-monospace,Menlo,Consolas,monospace;user-select:all;word-break:break-all;color:var(--ink,#0F1A33);background:var(--wait-bg,rgba(0,0,0,.04));padding:2px 5px;border-radius:4px;max-width:21ch}
+
+/* Table headers like Meritto's Lead Manager: one line, normal case, sort icon always shown (no re-wrapping) */
+.table-panel .tablebox thead th{white-space:nowrap!important;text-transform:none!important;letter-spacing:0!important;font-size:13px!important;
+  font-weight:600!important;color:var(--ink,#1f2937)!important;padding:13px 14px!important;vertical-align:middle!important;line-height:1.3!important}
+.table-panel .tablebox th .arr{display:inline-block;width:18px;margin-left:6px;font-size:12px;color:var(--faint);text-align:left;letter-spacing:-1px}
+.table-panel .tablebox th .arr.on{color:var(--accent,#b91c1c);font-weight:700}
+.table-panel .tablebox td{padding:12px 14px}
 </style>
 <script>
   /* Google's sign-in library may finish loading before the page code; start it whenever both are ready */
@@ -1780,7 +1787,7 @@ function render(){
   // column widths only grow while you sort / page (headers no longer re-wrap and jump)
   const wkey = view + "|" + head.map(h => h[0] || h[1]).join(","), mw = i => COLW.key === wkey && COLW.w[i] ? ' style="min-width:' + COLW.w[i] + 'px"' : "";
   $("thead").innerHTML = head.map(([k, label], i) => { if (!k) return '<th scope="col"' + mw(i) + '>' + label + '</th>'; const on = S.key === k;
-    return '<th scope="col" class="sortable" tabindex="0" data-key="' + k + '"' + mw(i) + '>' + label + '<span class="arr">' + (on ? (S.dir === 1 ? "▲" : "▼") : "") + '</span></th>'; }).join("");
+    return '<th scope="col" class="sortable" tabindex="0" data-key="' + k + '"' + mw(i) + '>' + label + '<span class="arr' + (on ? " on" : "") + '">' + (on ? (S.dir === 1 ? "↑" : "↓") : "↑↓") + '</span></th>'; }).join("");
   $("tbody").innerHTML = items.map(toRow).join("") || '<tr><td class="empty" colspan="' + head.length + '">Nothing matches these filters.</td></tr>';
   $("pageInfo").textContent = !rows.length ? "" : totalsOk ? "Showing " + fmt(start + 1) + "–" + fmt(start + items.length) + " of " + fmt(rows.length) : "Page " + fmt(pg);
   $("prevBtn").disabled = pg <= 1; $("nextBtn").disabled = pg >= pages;
