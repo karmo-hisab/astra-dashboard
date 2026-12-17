@@ -398,8 +398,11 @@ a.upqa{display:inline-flex;align-items:center;text-decoration:none}
 .furules small{color:var(--faint)}
 .sth{white-space:nowrap} .sth.ok{color:var(--ok)} .sth.bad{color:var(--bad)} .sth.wait{color:var(--wait)} .sth.neutral{color:var(--neutral)}
 .stc b{display:block;font-weight:700} .stc small{color:var(--faint);font-size:11.5px} .stc.stz b{color:var(--faint);font-weight:500}
+.oachips{display:flex;flex-wrap:wrap;gap:4px;width:220px}
+.oac{display:inline-flex;gap:4px;align-items:baseline;font-size:11.5px;color:var(--muted);background:var(--neutral-bg);border:1px solid var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.oac b{color:var(--ink,#1f2937);font-weight:700}
 .oabox{display:flex;flex-direction:column;gap:1px;min-width:130px;font-size:12.5px}
-.oal{display:flex;justify-content:space-between;gap:12px;color:var(--muted)} .oal b{color:var(--ink,#1f2937)}
+.oal{display:flex;justify-content:space-between;gap:12px;color:var(--muted);line-height:1.5} .oal b{color:var(--ink,#1f2937);font-variant-numeric:tabular-nums} .oal b.badn{color:var(--bad)}
 .tg{border:0;background:none;cursor:pointer;font-size:12px;color:var(--muted);padding:2px 8px 0 0;float:left}
 .lv1 .who{padding-left:22px} .lv2 .who{padding-left:44px}
 .sumcols{position:fixed;z-index:60;background:var(--card,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(15,23,42,.16);padding:12px 14px;width:270px;font-size:13px}
@@ -1260,6 +1263,7 @@ function assignTeams(rows){
    No student details are sent. "Copy Lead Id" asks the data service for ONE lead's Lead Id (checked and logged). */
 let HI_DATA = null, HAS_PAY = false;
 let CREDIT = (() => { try { return localStorage.getItem("hk_credit") === "pay" ? "pay" : "cur"; } catch (_) { return "cur"; } })();
+let lastView = "";
 let TOTALS_OK = false, HI = [], FRESH = [], ACCESS = null, view = "list", groupBy = "team", pg = 1;
 const sortS = {key: "", dir: -1}, sortL = {key: "", dir: 1};
 const DAYMS = 864e5;
@@ -1462,15 +1466,14 @@ function followOf(r, F, D, un){
   return x;
 }
 /* Other actions, one line per kind (notes, WhatsApp, stage changes, follow-ups set, e-mails, other) */
-const OA_NAMES = ["Notes", "WhatsApp", "Stage changes", "Follow-ups set", "E-mails"];
+const OA_NAMES = ["Notes", "WhatsApp", "Stage", "Follow-up set", "E-mail"];
 function othCell(a){
   if (!FU.on || !a.oth) return '<span class="na">–</span>';
   const n = String(a.oa || "").split(",").map(Number);
-  if (n.length < 5 || n.some(isNaN)) return '<b>' + a.oth + '</b><small class="subl">notes, WhatsApp, stage…</small>';
+  if (n.length < 5 || n.some(isNaN)) return '<b>' + a.oth + '</b><small class="subl">action' + (a.oth === 1 ? "" : "s") + '</small>';
   const rest = a.oth - n.reduce((p, q) => p + q, 0);
-  const lines = OA_NAMES.map((t, i) => n[i] ? '<span class="oal"><span>' + t + '</span><b>' + n[i] + '</b></span>' : "").join("") +
-    (rest > 0 ? '<span class="oal"><span>Other</span><b>' + rest + '</b></span>' : "");
-  return '<div class="oabox">' + lines + '</div>';
+  const chip = (t, v) => '<span class="oac">' + t + ' <b>' + v + '</b></span>';
+  return '<div class="oachips">' + OA_NAMES.map((t, i) => n[i] ? chip(t, n[i]) : "").join("") + (rest > 0 ? chip("Other", rest) : "") + '</div>';
 }
 function durTxt(sec){
   sec = Math.round(sec || 0); if (!sec) return "–";
@@ -1644,9 +1647,9 @@ const COLS = [
   {k: "talk", g: "fu", t: "Talk time", fu: true, sort: a => a.talk, cell: a => FU.on ? durTxt(a.talk) : '<span class="na">–</span>', cls: "num"},
   {k: "fu", g: "fu", t: "Follow-up status", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
   {k: "stage", g: "fu", t: "Lead stage", fu: true, sort: a => a.stage, cell: a => a.stage ? '<b>' + esc(a.stage) + '</b>' + (a.sub ? '<small class="subl">' + esc(a.sub) + '</small>' : "") : '<span class="na">–</span>'},
-  {k: "inb", g: "fu", t: "Inbound calls", fu: true, off: true, sort: a => a.inr * 1000 + a.inm, cell: a => FU.on && (a.inr || a.inm) ? a.inr + ' received · ' + a.inm + ' missed' : '<span class="na">–</span>'},
+  {k: "inb", g: "fu", t: "Inbound calls", fu: true, off: true, sort: a => a.inr * 1000 + a.inm, cell: a => FU.on && (a.inr || a.inm) ? '<div class="oabox">' + (a.inr ? '<span class="oal"><span>Received</span><b>' + a.inr + '</b></span>' : "") + (a.inm ? '<span class="oal"><span>Missed</span><b class="badn">' + a.inm + '</b></span>' : "") + '</div>' : '<span class="na">–</span>'},
   {k: "oth", g: "fu", t: "Other actions", fu: true, off: true, sort: a => a.oth, cell: othCell},
-  {k: "first", g: "fu", t: "First response", fu: true, off: true, sort: a => a.first < 0 ? 1e12 : a.first, cell: a => FU.on && a.first >= 0 ? durTxt(a.first * 60) + '<small class="subl">after assignment</small>' : '<span class="na">–</span>'},
+  {k: "first", g: "fu", t: "First response", fu: true, off: true, sort: a => a.first < 0 ? 1e12 : a.first, cell: a => FU.on && a.first >= 0 ? (a.first < 1 ? "Under 1 min" : durTxt(a.first * 60)) + '<small class="subl">after assignment</small>' : '<span class="na">–</span>'},
   {k: "flags", g: "qa", t: "QA checks", fu: true, need: () => !!AUD, off: true, sort: a => a.flags.length, cell: a => a.flags.length ? a.flags.map(x => '<span class="qflag">' + esc(x) + '</span>').join("") : (FU.on && a.uid !== "UNASSIGNED" ? '<span class="na">No issues</span>' : '<span class="na">–</span>')},
   {k: "sug", g: "qa", t: "Suggested QA", fu: true, need: () => false, sort: a => a.sug, cell: a => a.sug ? '<span class="sugqa">' + esc(a.sug) + '</span>' : '<span class="na">–</span>'},
   {k: "lid", t: "Lead Id", fixed: true, cell: (a, canCopy) => canCopy ? '<div class="lidcell"><code class="lid" data-k="' + esc(a.k) + '">' + esc(LID.get(a.k) || "Loading…") + '</code>' +
@@ -1773,11 +1776,14 @@ function render(){
   const size = pageSize(), pages = Math.max(1, Math.ceil(rows.length / size));
   pg = Math.min(Math.max(1, pg), pages);
   const start = (pg - 1) * size, items = rows.slice(start, start + size);
+  const tbx = document.querySelector(".tablebox"), keepX = tbx ? tbx.scrollLeft : 0, keepY = window.scrollY;
   $("thead").innerHTML = head.map(([k, label]) => { if (!k) return '<th scope="col">' + label + '</th>'; const on = S.key === k;
     return '<th scope="col" class="sortable" tabindex="0" data-key="' + k + '">' + label + '<span class="arr">' + (on ? (S.dir === 1 ? "▲" : "▼") : "") + '</span></th>'; }).join("");
   $("tbody").innerHTML = items.map(toRow).join("") || '<tr><td class="empty" colspan="' + head.length + '">Nothing matches these filters.</td></tr>';
   $("pageInfo").textContent = !rows.length ? "" : totalsOk ? "Showing " + fmt(start + 1) + "–" + fmt(start + items.length) + " of " + fmt(rows.length) : "Page " + fmt(pg);
   $("prevBtn").disabled = pg <= 1; $("nextBtn").disabled = pg >= pages;
+  if (tbx && view === lastView){ tbx.scrollLeft = keepX; window.scrollTo(window.scrollX, keepY); }    // sorting / paging: the table stays where it is
+  lastView = view;
   if (view === "list" && !pv) fillIds(items.map(a => a.k));
   const nActive = [...FL.map(d => d.id), "dFrom", "dTo", "fWhen"].filter(id => $(id).value).length;
   $("activeChip").hidden = !nActive; $("activeChip").textContent = nActive + " active";
