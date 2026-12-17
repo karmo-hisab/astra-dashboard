@@ -303,7 +303,12 @@ document.addEventListener("click", function(e){ if (e.target.closest && e.target
   try{
     var st = document.createElement("style");
     st.textContent = "@media (min-width: 721px){#sidenav{overflow:hidden}#sidenav > nav{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent;padding-bottom:8px}" +
-      "#sidenav > nav::-webkit-scrollbar{width:6px}#sidenav > nav::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:3px}}";
+      "#sidenav > nav::-webkit-scrollbar{width:6px}#sidenav > nav::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:3px}}" +
+      /* use the whole screen width, and keep big tables in their own scroll box: the header row stays in view and the sideways scrollbar is always visible */
+      "@media (min-width: 721px){.wrap{max-width:2000px!important;padding-left:24px!important;padding-right:24px!important}" +
+      ".tablebox,.cvwrap{max-height:calc(100vh - 110px);overflow:auto!important}" +
+      ".tablebox thead th,.cvwrap thead th{position:sticky;top:0}" +
+      ".tablebox::-webkit-scrollbar,.cvwrap::-webkit-scrollbar{height:12px;width:10px}.tablebox::-webkit-scrollbar-thumb,.cvwrap::-webkit-scrollbar-thumb{background:rgba(100,116,139,.45);border-radius:6px}}";
     document.head.appendChild(st);
     var cur = document.querySelector('#sidenav a[aria-current="page"]'); if (cur && cur.scrollIntoView) setTimeout(function(){ cur.scrollIntoView({block: "nearest"}); }, 50);
   }catch(e){}
