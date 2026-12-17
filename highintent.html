@@ -327,6 +327,8 @@ tbody tr.hl td b{color:var(--ink)}
 /* Application Follow-up page */
 .stats6{grid-template-columns:repeat(6,1fr)!important}
 .viewopts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin-bottom:10px}
+.frsw{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--ink,#1f2937);cursor:pointer;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card,#fff)}
+.frsw input{width:16px;height:16px;margin:0;cursor:pointer}
 .f.inline{min-width:220px}
 .f.inline.grow{flex:1;max-width:420px}
 .pbar{display:inline-flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:90px}
@@ -946,8 +948,10 @@ td{border-color:var(--line-2)}
       <option value="audit">QA audit</option><option value="fu">Follow-up status</option><option value="stage">Lead stage</option><option value="sug">Suggested QA</option></select>
     </label>
     <span class="tip">Select a row to see those leads in the Lead list.</span>
+    <span class="tip" id="freshNote"></span>
   </div>
   <div class="viewopts" id="listOnly">
+    <label class="frsw" id="freshSw" hidden><input type="checkbox" id="freshChk"> Show unassigned leads registered in the last 24 hours (<b id="freshN">0</b>)</label>
     <span class="tip">Not applied yet first, newest first. Each row shows the <b>Lead Id</b>: select it or click <b>Copy</b>, then paste it into Meritto's search.</span>
   </div>
 
@@ -1220,7 +1224,7 @@ function assignTeams(rows){
    No student details are sent. "Copy Lead Id" asks the data service for ONE lead's Lead Id (checked and logged). */
 let HI_DATA = null, HAS_PAY = false;
 let CREDIT = (() => { try { return localStorage.getItem("hk_credit") === "pay" ? "pay" : "cur"; } catch (_) { return "cur"; } })();
-let TOTALS_OK = false, HI = [], ACCESS = null, view = "list", groupBy = "owner", pg = 1;
+let TOTALS_OK = false, HI = [], FRESH = [], ACCESS = null, view = "list", groupBy = "owner", pg = 1;
 const sortS = {key: "", dir: -1}, sortL = {key: "", dir: 1};
 const DAYMS = 864e5;
 const td = (label, html, cls) => '<td' + (cls ? ' class="' + cls + '"' : '') + ' data-label="' + label + '"><div>' + html + '</div></td>';
@@ -1290,6 +1294,8 @@ function skillOf(program, discipline){
   const p = SKM.program[skKey(program)], d = SKM.discipline[skKey(discipline)];
   return p !== undefined ? SKM.skills[p] : d !== undefined ? SKM.skills[d] : "NA";
 }
+// Not assigned yet and registered in the last 24 hours: sent apart by the server (usually assigned the next morning)
+function prepFresh(data){ return data.fresh && data.fresh.length ? prepare(Object.assign({}, data, {rows: data.fresh})) : []; }
 function prepare(data){
   const F = {}; data.fields.forEach((f, i) => F[f] = i);
   const R = {}; (data.rosterFields || []).forEach((f, i) => R[f] = i);
@@ -1377,7 +1383,7 @@ async function load(isBackground){
   try{
     const data = await fetchHI(!isBackground && !HI.length);
     await loadSkillMap();
-    HI_DATA = data; fuSetup(data); HI = prepare(data); applyAudits(); paintCredit();
+    HI_DATA = data; fuSetup(data); HI = prepare(data); FRESH = prepFresh(data); applyAudits(); paintCredit();
     showNotice("", ""); render();
     setUpdated("Data as of " + data.updated, false);
     loadAudits(isBackground);
@@ -1631,7 +1637,11 @@ function render(){
   if (!AUD && $("fAudit").value) $("fAudit").value = "";
   { const o = document.querySelector('#groupBy option[value="audit"]'); if (o) o.hidden = !AUD; if (!AUD && groupBy === "audit"){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   const f = readF(); buildFilters(f); const g = readF();
-  const base = SEARCH_K ? HI.filter(a => a.k === SEARCH_K) : HI.filter(a => passes(a, g, []));   // a searched Lead ID ignores the filters
+  const nFresh = FRESH.length, showFresh = totalsOk && view === "list" && $("freshChk").checked;
+  $("freshSw").hidden = !(totalsOk && nFresh); $("freshN").textContent = fmt(nFresh);
+  $("freshNote").innerHTML = totalsOk && nFresh ? "Not counted here: <b>" + fmt(nFresh) + "</b> High Intent lead" + (nFresh === 1 ? "" : "s") + " registered in the last 24 hours and not assigned yet (switch on in the Lead list to see them)." : "";
+  const pool = showFresh ? HI.concat(FRESH) : HI;
+  const base = SEARCH_K ? HI.concat(FRESH).filter(a => a.k === SEARCH_K) : pool.filter(a => passes(a, g, []));   // a searched Lead ID ignores the filters
   const n = base.length, paid = base.filter(a => a.paid).length, enr = base.filter(a => a.enrolled).length;
   const open = n - paid, recent = base.filter(a => !a.paid && a.reg >= Date.now() - 3 * DAYMS).length;
   $("kLeads").textContent = fmt(n); $("kLeadsSub").textContent = "registered " + ($("fWhen").value ? "in the last " + $("fWhen").value + " days" : "since 1 Sep 2026");
@@ -1691,6 +1701,8 @@ function render(){
   const nActive = [...FL.map(d => d.id), "dFrom", "dTo", "fWhen"].filter(id => $(id).value).length;
   $("activeChip").hidden = !nActive; $("activeChip").textContent = nActive + " active";
 }
+
+$("freshChk").addEventListener("change", () => { pg = 1; render(); });
 
 /* ---------- Lead Ids of the rows on screen: fetched together (one call per page, logged), then copied instantly ---------- */
 const LID = new Map();
@@ -1799,7 +1811,7 @@ function paintCredit(){
 document.addEventListener("click", e => {
   const b = e.target.closest("#creditSeg button"); if (!b || !HI_DATA || b.dataset.credit === CREDIT) return;
   CREDIT = b.dataset.credit; try { localStorage.setItem("hk_credit", CREDIT); } catch (_) {}
-  HI = prepare(HI_DATA); paintCredit(); pg = 1; render();
+  HI = prepare(HI_DATA); FRESH = prepFresh(HI_DATA); paintCredit(); pg = 1; render();
 });
 
 /* ---------- Events ---------- */
