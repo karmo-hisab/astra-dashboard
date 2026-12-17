@@ -397,7 +397,7 @@ a.upqa{display:inline-flex;align-items:center;text-decoration:none}
 .furules td:first-child{white-space:nowrap;width:1%}
 .furules small{color:var(--faint)}
 .sth{white-space:nowrap} .sth.ok{color:var(--ok)} .sth.bad{color:var(--bad)} .sth.wait{color:var(--wait)} .sth.neutral{color:var(--neutral)}
-.stc b{display:block;font-weight:700} .stc small{color:var(--faint);font-size:11.5px} .stc.zero b{color:var(--faint);font-weight:500}
+.stc b{display:block;font-weight:700} .stc small{color:var(--faint);font-size:11.5px} .stc.stz b{color:var(--faint);font-weight:500}
 .tg{border:0;background:none;cursor:pointer;font-size:12px;color:var(--muted);padding:2px 8px 0 0;float:left}
 .lv1 .who{padding-left:22px} .lv2 .who{padding-left:44px}
 .sumcols{position:fixed;z-index:60;background:var(--card,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(15,23,42,.16);padding:12px 14px;width:270px;font-size:13px}
@@ -1774,7 +1774,7 @@ let SUM_RANGE = null, LIST_ASG = null;      // Summary's "Assigned" range; carri
 const SUMC = [
   {k: "n", t: "Leads", on: true, v: x => x.n, cell: x => fmt(x.n)},
   ...FU_ORDER.map(k => ({k: "s_" + k, t: FU_ST[k], fu: true, on: k !== "before", cls: FU_CLS[FU_ST[k]], v: x => x.st[k] || 0,
-    cell: x => (x.st[k] || 0) ? '<span class="stc"><b>' + fmt(x.st[k]) + '</b><small>' + pctTxt(pctA(x.st[k], x.asgd)) + '</small></span>' : '<span class="stc zero"><b>0</b></span>'})),
+    cell: x => (x.st[k] || 0) ? '<span class="stc"><b>' + fmt(x.st[k]) + '</b><small>' + pctTxt(pctA(x.st[k], x.asgd)) + '</small></span>' : '<span class="stc stz"><b>0</b></span>'})),
   {k: "paid", t: "Payment approved", on: true, v: x => x.paid, cell: x => fmt(x.paid)},
   {k: "rate", t: "High Intent → Application", on: true, v: x => x.rate ?? -1, cell: x => pctTxt(x.rate)},
   {k: "enr", t: "Enrolled", on: false, v: x => x.enr, cell: x => fmt(x.enr)},
@@ -1850,6 +1850,13 @@ $("sumCols").addEventListener("click", e => {
 });
 document.addEventListener("click", e => { if (!e.target.closest("#sumCols") && !e.target.closest("#colBtn")) $("sumCols").hidden = true; });
 window.addEventListener("scroll", () => { $("sumCols").hidden = true; }, {passive: true});
+/* "Assigned" period of the Summary: last 7 days by default; presets fill the dates, editing a date means Custom */
+const isoDay = ms => new Date(ms + 19800000).toISOString().slice(0, 10);
+function sumPreset(){
+  const v = $("sumPeriod").value;
+  if (v === "") { $("sumFrom").value = ""; $("sumTo").value = ""; }
+  else if (v !== "c"){ $("sumTo").value = isoDay(Date.now()); $("sumFrom").value = isoDay(Date.now() - (+v - 1) * DAYMS); }
+}
 $("sumPeriod").addEventListener("change", () => { sumPreset(); try{ localStorage.setItem("hk_hi_sumper", $("sumPeriod").value); }catch(_){} pg = 1; render(); });
 ["sumFrom", "sumTo"].forEach(id => $(id).addEventListener("change", () => { $("sumPeriod").value = "c"; pg = 1; render(); }));
 try{ const sp = localStorage.getItem("hk_hi_sumper"); if (sp !== null && sp !== "c") $("sumPeriod").value = sp; }catch(_){}
