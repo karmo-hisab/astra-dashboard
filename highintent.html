@@ -388,6 +388,22 @@ body.cmopen{overflow:hidden}
 .sugqa{font-weight:700;font-size:12.5px}
 a.upqa{display:inline-flex;align-items:center;text-decoration:none}
 .tagx.neutral{color:var(--neutral);background:var(--neutral-bg)}
+/* follow-up SOP: rules panel, summary status columns, column chooser */
+.furules{margin:2px 0 12px;border:1px solid var(--line);border-radius:8px;background:var(--card,#fff);padding:8px 14px;font-size:13px}
+.furules summary{cursor:pointer;font-weight:700;padding:2px 0}
+.furules .frl{margin:6px 0 4px;color:var(--muted)}
+.furules table{border-collapse:collapse;width:100%;margin:6px 0}
+.furules td{border-top:1px solid var(--line);padding:6px 8px;vertical-align:top}
+.furules td:first-child{white-space:nowrap;width:1%}
+.furules small{color:var(--faint)}
+.sth{white-space:nowrap} .sth.ok{color:var(--ok)} .sth.bad{color:var(--bad)} .sth.wait{color:var(--wait)} .sth.neutral{color:var(--neutral)}
+.stc b{display:block} .stc small{color:var(--faint)}
+.stc.ok b{color:var(--ok)} .stc.bad b{color:var(--bad)} .stc.wait b{color:var(--wait)}
+.tg{border:0;background:none;cursor:pointer;font-size:12px;color:var(--muted);padding:0 6px 0 0}
+.lv1 .who{padding-left:22px} .lv2 .who{padding-left:44px}
+.sumcolwrap{position:relative;display:inline-block}
+.sumcols{position:absolute;z-index:20;top:100%;left:0;margin-top:4px;background:var(--card,#fff);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.12);padding:8px 12px;min-width:240px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.sumcols label{display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:500}
 .audcell{display:block;min-width:130px;max-width:170px;white-space:normal}
 .audcell .subl{white-space:normal}
 .audrem{font-style:italic}
@@ -935,6 +951,7 @@ td{border-color:var(--line-2)}
     </div>
   </div>
   <p class="funote" id="fuNote"></p>
+  <details class="furules" id="fuRules" hidden><summary>How the follow-up status is decided (SOP)</summary><div id="fuRulesBody"></div></details>
   <form class="lidsearch" id="lidForm" autocomplete="off">
     <input id="lidQ" type="search" placeholder="Search Lead ID: paste the 32-character Lead Id" aria-label="Search Lead ID" spellcheck="false">
     <button type="submit" class="csvbtn" id="lidGo">Search</button>
@@ -943,11 +960,17 @@ td{border-color:var(--line-2)}
   <div class="viewopts" id="summaryOnly" hidden>
     <label class="f inline">Group by
       <select id="groupBy">
-        <option value="owner">Lead owner</option><option value="tl">Team leader</option><option value="coord">Coordinator</option>
+        <option value="team">Team (Coordinator → Team leader → Counselor)</option><option value="owner">Lead owner</option><option value="tl">Team leader</option><option value="coord">Coordinator</option>
         <option value="skill">Skill</option><option value="program">Program</option><option value="discipline">Discipline</option><option value="channel">Traffic channel</option><option value="publisher">Publisher</option>
       <option value="audit">QA audit</option><option value="fu">Follow-up status</option><option value="stage">Lead stage</option><option value="sug">Suggested QA</option></select>
     </label>
-    <span class="tip">Select a row to see those leads in the Lead list.</span>
+    <label class="f inline">Assigned
+      <select id="sumPeriod"><option value="7">Last 7 days</option><option value="15">Last 15 days</option><option value="30">Last 30 days</option><option value="c">Custom dates</option><option value="">All time</option></select>
+    </label>
+    <label class="f inline">From<input id="sumFrom" type="date"></label>
+    <label class="f inline">To<input id="sumTo" type="date"></label>
+    <span class="sumcolwrap"><button type="button" class="csvbtn" id="sumColBtn" aria-expanded="false">Columns ▾</button><span class="sumcols" id="sumCols" hidden></span></span>
+    <span class="tip">▸ opens a team. Select a name to see those leads in the Lead list.</span>
     <span class="tip" id="freshNote"></span>
   </div>
   <div class="viewopts" id="listOnly">
@@ -1224,7 +1247,7 @@ function assignTeams(rows){
    No student details are sent. "Copy Lead Id" asks the data service for ONE lead's Lead Id (checked and logged). */
 let HI_DATA = null, HAS_PAY = false;
 let CREDIT = (() => { try { return localStorage.getItem("hk_credit") === "pay" ? "pay" : "cur"; } catch (_) { return "cur"; } })();
-let TOTALS_OK = false, HI = [], FRESH = [], ACCESS = null, view = "list", groupBy = "owner", pg = 1;
+let TOTALS_OK = false, HI = [], FRESH = [], ACCESS = null, view = "list", groupBy = "team", pg = 1;
 const sortS = {key: "", dir: -1}, sortL = {key: "", dir: 1};
 const DAYMS = 864e5;
 const td = (label, html, cls) => '<td' + (cls ? ' class="' + cls + '"' : '') + ' data-label="' + label + '"><div>' + html + '</div></td>';
@@ -1330,8 +1353,65 @@ function prepare(data){
 const FU_PREVIEW = ["rahul.22280@lpu.co.in"];   // who sees the follow-up columns while they are being checked (everyone later)
 const FU_LIVE = (() => { try{ const t = localStorage.getItem("hk_token") || ""; const p = JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); return FU_PREVIEW.includes(String(p.email || "").toLowerCase()); }catch(_){ return false; } })();
 let FU = {on: false, from: "", to: "", rules: {}, cutMs: 0};
-const FU_ST = {eng: "Engagement done", fu: "Follow up done", act: "Activity done", none: "No follow up", un: "Unassigned"};
-const FU_CLS = {"Engagement done": "ok", "Follow up done": "wait", "Activity done": "neutral", "No follow up": "bad", "Unassigned": "neutral"};
+const FU_ST = {done: "Follow Up Done", nreq: "Follow Up Not Required", pend: "Follow Up Pending", inc: "Incomplete Follow Up",
+               nr: "Non Responsive Lead", due: "Not due yet", before: "Before activity data", un: "Unassigned"};
+const FU_CLS = {"Follow Up Done": "ok", "Follow Up Not Required": "ok", "Follow Up Pending": "bad", "Incomplete Follow Up": "bad",
+                "Non Responsive Lead": "wait", "Not due yet": "neutral", "Before activity data": "neutral", "Unassigned": "neutral"};
+const FU_ORDER = ["done", "nreq", "pend", "inc", "nr", "due", "before"];
+const NREQ_RE = /not\s*interested|not\s*a\s*lead|non[\s-]*admission/i;      // lead stages: follow-up not required (after a connected call)
+const istDay = ms => Math.floor((ms + 19800000) / 864e5);                  // day number in India time
+/* Follow-up SOP status of one lead (rules on the QA Audits page; explained in the "How the follow-up status is decided" panel).
+   Day 0 = assignment day (its calls are counted in the call columns, but are not the follow-up). Check 1 = day 1 .. day W1;
+   then a check every REP days until the lead applies (Payment approved). Only the lead owner's own activities count. */
+function sopOf(x, r, F, un){
+  const R = FU.rules || {}, W1 = R.fuWin1 || 2, REP = R.fuRepeat || 3, NRC = R.nrChecks || 2;
+  const o = {sop: "", checks: 0, connEver: false};
+  if (!FU.on) return o;
+  if (un){ o.sop = FU_ST.un; return o; }
+  const days = {};
+  String((F.dd !== undefined && r[F.dd]) || "").split(",").forEach(p => { if (!p) return; const i = p.indexOf(":"); days[+p.slice(0, i)] = +p.slice(i + 1); });
+  const base = x.asg || r[F.reg] || 0;
+  if (!base){ o.sop = FU_ST.before; return o; }
+  const b = istDay(base), D = istDay(Date.now()) - b;
+  const cov = FU.from ? istDay(new Date(FU.from + "T00:00:00+05:30").getTime()) - b : -99999;
+  const paid = r[F.paidOn] ? istDay(r[F.paidOn]) - b : null;
+  for (const d in days) if (+d >= 0 && (days[d] & 2)) o.connEver = true;
+  if (NREQ_RE.test(x.stage + " " + x.sub) && o.connEver){ o.sop = FU_ST.nreq; return o; }
+  if (paid !== null && paid <= W1){ o.sop = FU_ST.done; return o; }
+  // checks continue until the lead applies, becomes Non Responsive or Not Required (stage)
+  let checked = 0, miss = 0, inc = 0, callW = 0, nr = false, conn = false;
+  for (let d = 0; d < 1; d++) if (days[d] & 2) conn = true;            // connected on the assignment day
+  for (let st = 1, en = W1; en < D; st = en + 1, en += REP){
+    if (paid !== null && st > paid) break;          // applied: no more checks
+    let f = 0; for (let d = st; d <= en; d++) f |= days[d] || 0;
+    if (f & 2) conn = true;
+    if (st < cov) continue;                           // before the activity log starts
+    checked++;
+    if (paid !== null && paid <= en){ callW++; continue; }
+    if (f & 1) callW++; else if (f & 4) inc++; else miss++;
+    if (!conn && callW >= NRC){ nr = true; break; }   // never connected after enough checks: final
+  }
+  o.checks = checked;
+  o.sop = !checked ? (D <= W1 ? FU_ST.due : FU_ST.before) : miss ? FU_ST.pend : inc ? FU_ST.inc : nr ? FU_ST.nr : FU_ST.done;
+  return o;
+}
+function fuRulesHtml(){
+  const R = FU.rules || {}, W1 = R.fuWin1 || 2, REP = R.fuRepeat || 3, NRC = R.nrChecks || 2;
+  const tag = k => '<span class="tagx ' + FU_CLS[FU_ST[k]] + '">' + FU_ST[k] + '</span>';
+  const rng = (a, b) => a === b ? "day " + a : "day " + a + "–" + b, c2 = W1 + 1, c2e = W1 + REP;
+  return '<p class="frl">These rules apply to <b>every lead from its own assignment date</b>. The assignment day is <b>day 0</b>: calls made that day show in the call columns, but they are not the follow-up. ' +
+    '<b>Check 1</b> is ' + rng(1, W1) + ' after assignment. If the lead has not applied (Payment approved) by then, there is a new check every <b>' + REP + ' days</b> (' + rng(c2, c2e) + ', ' + rng(c2e + 1, c2e + REP) + ' …). ' +
+    'Checks stop when the lead <b>applies</b>, becomes <b>Non Responsive</b> or <b>Not Required</b>. Only the <b>lead owner’s own</b> calls, notes and WhatsApps count. ' +
+    '<small>Example: assigned on a Monday → check 1 is Tuesday' + (W1 > 1 ? '–' + ["", "", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday"][W1] : '') + '.</small></p>' +
+    '<table><tr><td>' + tag("done") + '</td><td>Every check so far has at least one <b>call</b> (connected or not connected); notes and WhatsApp may be added. A lead that applies within check 1 is also Done.<br><small>Example: called on day 1 → Done. Not applied, called again on day ' + (c2 + 1) + ' → still Done.</small></td></tr>' +
+    '<tr><td>' + tag("nreq") + '</td><td>Lead stage is <b>Not Interested</b>, <b>Not a Lead</b> or <b>Non Admission Enquiry</b>, and there was a <b>connected call</b> after assignment (the call on which the stage was set).<br><small>Example: connected call on day 1, stage set to Not Interested → Not Required.</small></td></tr>' +
+    '<tr><td>' + tag("pend") + '</td><td>A check passed with <b>no follow-up at all</b> (no call, note or WhatsApp).<br><small>Example: nothing between day ' + c2 + ' and day ' + c2e + ' → Pending.</small></td></tr>' +
+    '<tr><td>' + tag("inc") + '</td><td>In a check there were only <b>notes or WhatsApp, no call</b>.<br><small>Example: only a WhatsApp on day 1, no call till day ' + W1 + ' → Incomplete.</small></td></tr>' +
+    '<tr><td>' + tag("nr") + '</td><td>Calls were made in <b>' + NRC + ' checks</b>, but <b>no call ever connected</b>. This is final: no more checks.<br><small>Example: not-connected calls on day 1 and day ' + (c2 + 1) + ' → Non Responsive.</small></td></tr>' +
+    '<tr><td>' + tag("due") + '</td><td>Check 1 is not over yet (assigned today or in the last ' + W1 + ' day' + (W1 > 1 ? 's' : '') + ').</td></tr>' +
+    '<tr><td>' + tag("before") + '</td><td>The checks fall before ' + esc(FU.from || "the start of the activity log") + ', when the Meritto activity log starts.</td></tr></table>' +
+    '<p class="frl">If more than one applies: Not Required first, then Pending, Incomplete, Non Responsive, Done. Calls closer than ' + (R.rapidMin || 15) + ' minutes count as one attempt (see QA checks). The day limits can be changed by admins in <b>QA rules</b> on the QA Audits page.</p>';
+}
 function fuSetup(data){
   const f = data.fu || {}, i = f.info || {};
   FU = {on: FU_LIVE && !!(i.from && data.fields.includes("oc")), from: i.from || "", to: i.to || "", rules: f.rules || {},
@@ -1345,7 +1425,8 @@ function followOf(r, F, D, un){
              first: r[F.first] === undefined ? -1 : r[F.first], oth: v("oth"), others: v("others"), days: v("days"),
              short: v("short"), rapid: v("rapid"), unret: v("unret"), pend: v("pend")};
   x.attempts = Math.max(0, x.oc - x.rapid);
-  x.fuStat = !FU.on ? "" : un ? FU_ST.un : (x.ocon || x.inr) ? FU_ST.eng : x.oc ? FU_ST.fu : x.oth ? FU_ST.act : FU_ST.none;
+  Object.assign(x, sopOf(x, r, F, un));
+  x.fuStat = x.sop;
   x.callsB = !FU.on || un ? "" : x.oc === 0 ? "0 calls" : x.oc <= 2 ? "1–2 calls" : x.oc <= 5 ? "3–5 calls" : "6+ calls";
   x.partial = FU.on && x.asg && FU.from && x.asg < new Date(FU.from + "T00:00:00").getTime();
   // QA checks (rules adjustable on the QA Audits page)
@@ -1360,15 +1441,7 @@ function followOf(r, F, D, un){
     if (x.others) fl.push("Others called (" + x.others + ")");
   }
   x.flags = fl;
-  let sug = "";
-  if (FU.on && !un){
-    const stg = (x.stage + " " + x.sub).toLowerCase(), conn = x.ocon || x.inr;
-    if (/not interested|invalid|wrong number|duplicate|junk|not eligible|admission taken|enrolled/.test(stg) && (conn || x.oc)) sug = "Follow Up Not Required";
-    else if (conn) sug = x.pend ? "Follow up Pending" : "Follow Up Done";
-    else if (x.oc) sug = (x.attempts >= (R.attempts || 3) && x.days >= (R.attemptDays || 2) && !x.unret) ? "Non Responsive Lead" : "Incomplete Follow up";
-    else sug = "Follow up Pending";
-  }
-  x.sug = sug;
+  x.sug = FU.on && !un ? x.sop : "";                        // suggested QA category = SOP status
   return x;
 }
 function durTxt(sec){
@@ -1633,6 +1706,7 @@ function render(){
   paintColMenu();
   $("fuNote").innerHTML = !FU_LIVE ? "" : FU.on ? 'Follow-up counts only the <b>lead owner’s own</b> calls and actions <b>after the lead was assigned</b>, from ' + esc(FU.from) + ' to ' + esc(FU.to) + ' (Meritto activity log, updated every 2 hours).'
     : 'Follow-up after assignment (calls, talk time, status) appears here after the first night of the activity log.';
+  $("fuRules").hidden = !(FU_LIVE && FU.on); if (FU_LIVE && FU.on) $("fuRulesBody").innerHTML = fuRulesHtml();
   if (!AUD && $("fAudit").value) $("fAudit").value = "";
   { const o = document.querySelector('#groupBy option[value="audit"]'); if (o) o.hidden = !AUD; if (!AUD && groupBy === "audit"){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   const f = readF(); buildFilters(f); const g = readF();
@@ -1653,30 +1727,7 @@ function render(){
   let head = [], rows = [], toRow;
   const S = view === "summary" ? sortS : sortL;
   if (view === "summary"){
-    const G = GROUPS[groupBy], m = new Map();
-    for (const a of base){
-      const k = G.key(a);
-      if (!m.has(k)) m.set(k, {k, label: G.label ? G.label(a) : "<b>" + esc(k) + "</b>", text: G.text ? G.text(a) : k, n: 0, paid: 0, enr: 0, none: 0, asgd: 0, oc: 0, ocon: 0, talk: 0});
-      const x = m.get(k); x.n++; if (a.paid) x.paid++; if (a.enrolled) x.enr++;
-      if (FU.on && a.uid !== "UNASSIGNED"){ x.asgd++; if (a.fuStat === FU_ST.none) x.none++; x.oc += a.oc; x.ocon += a.ocon; x.talk += a.talk; }
-    }
-    rows = [...m.values()]; rows.forEach(x => { x.open = x.n - x.paid; x.rate = pctA(x.paid, x.n); });
-    const avg = pctA(paid, n);
-    head = [["name", G.title], ["n", "High Intent leads"], ["paid", "Payment approved"], ["rate", "High Intent → Application"], ["enr", "Enrolled"], ["open", "Not applied yet"]]
-      .concat(FU.on ? [["none", "No follow up"], ["oc", "Calls after assignment"], ["talk", "Talk time"]] : []);
-    const get = {name: x => x.text, n: x => x.n, paid: x => x.paid, rate: x => x.rate ?? -1, enr: x => x.enr, open: x => x.open,
-                 none: x => x.asgd ? x.none / x.asgd : -1, oc: x => x.oc, talk: x => x.talk};
-    const key = S.key || "open", dir = S.key ? S.dir : -1;
-    rows.sort((x, y) => { const p = get[key](x), q = get[key](y); return (typeof p === "number" ? p - q : String(p).localeCompare(String(q))) * dir || y.n - x.n; });
-    const cls = v => v === null || avg === null ? "" : v >= avg * 1.1 ? "up" : v <= avg * 0.9 ? "down" : "";
-    toRow = x => '<tr class="click" data-k="' + esc(x.k) + '" tabindex="0" title="See these leads in the Lead list">' +
-      td(G.title, '<span class="who">' + x.label + '</span>') + td("High Intent leads", fmt(x.n), "num") + td("Payment approved", fmt(x.paid), "num") +
-      td("High Intent → Application", '<span class="rate ' + cls(x.rate) + '">' + pctTxt(x.rate) + '</span>' + (avg !== null ? '<small class="subl">avg ' + pctTxt(avg) + '</small>' : ""), "num") +
-      td("Enrolled", fmt(x.enr), "num") + td("Not applied yet", x.open ? '<b class="openn">' + fmt(x.open) + '</b>' : "0", "num") +
-      (FU.on ? td("No follow up", x.none ? '<b class="openn">' + fmt(x.none) + '</b><small class="subl">' + pctTxt(pctA(x.none, x.asgd)) + ' of ' + fmt(x.asgd) + ' assigned</small>' : "0", "num") +
-               td("Calls after assignment", fmt(x.oc) + '<small class="subl">' + fmt(x.ocon) + ' connected</small>', "num") + td("Talk time", durTxt(x.talk), "num") : "") + '</tr>';
-    $("viewCount").textContent = fmt(rows.length) + " " + G.title.toLowerCase() + (rows.length === 1 ? "" : "s") + ", " + pctTxt(avg) + " applied";
-    SUM_ROWS = {title: G.title, rows: rows.slice()};
+    ({head, rows, toRow} = summaryView(base, paid, n, S));
   } else {
     rows = base.slice();
     const canCopy = !pv, cols = visibleCols();
@@ -1702,6 +1753,85 @@ function render(){
 }
 
 $("freshChk").addEventListener("change", () => { pg = 1; render(); });
+
+/* ---------- Summary: Team tree (Coordinator → Team leader → Counselor) or one level; columns can be added / removed ---------- */
+const SUM_OPEN = new Set();
+const SUMC = [
+  {k: "n", t: "Leads", on: true, v: x => x.n, cell: x => fmt(x.n)},
+  ...FU_ORDER.map(k => ({k: "s_" + k, t: FU_ST[k], fu: true, on: k !== "before", cls: FU_CLS[FU_ST[k]], v: x => x.st[k] || 0,
+    cell: x => '<span class="stc ' + FU_CLS[FU_ST[k]] + '"><b>' + fmt(x.st[k] || 0) + '</b><small>' + pctTxt(pctA(x.st[k] || 0, x.asgd)) + '</small></span>'})),
+  {k: "paid", t: "Payment approved", on: true, v: x => x.paid, cell: x => fmt(x.paid)},
+  {k: "rate", t: "High Intent → Application", on: true, v: x => x.rate ?? -1, cell: x => pctTxt(x.rate)},
+  {k: "enr", t: "Enrolled", on: false, v: x => x.enr, cell: x => fmt(x.enr)},
+  {k: "open", t: "Not applied yet", on: false, v: x => x.open, cell: x => x.open ? '<b class="openn">' + fmt(x.open) + '</b>' : "0"},
+  {k: "oc", t: "Calls after assignment", fu: true, on: false, v: x => x.oc, cell: x => fmt(x.oc) + '<small class="subl">' + fmt(x.ocon) + ' connected</small>'},
+  {k: "talk", t: "Talk time", fu: true, on: false, v: x => x.talk, cell: x => durTxt(x.talk)}
+];
+function sumPrefs(){ try{ const p = JSON.parse(localStorage.getItem("hk_hi_sumcols") || "null"); if (p) return p; }catch(_){} return Object.fromEntries(SUMC.map(c => [c.k, c.on])); }
+function sumCols(){ const p = sumPrefs(); return SUMC.filter(c => (!c.fu || FU.on) && (c.k in p ? p[c.k] : c.on)); }
+function sumAgg(list){
+  const x = {n: 0, paid: 0, enr: 0, asgd: 0, oc: 0, ocon: 0, talk: 0, st: {}};
+  for (const a of list){
+    x.n++; if (a.paid) x.paid++; if (a.enrolled) x.enr++;
+    if (FU.on && a.uid !== "UNASSIGNED"){ x.asgd++; x.oc += a.oc; x.ocon += a.ocon; x.talk += a.talk;
+      const k = FU_ORDER.find(k => FU_ST[k] === a.fuStat); if (k) x.st[k] = (x.st[k] || 0) + 1; }
+  }
+  x.open = x.n - x.paid; x.rate = pctA(x.paid, x.n); return x;
+}
+function summaryView(base0, paidAll, nAll, S){
+  const per = $("sumPeriod").value, fv = $("sumFrom").value, tv = $("sumTo").value;
+  const lo = fv ? istDay(new Date(fv + "T00:00:00+05:30").getTime()) : -Infinity, hi = tv ? istDay(new Date(tv + "T00:00:00+05:30").getTime()) : Infinity;
+  const base = (fv || tv) ? base0.filter(a => { const d = istDay(a.asg || a.reg); return d >= lo && d <= hi; }) : base0;
+  const cols = sumCols(), team = groupBy === "team";
+  const key = S.key && cols.some(c => c.k === S.key) ? S.key : "n", dir = S.key ? S.dir : -1, col = cols.find(c => c.k === key) || SUMC[0];
+  const sorter = (p, q) => ((col.v(p) - col.v(q)) * dir) || (q.n - p.n) || String(p.text).localeCompare(String(q.text));
+  const group = (list, kf, lf, tf) => { const m = new Map(); for (const a of list){ const k = kf(a); if (!m.has(k)) m.set(k, {k, a, list: []}); m.get(k).list.push(a); }
+    return [...m.values()].map(g => Object.assign(sumAgg(g.list), {k: g.k, list: g.list, label: lf(g.a), text: tf(g.a)})).sort(sorter); };
+  let rows = [];
+  if (team){
+    const C = GROUPS.coord, T = GROUPS.tl, O = GROUPS.owner;
+    for (const c of group(base, C.key, C.label, C.text)){
+      const ck = "c:" + c.k; rows.push(Object.assign(c, {lv: 0, g: "fCoord", ok: ck, kids: true}));
+      if (!SUM_OPEN.has(ck)) continue;
+      for (const t of group(c.list, T.key, T.label, T.text)){
+        const tk = ck + "|" + t.k; rows.push(Object.assign(t, {lv: 1, g: "fTeam", ok: tk, kids: true}));
+        if (!SUM_OPEN.has(tk)) continue;
+        for (const o of group(t.list, O.key, O.label, O.text)) rows.push(Object.assign(o, {lv: 2, g: "fOwner"}));
+      }
+    }
+  } else {
+    const G = GROUPS[groupBy]; rows = group(base, G.key, G.label || (a => "<b>" + esc(G.key(a)) + "</b>"), G.text || G.key).map(r => Object.assign(r, {lv: 0, g: G.filter}));
+  }
+  const title = team ? "Team" : GROUPS[groupBy].title;
+  const head = [["", title]].concat(cols.map(c => [c.k, c.cls ? '<span class="sth ' + c.cls + '">' + esc(c.t) + '</span>' : esc(c.t)]));
+  const toRow = x => '<tr class="click lv' + x.lv + '" data-k="' + esc(x.k) + '" data-g="' + esc(x.g) + '" tabindex="0" title="See these leads in the Lead list">' +
+    td(title, '<span class="who">' + (x.kids ? '<button type="button" class="tg" data-o="' + esc(x.ok) + '" aria-label="Open or close">' + (SUM_OPEN.has(x.ok) ? "▾" : "▸") + '</button>' : "") + x.label + '</span>') +
+    cols.map(c => td(c.t, c.cell(x), "num")).join("") + '</tr>';
+  const tot = sumAgg(base);
+  const dTxt = v => v ? new Date(v + "T00:00:00").toLocaleDateString("en-IN", {day: "numeric", month: "short"}) : "";
+  $("viewCount").textContent = fmt(base.length) + " leads" + (fv || tv ? " assigned " + (fv ? dTxt(fv) : "…") + " – " + (tv ? dTxt(tv) : "today") : "") + (FU.on ? ", " + pctTxt(pctA(tot.st.done || 0, tot.asgd)) + " follow-up done" : "");
+  SUM_ROWS = {title, cols, rows: rows.slice()};
+  return {head, rows, toRow};
+}
+function sumColsPaint(){
+  const p = sumPrefs();
+  $("sumCols").innerHTML = SUMC.filter(c => !c.fu || FU.on).map(c => '<label><input type="checkbox" data-c="' + c.k + '"' + ((c.k in p ? p[c.k] : c.on) ? " checked" : "") + '> ' + esc(c.t) + '</label>').join("");
+}
+$("sumColBtn").addEventListener("click", e => { e.stopPropagation(); const box = $("sumCols"), open = box.hidden; if (open) sumColsPaint(); box.hidden = !open; $("sumColBtn").setAttribute("aria-expanded", open ? "true" : "false"); });
+$("sumCols").addEventListener("change", e => { const c = e.target.closest("input[data-c]"); if (!c) return; const p = sumPrefs(); p[c.dataset.c] = c.checked;
+  try{ localStorage.setItem("hk_hi_sumcols", JSON.stringify(p)); }catch(_){} render(); });
+document.addEventListener("click", e => { if (!e.target.closest(".sumcolwrap")) $("sumCols").hidden = true; });
+/* "Assigned" period of the Summary: last 7 days by default; presets fill the dates, editing a date means Custom */
+const isoDay = ms => new Date(ms + 19800000).toISOString().slice(0, 10);
+function sumPreset(){
+  const v = $("sumPeriod").value;
+  if (v === "") { $("sumFrom").value = ""; $("sumTo").value = ""; }
+  else if (v !== "c"){ $("sumTo").value = isoDay(Date.now()); $("sumFrom").value = isoDay(Date.now() - (+v - 1) * DAYMS); }
+}
+$("sumPeriod").addEventListener("change", () => { sumPreset(); try{ localStorage.setItem("hk_hi_sumper", $("sumPeriod").value); }catch(_){} pg = 1; render(); });
+["sumFrom", "sumTo"].forEach(id => $(id).addEventListener("change", () => { $("sumPeriod").value = "c"; pg = 1; render(); }));
+try{ const sp = localStorage.getItem("hk_hi_sumper"); if (sp !== null && sp !== "c") $("sumPeriod").value = sp; }catch(_){}
+sumPreset();
 
 /* ---------- Lead Ids of the rows on screen: fetched together (one call per page, logged), then copied instantly ---------- */
 const LID = new Map();
@@ -1762,8 +1892,8 @@ async function csvDownload(){
   const q = v => { const t = String(v == null ? "" : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   let head, lines, name;
   if (view === "summary" && SUM_ROWS){
-    head = [SUM_ROWS.title, "High Intent leads", "Payment approved", "High Intent → Application %", "Enrolled", "Not applied yet"];
-    lines = SUM_ROWS.rows.map(x => [x.text, x.n, x.paid, x.rate === null ? "" : x.rate.toFixed(1), x.enr, x.open]);
+    head = [SUM_ROWS.title, "Level"].concat(SUM_ROWS.cols.map(c => c.t));
+    lines = SUM_ROWS.rows.map(x => [x.text, ["Coordinator", "Team leader", "Counselor"][x.lv] || ""].concat(SUM_ROWS.cols.map(c => c.k === "rate" ? (x.rate === null ? "" : x.rate.toFixed(1)) : c.v(x))));
     name = "high-intent-by-" + SUM_ROWS.title.toLowerCase().replace(/\s+/g, "-");
   } else {
     // Lead Ids not fetched yet: up to 5,000 per call (each download is logged on the server)
@@ -1839,10 +1969,12 @@ $("thead").addEventListener("keydown", e => { const th = e.target.closest("th[da
 function drill(tr){
   if (!tr || view !== "summary") return;
   if (!DRILL) DRILL = snapF();
-  msSet(GROUPS[groupBy].filter, [tr.dataset.k]); view = "list"; pg = 1; render();
+  msSet(tr.dataset.g || GROUPS[groupBy].filter, [tr.dataset.k]); view = "list"; pg = 1; render();
   window.scrollTo({top: document.querySelector(".viewbar").offsetTop - 80, behavior: "smooth"});
 }
-$("tbody").addEventListener("click", e => { const b = e.target.closest(".copybtn"); if (b){ copyLead(b); return; } drill(e.target.closest("tr.click")); });
+$("tbody").addEventListener("click", e => { const b = e.target.closest(".copybtn"); if (b){ copyLead(b); return; }
+  const t = e.target.closest(".tg"); if (t){ const o = t.dataset.o; if (SUM_OPEN.has(o)) SUM_OPEN.delete(o); else SUM_OPEN.add(o); render(); return; }
+  drill(e.target.closest("tr.click")); });
 $("tbody").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.closest("tr.click")){ e.preventDefault(); drill(e.target.closest("tr.click")); } });
 
 
