@@ -1373,8 +1373,12 @@ function setSel(id, v){ $(id).value = v; $(id).dispatchEvent(new Event("change")
 /* "Showing" strip: one removable chip per active filter; filters in use get a coloured outline */
 function renderActive(){
   const items = [];
-  const label = (id, name) => { const el = $(id), sel = [...el.options].filter(o => o.selected && o.value !== ""); if (!sel.length) return;
-    items.push({id, text: name + ": " + sel.map(o => o.textContent.replace(/\s*\(\d[\d,]*\)$/, "")).join(", ")}); };
+  const label = (id, name) => { const el = $(id), all = [...el.options].filter(o => o.value !== ""), sel = all.filter(o => o.selected); if (!sel.length) return;
+    const names = sel.map(o => o.textContent.replace(/\s*\(\d[\d,]*\)$/, ""));
+    // long selections are summarised, so the strip stays one line
+    const text = sel.length === all.length && all.length > 3 ? "All " + fmt(all.length)
+      : names.length > 3 ? names.slice(0, 3).join(", ") + " and " + fmt(names.length - 3) + " more" : names.join(", ");
+    items.push({id, text: name + ": " + text}); };
   if ($("q").value.trim()) items.push({id:"q", text:'Search: "' + $("q").value.trim() + '"'});
   label("fDrona", "Coordinator"); label("fSarathi", "Team leader"); label("fCoun", "Counselor"); label("fType", "Type"); label("fResult", "Status"); label("fMode", "Mode"); label("fStage", "Stage"); label("fRebut", "Rebuttal"); label("fMonth", "Month");
   if ($("dFrom").value || $("dTo").value) items.push({id:"dates", text:"Dates: " + ($("dFrom").value || "…") + " to " + ($("dTo").value || "…")});
