@@ -780,7 +780,7 @@ const SHOWN = [
 /* ============================================== */
 
 const $ = id => document.getElementById(id);
-let ALL = [], VIEW = [], page = 1, sortKey = "_ts", sortDir = -1;
+let ALL = [], VIEW = [], page = 1, sortKey = "_ts", sortDir = -1, ROSTER = [];
 
 /* Final status from column V, e.g. "Step1: Approved, Step2: To be evaluated"
    Hit = Step 1 AND Step 2 both Approved; Pending = still being evaluated; Miss = everything else */
@@ -996,7 +996,8 @@ async function load(isBackground){
   setUpdated("Updating…", true);
   $("refreshBtn").disabled = true;
   try{
-    const {rows, updated} = await fetchClaims(!isBackground && !ALL.length);
+    const {rows, updated, roster} = await fetchClaims(!isBackground && !ALL.length);
+    if (roster && roster.length) ROSTER = roster;
     const fresh = [];
     for (const o of rows){
       if (!o.name && !o.app && !o._ts) continue;
@@ -1085,6 +1086,32 @@ function rowMatches(r, f, skipArg){
   return true;
 }
 
+/* People from the TL Bifurcation sheet who have no claim (yet) in the current view: added with count 0 */
+function addRosterOptions(id, opts, f){
+  if (!ROSTER.length) return;
+  const ck = s => coachKey(s);
+  const coordSel = id === "fDrona" ? [] : f.drop.fDrona.map(ck);
+  const tlSel = id === "fCoun" ? f.drop.fSarathi.map(String) : [];
+  const inCoord = r => !coordSel.length || coordSel.includes(ck(r.coord));
+  const have = new Set([...opts.keys()].map(k => id === "fDrona" ? ck(k) : String(k)));
+  for (const r of ROSTER){
+    if (!r.uid && !r.name) continue;
+    if (id === "fDrona"){
+      if (!r.coord || have.has(ck(r.coord))) continue;
+      have.add(ck(r.coord)); opts.set(r.coord, {label: r.coord, n: 0});
+    } else if (id === "fSarathi"){
+      const tl = String(r.tlUid || "");
+      if (!tl || have.has(tl) || !inCoord(r)) continue;
+      have.add(tl); opts.set(tl, {label: (r.tlName || tl) + " : " + tl, n: 0});
+    } else if (id === "fCoun"){
+      const u = String(r.uid || "");
+      if (!u || have.has(u) || !inCoord(r)) continue;
+      if (tlSel.length && !tlSel.includes(String(r.tlUid || "")) && !tlSel.includes(u)) continue;
+      have.add(u); opts.set(u, {label: (r.name || u) + " : " + u, n: 0});
+    }
+  }
+}
+
 /* Each dropdown only offers values that exist within the other chosen filters, with counts */
 function buildOptions(f){
   f = f || readFilters();
@@ -1101,9 +1128,11 @@ function buildOptions(f){
       const any = ALL.find(r => (r[d.key] || "(blank)") === c);
       opts.set(c, {label: any && d.labelKey ? any[d.labelKey] : c, n: 0});
     }
-    // people lists (coordinator, team leader, counselor): only those with claims, most claims first; month stays in order
+    // people lists (coordinator, team leader, counselor): everyone in the TL Bifurcation sheet is listed, also with 0
+    // claims (within the chosen coordinator / team leader), most claims first; month stays in order
     const people = d.id !== "fMonth";
-    const vals = [...opts.keys()].filter(v => !people || opts.get(v).n > 0 || cur.includes(v)).sort((a, b) => {
+    if (people) addRosterOptions(d.id, opts, f);
+    const vals = [...opts.keys()].sort((a, b) => {
       const A = opts.get(a), B = opts.get(b);
       if (people) return ((a === "(blank)") - (b === "(blank)")) || (B.n - A.n) || String(A.label).localeCompare(String(B.label), undefined, {numeric:true});
       return String(A.label).localeCompare(String(B.label), undefined, {numeric:true});
