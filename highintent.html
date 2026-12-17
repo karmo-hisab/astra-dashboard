@@ -1785,14 +1785,21 @@ function render(){
   const start = (pg - 1) * size, items = rows.slice(start, start + size);
   const tbx = document.querySelector(".tablebox"), keepX = tbx ? tbx.scrollLeft : 0, keepY = window.scrollY;
   // column widths only grow while you sort / page (headers no longer re-wrap and jump)
-  const wkey = view + "|" + head.map(h => h[0] || h[1]).join(","), mw = i => COLW.key === wkey && COLW.w[i] ? ' style="min-width:' + COLW.w[i] + 'px"' : "";
+  // widths are measured once per set of columns, then fixed: sorting / paging / new data never moves the columns
+  const wkey = view + "|" + head.map(h => h[0] || h[1]).join(",") + "|" + window.innerWidth, same = COLW.key === wkey, tbl = $("thead").closest("table");
+  if (!same){ tbl.style.tableLayout = ""; tbl.style.width = ""; }
+  const mw = i => same && COLW.w[i] ? ' style="width:' + COLW.w[i] + 'px"' : "";
   $("thead").innerHTML = head.map(([k, label], i) => { if (!k) return '<th scope="col"' + mw(i) + '>' + label + '</th>'; const on = S.key === k;
     return '<th scope="col" class="sortable" tabindex="0" data-key="' + k + '"' + mw(i) + '>' + label + '<span class="arr' + (on ? " on" : "") + '">' + (on ? (S.dir === 1 ? "↑" : "↓") : "↑↓") + '</span></th>'; }).join("");
   $("tbody").innerHTML = items.map(toRow).join("") || '<tr><td class="empty" colspan="' + head.length + '">Nothing matches these filters.</td></tr>';
   $("pageInfo").textContent = !rows.length ? "" : totalsOk ? "Showing " + fmt(start + 1) + "–" + fmt(start + items.length) + " of " + fmt(rows.length) : "Page " + fmt(pg);
   $("prevBtn").disabled = pg <= 1; $("nextBtn").disabled = pg >= pages;
-  { const ths = [...$("thead").children], w = ths.map((th, i) => Math.max(th.offsetWidth, COLW.key === wkey ? COLW.w[i] || 0 : 0));
-    COLW = {key: wkey, w}; ths.forEach((th, i) => { th.style.minWidth = w[i] + "px"; }); }
+  if (window.innerWidth > 720 && rows.length){
+    const ths = [...$("thead").children];
+    if (!same) COLW = {key: wkey, w: ths.map(th => th.offsetWidth)};
+    ths.forEach((th, i) => { th.style.width = COLW.w[i] + "px"; });
+    tbl.style.width = COLW.w.reduce((p, q) => p + q, 0) + "px"; tbl.style.tableLayout = "fixed";
+  }
   if (tbx && view === lastView){ tbx.scrollLeft = keepX; window.scrollTo(window.scrollX, keepY); }    // sorting / paging: the table stays where it is
   lastView = view;
   if (view === "list" && !pv) fillIds(items.map(a => a.k));
