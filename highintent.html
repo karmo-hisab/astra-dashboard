@@ -539,7 +539,10 @@ input,select{font-family:var(--sans);font-size:13.5px;padding:6px 9px;border:1px
 .resultbar{font-size:13px;color:var(--muted)}
 .tablebox{overflow-x:auto}
 table{border-collapse:separate;border-spacing:0;width:100%;min-width:1000px}
-th,td{text-align:left;padding:9px 14px;border-bottom:1px solid var(--line-2);vertical-align:middle;font-size:13px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line-2);vertical-align:middle;font-size:13px}
+td.ownc{min-width:200px}
+td.ownc .who b{white-space:nowrap}
+th{white-space:normal!important;min-width:70px;line-height:1.25}
 th{position:sticky;top:0;background:var(--neutral-bg);font-weight:600;font-size:12.5px;color:var(--muted);white-space:nowrap;cursor:pointer;user-select:none;z-index:1;border-bottom:1px solid var(--line)}
 th:hover{color:var(--ink)}
 th .arr{color:var(--navy-2);margin-left:4px;font-size:10px}
@@ -955,7 +958,7 @@ td{border-color:var(--line-2)}
 
   <footer>
     <span><b>For LPU internal use only.</b> Access is limited to @lpu.co.in accounts. Please don't share screenshots outside LPU. Page visits and Lead Id copies are recorded for internal reports.</span>
-    <span>High Intent leads from Meritto (updated every morning at 7 AM); teams from the duty list. No student details are kept on the dashboard.</span>
+    <span>High Intent leads from Meritto (updated every night after midnight); teams from the duty list. No student details are kept on the dashboard.</span>
   </footer>
 </div>
 
@@ -1521,7 +1524,7 @@ const COLS = [
   {k: "discipline", g: "lead", t: "Discipline", sort: a => a.discipline, cell: a => esc(a.discipline || "–")},
   {k: "channel", g: "lead", t: "Traffic channel", sort: a => a.channel, cell: a => esc(a.channel || "–")},
   {k: "publisher", g: "lead", t: "Publisher", sort: a => a.publisher, cell: a => esc(a.publisher || "–")},
-  {k: "owner", g: "lead", t: "Lead owner", sort: a => a.owner, cell: a => a.uid === "UNASSIGNED" ? '<span class="tagx wait">Unassigned</span>'
+  {k: "owner", g: "lead", t: "Lead owner", cls: "ownc", sort: a => a.owner, cell: a => a.uid === "UNASSIGNED" ? '<span class="tagx wait">Unassigned</span>'
       : '<span class="who"><b>' + esc(a.owner) + '</b><small>UID ' + esc(a.uid) + (a.coord ? " · " + esc(a.coord) : "") + '</small>' +
         (a.moved ? '<span class="moved">' + (CREDIT === "pay" ? "Now with " : "At payment: ") + esc(a.otherOwner) + '</span>' : '') + '</span>'},
   {k: "paid", g: "lead", t: "Payment approved", sort: a => a.paid ? (a.paidOn || 1) : 0, cell: a => a.paid ? '<span class="tagx ok">Approved</span>' + (a.paidOn ? '<small class="subl">' + dateTxt(a.paidOn) + '</small>' : "") : '<span class="tagx wait">Not yet</span>'},
@@ -1535,7 +1538,7 @@ const COLS = [
   {k: "fu", g: "fu", t: "Follow-up status", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
   {k: "stage", g: "fu", t: "Lead stage", fu: true, sort: a => a.stage, cell: a => a.stage ? '<b>' + esc(a.stage) + '</b>' + (a.sub ? '<small class="subl">' + esc(a.sub) + '</small>' : "") : '<span class="na">–</span>'},
   {k: "inb", g: "fu", t: "Inbound calls", fu: true, off: true, sort: a => a.inr * 1000 + a.inm, cell: a => FU.on && (a.inr || a.inm) ? a.inr + ' received · ' + a.inm + ' missed' : '<span class="na">–</span>'},
-  {k: "oth", g: "fu", t: "Other actions", fu: true, off: true, sort: a => a.oth, cell: a => FU.on && a.oth ? a.oth + ' (WhatsApp, e-mail, notes…)' : '<span class="na">–</span>'},
+  {k: "oth", g: "fu", t: "Other actions", fu: true, off: true, sort: a => a.oth, cell: a => FU.on && a.oth ? '<b>' + a.oth + '</b><small class="subl">notes, WhatsApp, stage…</small>' : '<span class="na">–</span>', cls: "num"},
   {k: "first", g: "fu", t: "First response", fu: true, off: true, sort: a => a.first < 0 ? 1e12 : a.first, cell: a => FU.on && a.first >= 0 ? durTxt(a.first * 60) + '<small class="subl">after assignment</small>' : '<span class="na">–</span>'},
   {k: "days", g: "fu", t: "Days tried", fu: true, off: true, sort: a => a.days, cell: a => FU.on && a.oc ? a.days + ' day' + (a.days === 1 ? "" : "s") + '<small class="subl">' + a.attempts + ' attempt' + (a.attempts === 1 ? "" : "s") + (a.rapid ? ' (' + a.rapid + ' rapid repeat)' : '') + '</small>' : '<span class="na">–</span>'},
   {k: "flags", g: "qa", t: "QA checks", fu: true, need: () => !!AUD, off: true, sort: a => a.flags.length, cell: a => a.flags.length ? a.flags.map(x => '<span class="qflag">' + esc(x) + '</span>').join("") : (FU.on && a.uid !== "UNASSIGNED" ? '<span class="na">No issues</span>' : '<span class="na">–</span>')},

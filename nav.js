@@ -308,7 +308,13 @@ document.addEventListener("click", function(e){ if (e.target.closest && e.target
       "@media (min-width: 721px){.wrap{max-width:2000px!important;padding-left:24px!important;padding-right:24px!important}" +
       ".tablebox,.cvwrap{max-height:calc(100vh - 110px);overflow:auto!important}" +
       ".tablebox thead th,.cvwrap thead th{position:sticky;top:0}" +
-      ".tablebox::-webkit-scrollbar,.cvwrap::-webkit-scrollbar{height:12px;width:10px}.tablebox::-webkit-scrollbar-thumb,.cvwrap::-webkit-scrollbar-thumb{background:rgba(100,116,139,.45);border-radius:6px}}";
+      ".tablebox::-webkit-scrollbar,.cvwrap::-webkit-scrollbar{height:12px;width:10px}.tablebox::-webkit-scrollbar-thumb,.cvwrap::-webkit-scrollbar-thumb{background:rgba(100,116,139,.45);border-radius:6px}}" +
+      /* easier to read: a thin line between columns, light banding on every other row, filter-row labels wide enough for two words */
+      ".tablebox th,.tablebox td{border-right:1px solid var(--line)}.tablebox th:last-child,.tablebox td:last-child{border-right:none}" +
+      ".tablebox thead th{border-bottom:2px solid var(--line)}" +
+      ".tablebox tbody tr:nth-child(even) td{background-image:linear-gradient(rgba(100,116,139,.05),rgba(100,116,139,.05))}" +
+      ".tablebox tbody tr:hover td{background-image:linear-gradient(rgba(37,99,235,.07),rgba(37,99,235,.07))}" +
+      ".flabel{width:104px!important;line-height:1.25}";
     document.head.appendChild(st);
     var cur = document.querySelector('#sidenav a[aria-current="page"]'); if (cur && cur.scrollIntoView) setTimeout(function(){ cur.scrollIntoView({block: "nearest"}); }, 50);
   }catch(e){}
