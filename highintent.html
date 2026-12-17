@@ -397,13 +397,23 @@ a.upqa{display:inline-flex;align-items:center;text-decoration:none}
 .furules td:first-child{white-space:nowrap;width:1%}
 .furules small{color:var(--faint)}
 .sth{white-space:nowrap} .sth.ok{color:var(--ok)} .sth.bad{color:var(--bad)} .sth.wait{color:var(--wait)} .sth.neutral{color:var(--neutral)}
-.stc b{display:block} .stc small{color:var(--faint)}
-.stc.ok b{color:var(--ok)} .stc.bad b{color:var(--bad)} .stc.wait b{color:var(--wait)}
-.tg{border:0;background:none;cursor:pointer;font-size:12px;color:var(--muted);padding:0 6px 0 0}
+.stc b{display:block;font-weight:700} .stc small{color:var(--faint);font-size:11.5px} .stc.zero b{color:var(--faint);font-weight:500}
+.tg{border:0;background:none;cursor:pointer;font-size:12px;color:var(--muted);padding:2px 8px 0 0;float:left}
 .lv1 .who{padding-left:22px} .lv2 .who{padding-left:44px}
-.sumcolwrap{position:relative;display:inline-block}
-.sumcols{position:absolute;z-index:20;top:100%;left:0;margin-top:4px;background:var(--card,#fff);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.12);padding:8px 12px;min-width:240px;display:flex;flex-direction:column;gap:4px;font-size:13px}
-.sumcols label{display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:500}
+.sumcols{position:fixed;z-index:60;background:var(--card,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(15,23,42,.16);padding:12px 14px;width:270px;font-size:13px}
+.sumcols h4{margin:0 0 6px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--faint)}
+.sumcols h4:not(:first-child){margin-top:10px}
+.sumcols label{display:flex!important;flex-direction:row!important;align-items:center;gap:9px;padding:4px 2px;cursor:pointer;font-weight:500;color:var(--ink,#1f2937);white-space:nowrap;border-radius:6px}
+.sumcols label:hover{background:var(--neutral-bg)}
+.sumcols input[type=checkbox]{width:15px!important;height:15px!important;min-width:0!important;margin:0!important;padding:0!important;flex:none;accent-color:var(--accent,#b91c1c)}
+.sumcols .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.sumcols .scfoot{display:flex;justify-content:space-between;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.sumcols .scfoot button{border:0;background:none;color:var(--accent,#b91c1c);font-weight:600;cursor:pointer;padding:2px 0}
+.dotk{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.dotk.ok{background:var(--ok)} .dotk.bad{background:var(--bad)} .dotk.wait{background:var(--wait)} .dotk.neutral{background:var(--neutral)}
+td.stcell{cursor:pointer} td.stcell:hover{background:var(--neutral-bg)}
+.asgnote{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--neutral-bg)}
+.asgnote button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:14px;padding:0}
 .audcell{display:block;min-width:130px;max-width:170px;white-space:normal}
 .audcell .subl{white-space:normal}
 .audrem{font-style:italic}
@@ -950,6 +960,7 @@ td{border-color:var(--line-2)}
       <div class="cmfoot"><button type="button" class="cmreset" id="cmReset">↺ Reset</button><button type="button" class="cmapply" id="cmApply">Apply</button></div>
     </div>
   </div>
+  <div class="sumcols" id="sumCols" hidden role="dialog" aria-label="Summary columns"></div>
   <p class="funote" id="fuNote"></p>
   <details class="furules" id="fuRules" hidden><summary>How the follow-up status is decided (SOP)</summary><div id="fuRulesBody"></div></details>
   <form class="lidsearch" id="lidForm" autocomplete="off">
@@ -969,12 +980,12 @@ td{border-color:var(--line-2)}
     </label>
     <label class="f inline">From<input id="sumFrom" type="date"></label>
     <label class="f inline">To<input id="sumTo" type="date"></label>
-    <span class="sumcolwrap"><button type="button" class="csvbtn" id="sumColBtn" aria-expanded="false">Columns ▾</button><span class="sumcols" id="sumCols" hidden></span></span>
     <span class="tip">▸ opens a team. Select a name to see those leads in the Lead list.</span>
     <span class="tip" id="freshNote"></span>
   </div>
   <div class="viewopts" id="listOnly">
     <label class="frsw" id="freshSw" hidden><input type="checkbox" id="freshChk"> Show unassigned leads registered in the last 24 hours (<b id="freshN">0</b>)</label>
+    <span class="asgnote" id="asgNote" hidden></span>
     <span class="tip">Not applied yet first, newest first. Each row shows the <b>Lead Id</b>: select it or click <b>Copy</b>, then paste it into Meritto's search.</span>
   </div>
 
@@ -1658,7 +1669,7 @@ function cmPaint(){
       (colReady(byK[k]) ? "" : '<small>after first night</small>') + '<button type="button" class="cmrm" data-k="' + k + '" aria-label="Remove ' + esc(byK[k].t) + '">✕</button></div>').join("") +
     '<div class="cmo fixed"><span class="grip">⋮⋮</span>Lead Id<small>always last</small></div>';
 }
-$("colBtn").addEventListener("click", cmOpen);
+$("colBtn").addEventListener("click", () => { if (view === "summary"){ const b = $("sumCols"); if (b.hidden) sumColsOpen(); else b.hidden = true; } else cmOpen(); });
 $("cmClose").addEventListener("click", cmClose);
 $("colModal").addEventListener("click", e => { if (e.target.id === "colModal") cmClose(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && CM) cmClose(); });
@@ -1714,7 +1725,10 @@ function render(){
   $("freshSw").hidden = !(totalsOk && nFresh); $("freshN").textContent = fmt(nFresh);
   $("freshNote").innerHTML = totalsOk && nFresh ? "Not counted here: <b>" + fmt(nFresh) + "</b> High Intent lead" + (nFresh === 1 ? "" : "s") + " registered in the last 24 hours and not assigned yet (switch on in the Lead list to see them)." : "";
   const pool = showFresh ? HI.concat(FRESH) : HI;
-  const base = SEARCH_K ? HI.concat(FRESH).filter(a => a.k === SEARCH_K) : pool.filter(a => passes(a, g, []));   // a searched Lead ID ignores the filters
+  const inAsg = a => { const d = istDay(a.asg || a.reg); return d >= LIST_ASG.lo && d <= LIST_ASG.hi; };
+  const base = SEARCH_K ? HI.concat(FRESH).filter(a => a.k === SEARCH_K) : pool.filter(a => passes(a, g, []) && (view !== "list" || !LIST_ASG || inAsg(a)));
+  $("asgNote").hidden = !(view === "list" && LIST_ASG);
+  if (view === "list" && LIST_ASG) $("asgNote").innerHTML = "Assigned " + esc(LIST_ASG.label) + ' <button type="button" id="asgClear" aria-label="Remove the assigned dates">✕</button>';   // a searched Lead ID ignores the filters
   const n = base.length, paid = base.filter(a => a.paid).length, enr = base.filter(a => a.enrolled).length;
   const open = n - paid, recent = base.filter(a => !a.paid && a.reg >= Date.now() - 3 * DAYMS).length;
   $("kLeads").textContent = fmt(n); $("kLeadsSub").textContent = "registered " + ($("fWhen").value ? "in the last " + $("fWhen").value + " days" : "since 1 Sep 2026");
@@ -1756,10 +1770,11 @@ $("freshChk").addEventListener("change", () => { pg = 1; render(); });
 
 /* ---------- Summary: Team tree (Coordinator → Team leader → Counselor) or one level; columns can be added / removed ---------- */
 const SUM_OPEN = new Set();
+let SUM_RANGE = null, LIST_ASG = null;      // Summary's "Assigned" range; carried to the Lead list when a number is clicked
 const SUMC = [
   {k: "n", t: "Leads", on: true, v: x => x.n, cell: x => fmt(x.n)},
   ...FU_ORDER.map(k => ({k: "s_" + k, t: FU_ST[k], fu: true, on: k !== "before", cls: FU_CLS[FU_ST[k]], v: x => x.st[k] || 0,
-    cell: x => '<span class="stc ' + FU_CLS[FU_ST[k]] + '"><b>' + fmt(x.st[k] || 0) + '</b><small>' + pctTxt(pctA(x.st[k] || 0, x.asgd)) + '</small></span>'})),
+    cell: x => (x.st[k] || 0) ? '<span class="stc"><b>' + fmt(x.st[k]) + '</b><small>' + pctTxt(pctA(x.st[k], x.asgd)) + '</small></span>' : '<span class="stc zero"><b>0</b></span>'})),
   {k: "paid", t: "Payment approved", on: true, v: x => x.paid, cell: x => fmt(x.paid)},
   {k: "rate", t: "High Intent → Application", on: true, v: x => x.rate ?? -1, cell: x => pctTxt(x.rate)},
   {k: "enr", t: "Enrolled", on: false, v: x => x.enr, cell: x => fmt(x.enr)},
@@ -1803,10 +1818,11 @@ function summaryView(base0, paidAll, nAll, S){
     const G = GROUPS[groupBy]; rows = group(base, G.key, G.label || (a => "<b>" + esc(G.key(a)) + "</b>"), G.text || G.key).map(r => Object.assign(r, {lv: 0, g: G.filter}));
   }
   const title = team ? "Team" : GROUPS[groupBy].title;
-  const head = [["", title]].concat(cols.map(c => [c.k, c.cls ? '<span class="sth ' + c.cls + '">' + esc(c.t) + '</span>' : esc(c.t)]));
+  const head = [["", title]].concat(cols.map(c => [c.k, c.cls ? '<span class="dotk ' + c.cls + '"></span>' + esc(c.t) : esc(c.t)]));
   const toRow = x => '<tr class="click lv' + x.lv + '" data-k="' + esc(x.k) + '" data-g="' + esc(x.g) + '" tabindex="0" title="See these leads in the Lead list">' +
     td(title, '<span class="who">' + (x.kids ? '<button type="button" class="tg" data-o="' + esc(x.ok) + '" aria-label="Open or close">' + (SUM_OPEN.has(x.ok) ? "▾" : "▸") + '</button>' : "") + x.label + '</span>') +
-    cols.map(c => td(c.t, c.cell(x), "num")).join("") + '</tr>';
+    cols.map(c => td(c.t, c.cell(x), c.k.startsWith("s_") ? "num stcell" : "num").replace("<td ", '<td data-st="' + (c.k.startsWith("s_") ? esc(FU_ST[c.k.slice(2)]) : "") + '" ')).join("") + '</tr>';
+  SUM_RANGE = (fv || tv) ? {lo, hi, label: (fv ? new Date(fv + "T00:00:00").toLocaleDateString("en-IN", {day: "numeric", month: "short"}) : "…") + " – " + (tv ? new Date(tv + "T00:00:00").toLocaleDateString("en-IN", {day: "numeric", month: "short"}) : "today")} : null;
   const tot = sumAgg(base);
   const dTxt = v => v ? new Date(v + "T00:00:00").toLocaleDateString("en-IN", {day: "numeric", month: "short"}) : "";
   $("viewCount").textContent = fmt(base.length) + " leads" + (fv || tv ? " assigned " + (fv ? dTxt(fv) : "…") + " – " + (tv ? dTxt(tv) : "today") : "") + (FU.on ? ", " + pctTxt(pctA(tot.st.done || 0, tot.asgd)) + " follow-up done" : "");
@@ -1814,20 +1830,26 @@ function summaryView(base0, paidAll, nAll, S){
   return {head, rows, toRow};
 }
 function sumColsPaint(){
-  const p = sumPrefs();
-  $("sumCols").innerHTML = SUMC.filter(c => !c.fu || FU.on).map(c => '<label><input type="checkbox" data-c="' + c.k + '"' + ((c.k in p ? p[c.k] : c.on) ? " checked" : "") + '> ' + esc(c.t) + '</label>').join("");
+  const p = sumPrefs(), on = c => (c.k in p ? p[c.k] : c.on);
+  const row = c => '<label><input type="checkbox" data-c="' + c.k + '"' + (on(c) ? " checked" : "") + '>' + (c.cls ? '<span class="dot dotk ' + c.cls + '"></span>' : "") + esc(c.t) + '</label>';
+  const list = SUMC.filter(c => !c.fu || FU.on);
+  $("sumCols").innerHTML = '<h4>Follow-up status</h4>' + list.filter(c => c.k.startsWith("s_")).map(row).join("") +
+    '<h4>Other columns</h4>' + list.filter(c => !c.k.startsWith("s_")).map(row).join("") +
+    '<div class="scfoot"><button type="button" id="scReset">Reset</button><button type="button" id="scDone">Done</button></div>';
 }
-$("sumColBtn").addEventListener("click", e => { e.stopPropagation(); const box = $("sumCols"), open = box.hidden; if (open) sumColsPaint(); box.hidden = !open; $("sumColBtn").setAttribute("aria-expanded", open ? "true" : "false"); });
+function sumColsOpen(){
+  const box = $("sumCols"), r = $("colBtn").getBoundingClientRect();
+  sumColsPaint(); box.hidden = false;
+  box.style.top = (r.bottom + 6) + "px"; box.style.left = Math.max(8, Math.min(window.innerWidth - box.offsetWidth - 8, r.right - box.offsetWidth)) + "px";
+}
 $("sumCols").addEventListener("change", e => { const c = e.target.closest("input[data-c]"); if (!c) return; const p = sumPrefs(); p[c.dataset.c] = c.checked;
   try{ localStorage.setItem("hk_hi_sumcols", JSON.stringify(p)); }catch(_){} render(); });
-document.addEventListener("click", e => { if (!e.target.closest(".sumcolwrap")) $("sumCols").hidden = true; });
-/* "Assigned" period of the Summary: last 7 days by default; presets fill the dates, editing a date means Custom */
-const isoDay = ms => new Date(ms + 19800000).toISOString().slice(0, 10);
-function sumPreset(){
-  const v = $("sumPeriod").value;
-  if (v === "") { $("sumFrom").value = ""; $("sumTo").value = ""; }
-  else if (v !== "c"){ $("sumTo").value = isoDay(Date.now()); $("sumFrom").value = isoDay(Date.now() - (+v - 1) * DAYMS); }
-}
+$("sumCols").addEventListener("click", e => {
+  if (e.target.id === "scDone") $("sumCols").hidden = true;
+  if (e.target.id === "scReset"){ try{ localStorage.removeItem("hk_hi_sumcols"); }catch(_){} sumColsPaint(); render(); }
+});
+document.addEventListener("click", e => { if (!e.target.closest("#sumCols") && !e.target.closest("#colBtn")) $("sumCols").hidden = true; });
+window.addEventListener("scroll", () => { $("sumCols").hidden = true; }, {passive: true});
 $("sumPeriod").addEventListener("change", () => { sumPreset(); try{ localStorage.setItem("hk_hi_sumper", $("sumPeriod").value); }catch(_){} pg = 1; render(); });
 ["sumFrom", "sumTo"].forEach(id => $(id).addEventListener("change", () => { $("sumPeriod").value = "c"; pg = 1; render(); }));
 try{ const sp = localStorage.getItem("hk_hi_sumper"); if (sp !== null && sp !== "c") $("sumPeriod").value = sp; }catch(_){}
@@ -1958,23 +1980,27 @@ function restoreF(s){
 }
 document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
   if (b.dataset.view === "summary" && DRILL){ restoreF(DRILL); sortS.key = ""; }
-  DRILL = null; view = b.dataset.view; pg = 1; render(); }));
-$("resetBtn").addEventListener("click", () => { DRILL = null; [...FL.map(d => d.id), "dFrom", "dTo", "fWhen"].forEach(id => { if (MS[id]) msSet(id, []); else $(id).value = ""; }); pg = 1; render(); });
+  DRILL = null; LIST_ASG = null; view = b.dataset.view; pg = 1; render(); }));
+document.addEventListener("click", e => { if (e.target.id === "asgClear"){ LIST_ASG = null; pg = 1; render(); } });
+$("resetBtn").addEventListener("click", () => { DRILL = null; LIST_ASG = null; [...FL.map(d => d.id), "dFrom", "dTo", "fWhen"].forEach(id => { if (MS[id]) msSet(id, []); else $(id).value = ""; }); pg = 1; render(); });
 $("refreshBtn").addEventListener("click", () => load(false));
 $("prevBtn").addEventListener("click", () => { pg--; render(); });
 $("nextBtn").addEventListener("click", () => { pg++; render(); });
 function sortClick(k){ const S = view === "summary" ? sortS : sortL; if (S.key === k) S.dir = -S.dir; else { S.key = k; S.dir = k === "reg" || k === "n" || k === "paid" || k === "open" || k === "rate" || k === "enr" ? -1 : 1; } pg = 1; render(); }
 $("thead").addEventListener("click", e => { const th = e.target.closest("th[data-key]"); if (th) sortClick(th.dataset.key); });
 $("thead").addEventListener("keydown", e => { const th = e.target.closest("th[data-key]"); if (th && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); sortClick(th.dataset.key); } });
-function drill(tr){
+function drill(tr, cell){
   if (!tr || view !== "summary") return;
   if (!DRILL) DRILL = snapF();
-  msSet(tr.dataset.g || GROUPS[groupBy].filter, [tr.dataset.k]); view = "list"; pg = 1; render();
+  msSet(tr.dataset.g || GROUPS[groupBy].filter, [tr.dataset.k]);
+  const st = cell && cell.dataset.st;
+  if (st){ const el = $("fFu"); if (![...el.options].some(o => o.value === st)) el.add(new Option(st, st)); msSet("fFu", [st]); }
+  LIST_ASG = SUM_RANGE; view = "list"; pg = 1; render();
   window.scrollTo({top: document.querySelector(".viewbar").offsetTop - 80, behavior: "smooth"});
 }
 $("tbody").addEventListener("click", e => { const b = e.target.closest(".copybtn"); if (b){ copyLead(b); return; }
   const t = e.target.closest(".tg"); if (t){ const o = t.dataset.o; if (SUM_OPEN.has(o)) SUM_OPEN.delete(o); else SUM_OPEN.add(o); render(); return; }
-  drill(e.target.closest("tr.click")); });
+  drill(e.target.closest("tr.click"), e.target.closest("td[data-st]")); });
 $("tbody").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.closest("tr.click")){ e.preventDefault(); drill(e.target.closest("tr.click")); } });
 
 
