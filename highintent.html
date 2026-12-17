@@ -398,6 +398,8 @@ a.upqa{display:inline-flex;align-items:center;text-decoration:none}
 .furules small{color:var(--faint)}
 .sth{white-space:nowrap} .sth.ok{color:var(--ok)} .sth.bad{color:var(--bad)} .sth.wait{color:var(--wait)} .sth.neutral{color:var(--neutral)}
 .stc b{display:block;font-weight:700} .stc small{color:var(--faint);font-size:11.5px} .stc.stz b{color:var(--faint);font-weight:500}
+.oabox{display:flex;flex-direction:column;gap:1px;min-width:130px;font-size:12.5px}
+.oal{display:flex;justify-content:space-between;gap:12px;color:var(--muted)} .oal b{color:var(--ink,#1f2937)}
 .tg{border:0;background:none;cursor:pointer;font-size:12px;color:var(--muted);padding:2px 8px 0 0;float:left}
 .lv1 .who{padding-left:22px} .lv2 .who{padding-left:44px}
 .sumcols{position:fixed;z-index:60;background:var(--card,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(15,23,42,.16);padding:12px 14px;width:270px;font-size:13px}
@@ -1386,13 +1388,15 @@ function sopOf(x, r, F, un){
   const b = istDay(base), D = istDay(Date.now()) - b;
   const cov = FU.from ? istDay(new Date(FU.from + "T00:00:00+05:30").getTime()) - b : -99999;
   const paid = r[F.paidOn] ? istDay(r[F.paidOn]) - b : null;
+  // a check is judged only when the activity log is loaded past its last day (e.g. loaded up to 17 Dec 1:05 pm: checks ending 17 Dec wait)
+  const U = FU.upto ? istDay(new Date(FU.upto + "+05:30").getTime()) - b : D, L = Math.min(D, U);
   for (const d in days) if (+d >= 0 && (days[d] & 2)) o.connEver = true;
   if (NREQ_RE.test(x.stage + " " + x.sub) && o.connEver){ o.sop = FU_ST.nreq; return o; }
   if (paid !== null && paid <= W1){ o.sop = FU_ST.done; return o; }
   // checks continue until the lead applies, becomes Non Responsive or Not Required (stage)
   let checked = 0, miss = 0, inc = 0, callW = 0, nr = false, conn = false;
   for (let d = 0; d < 1; d++) if (days[d] & 2) conn = true;            // connected on the assignment day
-  for (let st = 1, en = W1; en < D; st = en + 1, en += REP){
+  for (let st = 1, en = W1; en < L; st = en + 1, en += REP){
     if (paid !== null && st > paid) break;          // applied: no more checks
     let f = 0; for (let d = st; d <= en; d++) f |= days[d] || 0;
     if (f & 2) conn = true;
@@ -1403,9 +1407,11 @@ function sopOf(x, r, F, un){
     if (!conn && callW >= NRC){ nr = true; break; }   // never connected after enough checks: final
   }
   o.checks = checked;
-  o.sop = !checked ? (D <= W1 ? FU_ST.due : FU_ST.before) : miss ? FU_ST.pend : inc ? FU_ST.inc : nr ? FU_ST.nr : FU_ST.done;
+  o.sop = !checked ? (L <= W1 ? FU_ST.due : FU_ST.before) : miss ? FU_ST.pend : inc ? FU_ST.inc : nr ? FU_ST.nr : FU_ST.done;
   return o;
 }
+function upTxt(){ if (!FU.upto) return ""; const d = new Date(FU.upto + "+05:30");
+  return d.toLocaleDateString("en-IN", {day: "numeric", month: "short", timeZone: "Asia/Kolkata"}) + ", " + d.toLocaleTimeString("en-IN", {hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata"}); }
 function fuRulesHtml(){
   const R = FU.rules || {}, W1 = R.fuWin1 || 2, REP = R.fuRepeat || 3, NRC = R.nrChecks || 2;
   const tag = k => '<span class="tagx ' + FU_CLS[FU_ST[k]] + '">' + FU_ST[k] + '</span>';
@@ -1419,13 +1425,13 @@ function fuRulesHtml(){
     '<tr><td>' + tag("pend") + '</td><td>A check passed with <b>no follow-up at all</b> (no call, note or WhatsApp).<br><small>Example: nothing between day ' + c2 + ' and day ' + c2e + ' → Pending.</small></td></tr>' +
     '<tr><td>' + tag("inc") + '</td><td>In a check there were only <b>notes or WhatsApp, no call</b>.<br><small>Example: only a WhatsApp on day 1, no call till day ' + W1 + ' → Incomplete.</small></td></tr>' +
     '<tr><td>' + tag("nr") + '</td><td>Calls were made in <b>' + NRC + ' checks</b>, but <b>no call ever connected</b>. This is final: no more checks.<br><small>Example: not-connected calls on day 1 and day ' + (c2 + 1) + ' → Non Responsive.</small></td></tr>' +
-    '<tr><td>' + tag("due") + '</td><td>Check 1 is not over yet (assigned today or in the last ' + W1 + ' day' + (W1 > 1 ? 's' : '') + ').</td></tr>' +
+    '<tr><td>' + tag("due") + '</td><td>Check 1 is not over yet (assigned today or in the last ' + W1 + ' day' + (W1 > 1 ? 's' : '') + '), or the activity log is not loaded up to the end of the check yet' + (FU.upto ? ' (loaded up to ' + esc(upTxt()) + ')' : '') + '.</td></tr>' +
     '<tr><td>' + tag("before") + '</td><td>The checks fall before ' + esc(FU.from || "the start of the activity log") + ', when the Meritto activity log starts.</td></tr></table>' +
     '<p class="frl">If more than one applies: Not Required first, then Pending, Incomplete, Non Responsive, Done. Calls closer than ' + (R.rapidMin || 15) + ' minutes count as one attempt (see QA checks). The day limits can be changed by admins in <b>QA rules</b> on the QA Audits page.</p>';
 }
 function fuSetup(data){
   const f = data.fu || {}, i = f.info || {};
-  FU = {on: FU_LIVE && !!(i.from && data.fields.includes("oc")), from: i.from || "", to: i.to || "", rules: f.rules || {},
+  FU = {on: FU_LIVE && !!(i.from && data.fields.includes("oc")), from: i.from || "", to: i.to || "", upto: i.upto || "", rules: f.rules || {},
         cutMs: f.cut ? new Date(f.cut + "T00:00:00").getTime() : Date.now()};
 }
 function followOf(r, F, D, un){
@@ -1433,7 +1439,7 @@ function followOf(r, F, D, un){
   const v = n => r[F[n]] || 0, R = FU.rules;
   const x = {asg: v("asg"), stage: (D.stage || [])[r[F.stage]] || "", sub: (D.sub || [])[r[F.sub]] || "",
              oc: v("oc"), ocon: v("ocon"), inr: v("inr"), inm: v("inm"), talk: v("talk"), lastc: v("lastc"),
-             first: r[F.first] === undefined ? -1 : r[F.first], oth: v("oth"), others: v("others"), days: v("days"),
+             first: r[F.first] === undefined ? -1 : r[F.first], oth: v("oth"), oa: F.oa !== undefined ? r[F.oa] || "" : "", others: v("others"), days: v("days"),
              short: v("short"), rapid: v("rapid"), unret: v("unret"), pend: v("pend")};
   x.attempts = Math.max(0, x.oc - x.rapid);
   Object.assign(x, sopOf(x, r, F, un));
@@ -1454,6 +1460,17 @@ function followOf(r, F, D, un){
   x.flags = fl;
   x.sug = FU.on && !un ? x.sop : "";                        // suggested QA category = SOP status
   return x;
+}
+/* Other actions, one line per kind (notes, WhatsApp, stage changes, follow-ups set, e-mails, other) */
+const OA_NAMES = ["Notes", "WhatsApp", "Stage changes", "Follow-ups set", "E-mails"];
+function othCell(a){
+  if (!FU.on || !a.oth) return '<span class="na">–</span>';
+  const n = String(a.oa || "").split(",").map(Number);
+  if (n.length < 5 || n.some(isNaN)) return '<b>' + a.oth + '</b><small class="subl">notes, WhatsApp, stage…</small>';
+  const rest = a.oth - n.reduce((p, q) => p + q, 0);
+  const lines = OA_NAMES.map((t, i) => n[i] ? '<span class="oal"><span>' + t + '</span><b>' + n[i] + '</b></span>' : "").join("") +
+    (rest > 0 ? '<span class="oal"><span>Other</span><b>' + rest + '</b></span>' : "");
+  return '<div class="oabox">' + lines + '</div>';
 }
 function durTxt(sec){
   sec = Math.round(sec || 0); if (!sec) return "–";
@@ -1628,10 +1645,10 @@ const COLS = [
   {k: "fu", g: "fu", t: "Follow-up status", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
   {k: "stage", g: "fu", t: "Lead stage", fu: true, sort: a => a.stage, cell: a => a.stage ? '<b>' + esc(a.stage) + '</b>' + (a.sub ? '<small class="subl">' + esc(a.sub) + '</small>' : "") : '<span class="na">–</span>'},
   {k: "inb", g: "fu", t: "Inbound calls", fu: true, off: true, sort: a => a.inr * 1000 + a.inm, cell: a => FU.on && (a.inr || a.inm) ? a.inr + ' received · ' + a.inm + ' missed' : '<span class="na">–</span>'},
-  {k: "oth", g: "fu", t: "Other actions", fu: true, off: true, sort: a => a.oth, cell: a => FU.on && a.oth ? '<b>' + a.oth + '</b><small class="subl">notes, WhatsApp, stage…</small>' : '<span class="na">–</span>', cls: "num"},
+  {k: "oth", g: "fu", t: "Other actions", fu: true, off: true, sort: a => a.oth, cell: othCell},
   {k: "first", g: "fu", t: "First response", fu: true, off: true, sort: a => a.first < 0 ? 1e12 : a.first, cell: a => FU.on && a.first >= 0 ? durTxt(a.first * 60) + '<small class="subl">after assignment</small>' : '<span class="na">–</span>'},
   {k: "flags", g: "qa", t: "QA checks", fu: true, need: () => !!AUD, off: true, sort: a => a.flags.length, cell: a => a.flags.length ? a.flags.map(x => '<span class="qflag">' + esc(x) + '</span>').join("") : (FU.on && a.uid !== "UNASSIGNED" ? '<span class="na">No issues</span>' : '<span class="na">–</span>')},
-  {k: "sug", g: "qa", t: "Suggested QA", fu: true, need: () => !!AUD, sort: a => a.sug, cell: a => a.sug ? '<span class="sugqa">' + esc(a.sug) + '</span>' : '<span class="na">–</span>'},
+  {k: "sug", g: "qa", t: "Suggested QA", fu: true, need: () => false, sort: a => a.sug, cell: a => a.sug ? '<span class="sugqa">' + esc(a.sug) + '</span>' : '<span class="na">–</span>'},
   {k: "lid", t: "Lead Id", fixed: true, cell: (a, canCopy) => canCopy ? '<div class="lidcell"><code class="lid" data-k="' + esc(a.k) + '">' + esc(LID.get(a.k) || "Loading…") + '</code>' +
         '<button type="button" class="copybtn" data-k="' + esc(a.k) + '" title="Copy this Lead Id, then paste it into Meritto’s search">Copy</button></div>' : '<span class="na">–</span>'}
 ];
@@ -1710,12 +1727,12 @@ function render(){
   $("fAudit").closest("label").hidden = !AUD; $("qaUpBtn").hidden = !AUD_UP;
   $("fuRow").hidden = !FU_LIVE; ["fStage", "fSub"].forEach(id => { if (!FU_LIVE && $(id).value) $(id).value = ""; });
   { const o = document.querySelector('#groupBy option[value="stage"]'); if (o) o.hidden = !FU_LIVE; if (!FU_LIVE && groupBy === "stage"){ groupBy = "owner"; $("groupBy").value = "owner"; } }
-  $("fSug").closest("label").hidden = !(AUD && FU.on); if (!(AUD && FU.on) && $("fSug").value) $("fSug").value = "";
+  $("fSug").closest("label").hidden = true; if ($("fSug").value) $("fSug").value = "";      // same as Follow-up status now
   ["fFu", "fCalls"].forEach(id => { $(id).closest("label").hidden = !FU.on; if (!FU.on && $(id).value) $(id).value = ""; });
-  { const o = document.querySelector('#groupBy option[value="sug"]'); if (o) o.hidden = !(AUD && FU.on); const o2 = document.querySelector('#groupBy option[value="fu"]'); if (o2) o2.hidden = !FU.on;
-    if ((groupBy === "sug" && !(AUD && FU.on)) || (groupBy === "fu" && !FU.on)){ groupBy = "owner"; $("groupBy").value = "owner"; } }
+  { const o = document.querySelector('#groupBy option[value="sug"]'); if (o) o.hidden = true; const o2 = document.querySelector('#groupBy option[value="fu"]'); if (o2) o2.hidden = !FU.on;
+    if (groupBy === "sug" || (groupBy === "fu" && !FU.on)){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   paintColMenu();
-  $("fuNote").innerHTML = !FU_LIVE ? "" : FU.on ? 'Follow-up counts only the <b>lead owner’s own</b> calls and actions <b>after the lead was assigned</b>, from ' + esc(FU.from) + ' to ' + esc(FU.to) + ' (Meritto activity log, updated every 2 hours).'
+  $("fuNote").innerHTML = !FU_LIVE ? "" : FU.on ? 'Follow-up counts only the <b>lead owner’s own</b> calls and actions <b>after the lead was assigned</b>, from ' + esc(FU.from) + ' to ' + esc(FU.to) + ' (Meritto activity log, updated every 2 hours' + (FU.upto ? '; loaded up to ' + esc(upTxt()) : '') + ').'
     : 'Follow-up after assignment (calls, talk time, status) appears here after the first night of the activity log.';
   $("fuRules").hidden = !(FU_LIVE && FU.on); if (FU_LIVE && FU.on) $("fuRulesBody").innerHTML = fuRulesHtml();
   if (!AUD && $("fAudit").value) $("fAudit").value = "";
