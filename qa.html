@@ -1569,12 +1569,13 @@ function fsCell(k, p){
   return fmt(p[k]);
 }
 function durTxt(sec){ sec = Math.round(sec || 0); if (!sec) return "–"; const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h ? h + " h " + m + " min" : m ? m + " min" : sec + " s"; }
-const FU_LIVE = false;   // follow-up summary and QA rules stay hidden until the owner switches them on
+const FU_PREVIEW = ["rahul.22280@lpu.co.in"];   // who sees the follow-up columns while they are being checked (everyone later)
+const FU_LIVE = (() => { try{ const t = localStorage.getItem("hk_token") || ""; const p = JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); return FU_PREVIEW.includes(String(p.email || "").toLowerCase()); }catch(_){ return false; } })();
 function fsRender(){
   $("fsPanel").hidden = !FU_LIVE; $("qrPanel").hidden = !FU_LIVE;
   if (!FU_LIVE || !AU || !HIDATA) return;
   FS = fsRows();
-  if (!FS || FS.off){ $("fsNote").textContent = "This appears after the first night of the Meritto activity log (calls are read every night after midnight)."; $("fsTable").innerHTML = ""; $("fsHead").textContent = ""; return; }
+  if (!FS || FS.off){ $("fsNote").textContent = "This appears after the first night of the Meritto activity log (calls are read every 2 hours)."; $("fsTable").innerHTML = ""; $("fsHead").textContent = ""; return; }
   $("fsNote").innerHTML = "One row per counselor: High Intent leads assigned to them, and what <b>they themselves</b> did after the assignment (calls by others are not counted). Rules in use: rapid repeat under " +
     FS.R.rapidMin + " min, first call within " + FS.R.firstHours + " h, missed calls returned within " + FS.R.cbHours + " h, next follow-up within " + FS.R.pendDays + " days of a conversation.";
   const fill = (id, opts, all, withN) => { const el = $(id), cur = el.value; el.innerHTML = '<option value="">' + all + '</option>' + opts.map(([v, n]) => '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + '>' + esc(v) + (withN ? " (" + n + ")" : "") + '</option>').join(""); };

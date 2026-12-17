@@ -1318,7 +1318,8 @@ function prepare(data){
   });
 }
 /* ---------- Follow-up after assignment (Meritto activity log, assigned counselor only) ---------- */
-const FU_LIVE = false;   // follow-up columns stay hidden from everyone until the owner switches them on
+const FU_PREVIEW = ["rahul.22280@lpu.co.in"];   // who sees the follow-up columns while they are being checked (everyone later)
+const FU_LIVE = (() => { try{ const t = localStorage.getItem("hk_token") || ""; const p = JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); return FU_PREVIEW.includes(String(p.email || "").toLowerCase()); }catch(_){ return false; } })();
 let FU = {on: false, from: "", to: "", rules: {}, cutMs: 0};
 const FU_ST = {eng: "Engagement done", fu: "Follow up done", act: "Activity done", none: "No follow up", un: "Unassigned"};
 const FU_CLS = {"Engagement done": "ok", "Follow up done": "wait", "Activity done": "neutral", "No follow up": "bad", "Unassigned": "neutral"};
@@ -1622,7 +1623,7 @@ function render(){
   { const o = document.querySelector('#groupBy option[value="sug"]'); if (o) o.hidden = !(AUD && FU.on); const o2 = document.querySelector('#groupBy option[value="fu"]'); if (o2) o2.hidden = !FU.on;
     if ((groupBy === "sug" && !(AUD && FU.on)) || (groupBy === "fu" && !FU.on)){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   paintColMenu();
-  $("fuNote").innerHTML = !FU_LIVE ? "" : FU.on ? 'Follow-up counts only the <b>lead owner’s own</b> calls and actions <b>after the lead was assigned</b>, from ' + esc(FU.from) + ' to ' + esc(FU.to) + ' (Meritto activity log, updated every night).'
+  $("fuNote").innerHTML = !FU_LIVE ? "" : FU.on ? 'Follow-up counts only the <b>lead owner’s own</b> calls and actions <b>after the lead was assigned</b>, from ' + esc(FU.from) + ' to ' + esc(FU.to) + ' (Meritto activity log, updated every 2 hours).'
     : 'Follow-up after assignment (calls, talk time, status) appears here after the first night of the activity log.';
   if (!AUD && $("fAudit").value) $("fAudit").value = "";
   { const o = document.querySelector('#groupBy option[value="audit"]'); if (o) o.hidden = !AUD; if (!AUD && groupBy === "audit"){ groupBy = "owner"; $("groupBy").value = "owner"; } }
