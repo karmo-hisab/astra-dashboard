@@ -1101,7 +1101,13 @@ function buildOptions(f){
       const any = ALL.find(r => (r[d.key] || "(blank)") === c);
       opts.set(c, {label: any && d.labelKey ? any[d.labelKey] : c, n: 0});
     }
-    const vals = [...opts.keys()].sort((a, b) => String(opts.get(a).label).localeCompare(String(opts.get(b).label), undefined, {numeric:true}));
+    // people lists (coordinator, team leader, counselor): only those with claims, most claims first; month stays in order
+    const people = d.id !== "fMonth";
+    const vals = [...opts.keys()].filter(v => !people || opts.get(v).n > 0 || cur.includes(v)).sort((a, b) => {
+      const A = opts.get(a), B = opts.get(b);
+      if (people) return ((a === "(blank)") - (b === "(blank)")) || (B.n - A.n) || String(A.label).localeCompare(String(B.label), undefined, {numeric:true});
+      return String(A.label).localeCompare(String(B.label), undefined, {numeric:true});
+    });
     sel.innerHTML = '<option value="">All</option>' + vals.map(v => '<option value="' + esc(v) + '">' + esc(d.id === "fDrona" ? withCoach(opts.get(v).label) : opts.get(v).label) + ' (' + fmt(opts.get(v).n) + ')</option>').join("");
     msSet(sel, cur);
   }
