@@ -255,7 +255,7 @@ tr.click:hover td{background:var(--neutral-bg)}
 @media (max-width: 720px){ .tfilters,.tfilters.one{grid-template-columns:1fr 1fr} .tfilters.one label{grid-column:1/-1} .frow{flex-direction:column;gap:6px} .flabel{padding-top:0} .seg{width:100%} .seg button{flex:1;padding:7px 6px} }
 th.sortable{cursor:pointer;user-select:none}
 th.sortable:hover{color:var(--ink)}
-th .arr{margin-left:4px;font-size:10px;color:var(--accent)}
+th .arr{margin-left:4px;font-size:10px;color:var(--accent);display:inline-block;width:10px}
 .medal{font-size:20px;line-height:1}
 tbody tr.podium td .who b{font-weight:700}
 tbody tr.hl td{background:var(--wait-bg)!important}
@@ -1263,7 +1263,7 @@ function assignTeams(rows){
    No student details are sent. "Copy Lead Id" asks the data service for ONE lead's Lead Id (checked and logged). */
 let HI_DATA = null, HAS_PAY = false;
 let CREDIT = (() => { try { return localStorage.getItem("hk_credit") === "pay" ? "pay" : "cur"; } catch (_) { return "cur"; } })();
-let lastView = "";
+let lastView = "", COLW = {key: "", w: []};
 let TOTALS_OK = false, HI = [], FRESH = [], ACCESS = null, view = "list", groupBy = "team", pg = 1;
 const sortS = {key: "", dir: -1}, sortL = {key: "", dir: 1};
 const DAYMS = 864e5;
@@ -1777,11 +1777,15 @@ function render(){
   pg = Math.min(Math.max(1, pg), pages);
   const start = (pg - 1) * size, items = rows.slice(start, start + size);
   const tbx = document.querySelector(".tablebox"), keepX = tbx ? tbx.scrollLeft : 0, keepY = window.scrollY;
-  $("thead").innerHTML = head.map(([k, label]) => { if (!k) return '<th scope="col">' + label + '</th>'; const on = S.key === k;
-    return '<th scope="col" class="sortable" tabindex="0" data-key="' + k + '">' + label + '<span class="arr">' + (on ? (S.dir === 1 ? "▲" : "▼") : "") + '</span></th>'; }).join("");
+  // column widths only grow while you sort / page (headers no longer re-wrap and jump)
+  const wkey = view + "|" + head.map(h => h[0] || h[1]).join(","), mw = i => COLW.key === wkey && COLW.w[i] ? ' style="min-width:' + COLW.w[i] + 'px"' : "";
+  $("thead").innerHTML = head.map(([k, label], i) => { if (!k) return '<th scope="col"' + mw(i) + '>' + label + '</th>'; const on = S.key === k;
+    return '<th scope="col" class="sortable" tabindex="0" data-key="' + k + '"' + mw(i) + '>' + label + '<span class="arr">' + (on ? (S.dir === 1 ? "▲" : "▼") : "") + '</span></th>'; }).join("");
   $("tbody").innerHTML = items.map(toRow).join("") || '<tr><td class="empty" colspan="' + head.length + '">Nothing matches these filters.</td></tr>';
   $("pageInfo").textContent = !rows.length ? "" : totalsOk ? "Showing " + fmt(start + 1) + "–" + fmt(start + items.length) + " of " + fmt(rows.length) : "Page " + fmt(pg);
   $("prevBtn").disabled = pg <= 1; $("nextBtn").disabled = pg >= pages;
+  { const ths = [...$("thead").children], w = ths.map((th, i) => Math.max(th.offsetWidth, COLW.key === wkey ? COLW.w[i] || 0 : 0));
+    COLW = {key: wkey, w}; ths.forEach((th, i) => { th.style.minWidth = w[i] + "px"; }); }
   if (tbx && view === lastView){ tbx.scrollLeft = keepX; window.scrollTo(window.scrollX, keepY); }    // sorting / paging: the table stays where it is
   lastView = view;
   if (view === "list" && !pv) fillIds(items.map(a => a.k));
