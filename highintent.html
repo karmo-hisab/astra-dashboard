@@ -329,6 +329,7 @@ tbody tr.hl td b{color:var(--ink)}
 .viewopts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin-bottom:10px}
 .frsw{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--ink,#1f2937);cursor:pointer;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card,#fff)}
 .frsw input{width:16px;height:16px;margin:0;cursor:pointer}
+.frsw select{font:inherit;font-weight:500;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card,#fff);color:inherit}
 .f.inline{min-width:220px}
 .f.inline.grow{flex:1;max-width:420px}
 .pbar{display:inline-flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:90px}
@@ -1006,7 +1007,8 @@ td{border-color:var(--line-2)}
   </div>
   <div class="sumpath" id="sumPath" hidden></div>
   <div class="viewopts" id="listOnly">
-    <label class="frsw" id="freshSw" hidden><input type="checkbox" id="freshChk"> Show unassigned leads registered in the last 24 hours (<b id="freshN">0</b>)</label>
+    <label class="frsw" id="freshSw" hidden>Unassigned leads
+      <select id="freshSel"><option value="">Hide new ones (registered in the last 24 hours)</option><option value="new">Show only: registered in the last 24 hours</option><option value="old">Show only: registered more than 24 hours ago</option></select></label>
     <span class="asgnote" id="asgNote" hidden></span>
     <span class="tip">Not applied yet first, newest first. Each row shows the <b>Lead Id</b>: select it or click <b>Copy</b>, then paste it into Meritto's search.</span>
   </div>
@@ -1813,10 +1815,15 @@ function render(){
   if (!AUD && $("fAudit").value) $("fAudit").value = "";
   { const o = document.querySelector('#groupBy option[value="audit"]'); if (o) o.hidden = !AUD; if (!AUD && groupBy === "audit"){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   const f = readF(); buildFilters(f); const g = readF();
-  const nFresh = FRESH.length, showFresh = totalsOk && view === "list" && $("freshChk").checked;
-  $("freshSw").hidden = !(totalsOk && nFresh); $("freshN").textContent = fmt(nFresh);
-  $("freshNote").innerHTML = totalsOk && nFresh ? "Not counted here: <b>" + fmt(nFresh) + "</b> High Intent lead" + (nFresh === 1 ? "" : "s") + " registered in the last 24 hours and not assigned yet (switch on in the Lead list to see them)." : "";
-  const pool = showFresh ? HI.concat(FRESH) : HI;
+  // Unassigned leads: "new" = registered in the last 24 hours (hidden by default), "old" = registered more than 24 hours ago.
+  // A lead that got an owner since the data was built is shown as a normal lead.
+  const day24 = Date.now() - 864e5, everyone = HI.concat(FRESH), isUn = a => a.uid === "UNASSIGNED";
+  const unNew = everyone.filter(a => isUn(a) && a.reg > day24), unOld = everyone.filter(a => isUn(a) && a.reg <= day24);
+  const unMode = totalsOk && view === "list" ? $("freshSel").value : "";
+  $("freshSw").hidden = !(totalsOk && (unNew.length || unOld.length));
+  { const o = $("freshSel").options; o[1].textContent = "Show only: registered in the last 24 hours (" + fmt(unNew.length) + ")"; o[2].textContent = "Show only: registered more than 24 hours ago (" + fmt(unOld.length) + ")"; }
+  $("freshNote").innerHTML = totalsOk && unNew.length ? "Not counted here: <b>" + fmt(unNew.length) + "</b> High Intent lead" + (unNew.length === 1 ? "" : "s") + " registered in the last 24 hours and not assigned yet (see them in the Lead list: Unassigned leads)." : "";
+  const pool = unMode === "new" ? unNew : unMode === "old" ? unOld : everyone.filter(a => !(isUn(a) && a.reg > day24));
   const inAsg = a => { const d = istDay(a.asg || a.reg); return d >= LIST_ASG.lo && d <= LIST_ASG.hi; };
   const base = SEARCH_K ? HI.concat(FRESH).filter(a => a.k === SEARCH_K) : pool.filter(a => passes(a, g, []) && (view !== "list" || !LIST_ASG || inAsg(a)));
   $("asgNote").hidden = !(view === "list" && LIST_ASG);
@@ -1872,7 +1879,7 @@ function render(){
   $("activeChip").hidden = !nActive; $("activeChip").textContent = nActive + " active";
 }
 
-$("freshChk").addEventListener("change", () => { pg = 1; render(); });
+$("freshSel").addEventListener("change", () => { pg = 1; render(); });
 
 /* ---------- Summary: Team tree (Coordinator → Team leader → Counselor) or one level; columns can be added / removed ---------- */
 const SUM_OPEN = new Set();
