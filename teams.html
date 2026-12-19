@@ -1504,7 +1504,7 @@ function periodText(){
   return ({week: "this week", month: "this month", "30d": "last 30 days"})[v] || "session 2027";
 }
 /* Credit applications to: "cur" = current lead owner, "pay" = owner before the LPUNEST payment */
-let CREDIT = (() => { try { return localStorage.getItem("hk_credit") === "pay" ? "pay" : "cur"; } catch (_) { return "cur"; } })();
+let CREDIT = "cur";   // always the current owner (19 Dec 2026); leads paid under another owner are left out of the current owner's counts (server)
 const hasPayBasis = () => !!(LEADS && LEADS.some(r => r.b === 1));
 function leadTotals(from, to){
   const m = new Map();
@@ -1655,7 +1655,7 @@ function render(){
   // Lead funnel card: the current selection (counselor > team leader > coordinator > everyone), following Skill / type / period
   $("funnelBar").hidden = !LEADS || !seesLeadTotals();
   $("cmpSeg").hidden = true;
-  $("creditSeg").hidden = !hasPayBasis();
+  $("creditSeg").hidden = true;
   document.querySelectorAll("#creditSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.credit === (hasPayBasis() ? CREDIT : "cur") ? "true" : "false"));
   document.querySelectorAll("#cmpSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.cmp === CMP ? "true" : "false"));
   if (LEADS){
@@ -1995,7 +1995,7 @@ function render(){
       : "Coordinators = from TL Bifurcation. Hits = approved claims credited to the Dronacharya written in each claim.";
     $("scopeNote").innerHTML = '<b>Filters:</b> ' + esc(on.join(" · ")) + '<br><b>Counted:</b> ' + esc(what) +
       (LEADS ? " Leads = session 2027 (from 1 Sep 2026), N applications excluded; " + (CREDIT === "pay" && hasPayBasis()
-        ? "paid applications credited to the owner before the LPUNEST payment, other leads to their current owner." : "credited to the current lead owner.") : "");
+        ? "paid applications credited to the owner before the LPUNEST payment, other leads to their current owner." : "credited to the current lead owner; a lead whose application was paid while another counselor owned it is left out (leads and applications).") : "");
   }
 
   // Drill path: All coordinators > coordinator > team leader > counselor (buttons go back up)

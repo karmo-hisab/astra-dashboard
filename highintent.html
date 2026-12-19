@@ -1002,13 +1002,13 @@ td{border-color:var(--line-2)}
     </label>
     <label class="f inline">From<input id="sumFrom" type="date"></label>
     <label class="f inline">To<input id="sumTo" type="date"></label>
-    <span class="tip">Select a row to drill down; a number opens those leads in the Lead list.</span>
+    <span class="tip">Select a row to drill down; a number opens those leads in the Lead list. <b>High Intent → Application</b> leaves out leads whose application was paid before the current owner got them.</span>
     <span class="tip" id="freshNote"></span>
   </div>
   <div class="sumpath" id="sumPath" hidden></div>
   <div class="viewopts" id="listOnly">
     <label class="frsw" id="freshSw" hidden>Unassigned leads
-      <select id="freshSel"><option value="">Hide new ones (registered in the last 24 hours)</option><option value="new">Show only: registered in the last 24 hours</option><option value="old">Show only: registered more than 24 hours ago</option></select></label>
+      <select id="freshSel"><option value="">All leads (new unassigned ones hidden)</option><option value="new">Unassigned now, registered in the last 24 hours</option><option value="old">Unassigned now, registered more than 24 hours ago</option></select></label>
     <span class="asgnote" id="asgNote" hidden></span>
     <span class="tip">Not applied yet first, newest first. Each row shows the <b>Lead Id</b>: select it or click <b>Copy</b>, then paste it into Meritto's search.</span>
   </div>
@@ -1281,7 +1281,7 @@ function assignTeams(rows){
    person may see: a counselor their own, a team leader their team's, a coordinator / coach their teams', admins all.
    No student details are sent. "Copy Lead Id" asks the data service for ONE lead's Lead Id (checked and logged). */
 let HI_DATA = null, HAS_PAY = false;
-let CREDIT = (() => { try { return localStorage.getItem("hk_credit") === "pay" ? "pay" : "cur"; } catch (_) { return "cur"; } })();
+let CREDIT = "cur";   // always the current owner (19 Dec 2026); the owner at payment is shown in small text below the name
 let lastView = "", COLW = {key: "", w: []};
 let TOTALS_OK = false, HI = [], FRESH = [], ACCESS = null, view = "list", groupBy = "team", pg = 1;
 const sortS = {key: "", dir: -1}, sortL = {key: "", dir: 1};
@@ -1717,7 +1717,7 @@ const COLS = [
   {k: "publisher", g: "lead", t: "Publisher", sort: a => a.publisher, cell: a => esc(a.publisher || "–")},
   {k: "owner", g: "lead", t: "Lead owner", cls: "ownc", sort: a => a.owner, cell: a => a.uid === "UNASSIGNED" ? '<span class="tagx wait">Unassigned</span>'
       : '<span class="who"><b>' + esc(a.owner) + '</b><small>UID ' + esc(a.uid) + (a.coord ? " · " + esc(a.coord) : "") + '</small>' +
-        (a.moved ? '<span class="moved">' + (CREDIT === "pay" ? "Moved after payment, now owned by: " : "Owner when the application was paid: ") + esc(a.otherOwner) + '</span>' : '') + '</span>'},
+        (a.moved ? '<span class="moved">' + "Owner at payment: " + esc(a.otherOwner) + '</span>' : '') + '</span>'},
   {k: "paid", g: "lead", t: "Payment approved", sort: a => a.paid ? (a.paidOn || 1) : 0, cell: a => a.paid ? '<span class="tagx ok">Approved</span>' + (a.paidOn ? '<small class="subl">' + dateTxt(a.paidOn) + '</small>' : "") : '<span class="tagx wait">Not yet</span>'},
   {k: "enr", g: "lead", t: "Enrolment", sort: a => a.enrolled ? (a.enrolledOn || 1) : 0, cell: a => a.enrolled ? '<span class="tagx ok">Enrolled</span>' + (a.enrolledOn ? '<small class="subl">' + dateTxt(a.enrolledOn) + '</small>' : "") : '<span class="na">' + (a.paid ? "Not yet" : "–") + '</span>'},
   {k: "aud", g: "qa", t: "QA audit", need: () => !!AUD, sort: a => a.aud ? a.aud.on : 0, cell: a => audCell(a)},
@@ -1827,7 +1827,7 @@ function render(){
   const unNew = everyone.filter(a => isUn(a) && a.reg > day24), unOld = everyone.filter(a => isUn(a) && a.reg <= day24);
   const unMode = totalsOk && view === "list" ? $("freshSel").value : "";
   $("freshSw").hidden = !(totalsOk && (unNew.length || unOld.length));
-  { const o = $("freshSel").options; o[1].textContent = "Show only: registered in the last 24 hours (" + fmt(unNew.length) + ")"; o[2].textContent = "Show only: registered more than 24 hours ago (" + fmt(unOld.length) + ")"; }
+  { const o = $("freshSel").options; o[1].textContent = "Unassigned now, registered in the last 24 hours (" + fmt(unNew.length) + ")"; o[2].textContent = "Unassigned now, registered more than 24 hours ago (" + fmt(unOld.length) + ")"; }
   $("freshNote").innerHTML = totalsOk && unNew.length ? "Not counted here: <b>" + fmt(unNew.length) + "</b> High Intent lead" + (unNew.length === 1 ? "" : "s") + " registered in the last 24 hours and not assigned yet (see them in the Lead list: Unassigned leads)." : "";
   const pool = unMode === "new" ? unNew : unMode === "old" ? unOld : everyone.filter(a => !(isUn(a) && a.reg > day24));
   const inAsg = a => { const d = istDay(a.asg || a.reg); return d >= LIST_ASG.lo && d <= LIST_ASG.hi; };
@@ -1837,7 +1837,7 @@ function render(){
   const n = base.length, paid = base.filter(a => a.paid).length, enr = base.filter(a => a.enrolled).length;
   const open = n - paid, recent = base.filter(a => !a.paid && a.reg >= Date.now() - 3 * DAYMS).length;
   $("kLeads").textContent = fmt(n); $("kLeadsSub").textContent = "registered " + ($("fWhen").value ? "in the last " + $("fWhen").value + " days" : "since 1 Sep 2026");
-  $("kPaid").textContent = fmt(paid); $("kPaidSub").textContent = pctTxt(pctA(paid, n)) + " of High Intent leads";
+  $("kPaid").textContent = fmt(paid); { const cx = base.filter(a => !(a.paid && a.moved)); $("kPaidSub").textContent = pctTxt(pctA(cx.filter(a => a.paid).length, cx.length)) + " of High Intent leads"; $("kPaidSub").title = "Leaves out leads whose application was paid while another counselor owned them"; }
   $("kEnr").textContent = fmt(enr); $("kEnrSub").textContent = "admission payment done";
   $("kOpen").textContent = fmt(open); $("kOpenSub").textContent = fmt(recent) + " registered in the last 3 days";
   document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view ? "true" : "false"));
@@ -1896,7 +1896,7 @@ const SUMC = [
   ...FU_ORDER.map(k => ({k: "s_" + k, t: FU_ST[k], fu: true, on: k !== "before", cls: FU_CLS[FU_ST[k]], v: x => x.st[k] || 0,
     cell: x => (x.st[k] || 0) ? '<span class="stc"><b>' + fmt(x.st[k]) + '</b><small>' + pctTxt(pctA(x.st[k], x.asgd)) + '</small></span>' : '<span class="stc stz"><b>0</b></span>'})),
   {k: "paid", t: "Payment approved", on: true, v: x => x.paid, cell: x => fmt(x.paid)},
-  {k: "rate", t: "High Intent → Application", on: true, v: x => x.rate ?? -1, cell: x => pctTxt(x.rate)},
+  {k: "rate", t: "High Intent → Application", tip: "Leads whose application was paid while another counselor owned them are left out of this % (top and bottom)", on: true, v: x => x.rate ?? -1, cell: x => pctTxt(x.rate)},
   {k: "enr", t: "Enrolled", on: false, v: x => x.enr, cell: x => fmt(x.enr)},
   {k: "open", t: "Not applied yet", on: false, v: x => x.open, cell: x => x.open ? '<b class="openn">' + fmt(x.open) + '</b>' : "0"},
   {k: "oc", t: "Calls after assignment", fu: true, on: false, v: x => x.oc, cell: x => fmt(x.oc) + '<small class="subl">' + fmt(x.ocon) + ' connected</small>'},
@@ -1905,13 +1905,14 @@ const SUMC = [
 function sumPrefs(){ try{ const p = JSON.parse(localStorage.getItem("hk_hi_sumcols") || "null"); if (p) return p; }catch(_){} return Object.fromEntries(SUMC.map(c => [c.k, c.on])); }
 function sumCols(){ const p = sumPrefs(); return SUMC.filter(c => (!c.fu || FU.on) && (c.k in p ? p[c.k] : c.on)); }
 function sumAgg(list){
-  const x = {n: 0, paid: 0, enr: 0, asgd: 0, oc: 0, ocon: 0, talk: 0, st: {}};
+  const x = {n: 0, paid: 0, enr: 0, asgd: 0, oc: 0, ocon: 0, talk: 0, st: {}, cn: 0, cp: 0};
   for (const a of list){
     x.n++; if (a.paid) x.paid++; if (a.enrolled) x.enr++;
+    if (!(a.paid && a.moved)){ x.cn++; if (a.paid) x.cp++; }      // conversion %: skip applications paid before this owner had the lead
     if (FU.on && a.uid !== "UNASSIGNED"){ x.asgd++; x.oc += a.oc; x.ocon += a.ocon; x.talk += a.talk;
       const k = FU_ORDER.find(k => FU_ST[k] === a.fuStat); if (k) x.st[k] = (x.st[k] || 0) + 1; }
   }
-  x.open = x.n - x.paid; x.rate = pctA(x.paid, x.n); return x;
+  x.open = x.n - x.paid; x.rate = pctA(x.cp, x.cn); return x;
 }
 function summaryView(base0, paidAll, nAll, S){
   const per = $("sumPeriod").value, fv = $("sumFrom").value, tv = $("sumTo").value;
@@ -2083,7 +2084,7 @@ async function csvDownload(){
 
 /* ---------- Owner shown: current owner or owner at payment ---------- */
 function paintCredit(){
-  $("creditSeg").hidden = !HAS_PAY;
+  $("creditSeg").hidden = true;
   document.querySelectorAll("#creditSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.credit === CREDIT ? "true" : "false"));
 }
 document.addEventListener("click", e => {
