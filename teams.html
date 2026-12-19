@@ -273,6 +273,10 @@ tbody tr.hl td b{color:var(--ink)}
 .tfilters.five{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media (max-width: 980px){ .tfilters.five{grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width: 720px){ .tfilters.five{grid-template-columns:1fr 1fr} }
+.tppath{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px;font-size:13px}
+.tppath button{border:1px solid var(--line);background:var(--card,#fff);border-radius:999px;padding:3px 10px;cursor:pointer;font:inherit}
+.tppath button:hover{background:var(--neutral-bg,#f3f4f6)} .tppath b{padding:3px 4px} .tppath .tip{margin-left:8px;color:var(--faint,#888);font-size:12px}
+.drl{color:var(--accent,#2563eb);font-size:11.5px;font-weight:600}
 .modebar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 10px;font-size:13px;color:var(--muted)}
 .modebar button{border-radius:999px;padding:4px 12px;font-size:12.5px}
 .modebar button[aria-pressed="true"]{background:var(--navy-2);border-color:var(--navy-2);color:#fff}
@@ -797,7 +801,7 @@ td{border-color:var(--line-2)}
       <label class="f" id="pToWrap" hidden>To<input id="pTo" type="date"></label>
     </div>
     <div class="morebar">
-      <span class="tip">Tip: pick a coordinator, team leader or counselor to see how they rank among their peers.</span>
+      <span class="tip">Tip: pick a coordinator, team leader or counselor to see only them; select a row to drill down. "Compare with peers" shows their peer group.</span>
       <button type="button" class="linkbtn" id="moreBtn" aria-expanded="false" aria-controls="moreFilters">More filters</button>
     </div>
     <div class="tfilters five" id="moreFilters" hidden>
@@ -826,11 +830,12 @@ td{border-color:var(--line-2)}
     </div>
     <span class="resultbar" id="viewCount"></span>
   </div>
+  <div class="tppath" id="tpPath"></div>
   <p class="scopenote" id="scopeNote"></p>
   <div class="modebar" id="modeBar" hidden>
     <span>Show:</span>
-    <button type="button" data-mode="peers" aria-pressed="true">Compare with peers</button>
-    <button type="button" data-mode="only" aria-pressed="false">Only this selection</button>
+    <button type="button" data-mode="only" aria-pressed="true">Only this selection</button>
+    <button type="button" data-mode="peers" aria-pressed="false">Compare with peers</button>
   </div>
   <div id="cmpBox"></div>
   <div id="zeroNote"></div>
@@ -1167,7 +1172,7 @@ function assignTeams(rows){
    - Team leaders: percentile of the team's approved claims among team leaders of the same skill. Coordinators: not ranked.
    The score itself is never shown (owner, Dec 2026): it only orders ranks and sets colours. */
 const CATS = ["app", "adm", "post"];
-let view = "people", pg = 1, jumpToHighlight = false, mode = "peers";   // "peers" = compare with peers, "only" = only this selection
+let view = "people", pg = 1, jumpToHighlight = false, mode = "only";   // "peers" = compare with peers, "only" = only this selection
 const sortBy = {people:{key:"", dir:1}, teams:{key:"", dir:1}, coords:{key:"", dir:1}};   // "" = rank order
 const normName = s => String(s || "").toLowerCase().replace(/^\s*(dr|prof|mr|ms|mrs)\.?\s+/, "").replace(/[^a-z0-9]/g, "");
 const catOf = c => /arrow/i.test(c || "") ? "app" : /brahmast/i.test(c || "") ? "adm" : /(naga\s*pasha|akshaya)/i.test(c || "") ? "post" : "";
@@ -1771,9 +1776,9 @@ function render(){
       multiSel ? (!scs.length || scs.includes(t.coordKey)) && (!sts.length || sts.includes(t.uid)) :   // several chosen
       peers ? skills.has(t.skill) :                                // team leader chosen: same skill
       below ? t.coordKey === sc :                                  // coordinator chosen: their own teams
-      atLevel ? t.uid === st : true),                              // "only this selection" / above the selection
+      atLevel ? t.uid === st : (mode === "only" && level) ? hl.teams(t) : true),   // "only this selection" / above it: only its own team
     coords: c => view !== "coords" ? true :
-      scs.length > 1 ? scs.includes(c.key) : true
+      scs.length ? scs.includes(c.key) : (mode === "only" && level) ? hl.coords(c) : true
   };
   const hl = {
     people: x => level === "person" ? x.uid === sp : level === "team" ? x.teamUid === st : level === "coord" ? x.coordKey === sc : false,
@@ -1900,7 +1905,7 @@ function render(){
         td("Rank", rankWithMove(t._rank, t.score, movement(prevTeams, t.uid, t._rank, t.score))) +
         td("Team leader", '<span class="who"><b>' + esc(t.name) + (isIdle({uid: t.uid}) ? '<span class="idle" title="No claims of their own in the last 7 days">Idle 7d</span>' : '') + '</b>' +
           '<small>' + skillShort(t.skill) + '</small><small>UID ' + esc(t.uid) + (t.coordName ? " · " + esc(t.coordName) : "") + '</small>' +
-          '<small>' + fmt(t.counselors) + ' counselors' + (n ? ', <span class="idletxt">' + fmt(n) + ' idle 7d</span>' : "") + '</small></span>') +
+          '<small>' + fmt(t.counselors) + ' counselors' + (n ? ', <span class="idletxt">' + fmt(n) + ' idle 7d</span>' : "") + '</small><small class="drl">Open counselors ›</small></span>') +
         td("Approved claims", claimsCell(t, pos)) +
         td("Lead → Application", convCell(tLead(t), tPeer(t), "c", "peers")) +
         td("Lead → Admission", convCell(tLead(t), tPeer(t), "a", "peers")) + '</tr>';
@@ -1918,7 +1923,7 @@ function render(){
       return '<tr class="click' + (hl.coords(c) ? " hl" : "") + '" data-coord="' + esc(c.key) + '" tabindex="0" title="Show this coordinator\'s teams">' +
         td("Coordinator", '<span class="who"><b>' + esc(c.name) + '</b>' + (coachesOf(c.name).length ? '<small>Coach: ' + esc(coachesOf(c.name).join(", ")) + '</small>' : "") + '<small>' + fmt(c.teamCount) + ' team leaders · ' + fmt(c.counselors) + ' counselors</small>' +
           (n || nTL ? '<small><span class="idletxt">' + [n ? fmt(n) + " counselors" : "", nTL ? fmt(nTL) + " TL" + (nTL === 1 ? "" : "s") : ""].filter(Boolean).join(", ") + ' idle 7d</span></small>' : "") +
-          (sk ? '<button type="button" class="skbtn" data-sk="' + esc(c.key) + '" aria-expanded="false">By skill ▸</button>' : "") + '</span>') +
+          (sk ? '<button type="button" class="skbtn" data-sk="' + esc(c.key) + '" aria-expanded="false">By skill ▸</button>' : "") + '<small class="drl">Open team leaders ›</small></span>') +
         td("Approved claims", claimsCell(c, pcRank.has(c.key) ? ord(pcRank.get(c.key)) + " of " + pcAll.length + " coordinators" : "", coordClaimsLine(c))) +
         td("Lead → Application", convCell(cLead(c), divBase && divBase.all, "c", "division")) +
         td("Lead → Admission", convCell(cLead(c), divBase && divBase.all, "a", "division")) + '</tr>' +
@@ -1993,6 +1998,14 @@ function render(){
         ? "paid applications credited to the owner before the LPUNEST payment, other leads to their current owner." : "credited to the current lead owner.") : "");
   }
 
+  // Drill path: All coordinators > coordinator > team leader > counselor (buttons go back up)
+  { const cK = sc || (P1 ? P1.coordKey || "" : ""), tK = st || (P1 ? String(P1.teamUid || "") : ""), TT = tK ? d.teams.get(tK) : null;
+    const cN = cK ? ((d.coords.get(cK) || {}).name || cK) : "", tN = TT && !TT.other ? TT.name : "", pN = P1 ? P1.name : "";
+    const crumbs = ['<button type="button" data-tp="all">All coordinators</button>'];
+    if (cK) crumbs.push(view === "teams" && !st && !sp ? "<b>" + esc(cN) + "</b>" : '<button type="button" data-tp="c" data-v="' + esc(cK) + '">' + esc(cN) + '</button>');
+    if (tN) crumbs.push(view === "people" && !sp ? "<b>" + esc(tN) + "</b>" : '<button type="button" data-tp="t" data-c="' + esc(TT.coordKey || "") + '" data-v="' + esc(tK) + '">' + esc(tN) + '</button>');
+    if (sp && P1) crumbs.push("<b>" + esc(pN) + "</b>");
+    $("tpPath").innerHTML = crumbs.join(" › ") + '<span class="tip">Select a coordinator to open their team leaders, a team leader to open their counselors.</span>'; }
   // Mode switch and comparison box
   $("modeBar").hidden = !atLevel || level === "coord";
   document.querySelectorAll("#modeBar button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === mode ? "true" : "false"));
@@ -2089,6 +2102,12 @@ $("tbody").addEventListener("click", e => {
   drill(e.target.closest("tr.click"));
 });
 $("tbody").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); drill(e.target.closest("tr.click")); } });
+$("tpPath").addEventListener("click", e => { const b = e.target.closest("button[data-tp]"); if (!b) return;
+  $("fPerson").value = ""; $("q").value = "";
+  if (b.dataset.tp === "all"){ $("fCoord").value = ""; $("fTeam").value = ""; view = "coords"; }
+  else if (b.dataset.tp === "c"){ $("fCoord").value = b.dataset.v; $("fTeam").value = ""; view = "teams"; }
+  else { if (b.dataset.c){ $("fCoord").value = b.dataset.c; render(); } $("fTeam").value = b.dataset.v; view = "people"; }
+  pg = 1; render(); });
 function sortClick(k){
   const sv = sortBy[view];
   const cur = sv.key || "rank";
