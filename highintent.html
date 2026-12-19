@@ -928,7 +928,7 @@ td{border-color:var(--line-2)}
     <div class="frow" id="fuRow">
       <span class="flabel"><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg>Follow-up</span>
       <div class="cfilters">
-        <label class="f">Follow-up status<select id="fFu"></select></label>
+        <label class="f">Follow-up status (through API logs)<select id="fFu"></select></label>
         <label class="f">Calls after assignment<select id="fCalls"></select></label>
         <label class="f">Lead stage<select id="fStage"></select></label>
         <label class="f">Sub stage<select id="fSub"></select></label>
@@ -994,7 +994,7 @@ td{border-color:var(--line-2)}
       <select id="groupBy">
         <option value="team">Team (Coordinator → Team leader → Counselor)</option><option value="owner">Lead owner</option><option value="tl">Team leader</option><option value="coord">Coordinator</option>
         <option value="skill">Skill</option><option value="program">Program</option><option value="discipline">Discipline</option><option value="channel">Traffic channel</option><option value="publisher">Publisher</option>
-      <option value="audit">QA audit</option><option value="fu">Follow-up status</option><option value="stage">Lead stage</option><option value="sug">Suggested QA</option></select>
+      <option value="audit">QA audit</option><option value="fu">Follow-up status (through API logs)</option><option value="stage">Lead stage</option><option value="sug">Suggested QA</option></select>
     </label>
     <label class="f inline">Assigned
       <select id="sumPeriod"><option value="7">Last 7 days</option><option value="15">Last 15 days</option><option value="30">Last 30 days</option><option value="c">Custom dates</option><option value="">All time</option></select>
@@ -1384,8 +1384,9 @@ function prepare(data){
   });
 }
 /* ---------- Follow-up after assignment (Meritto activity log, assigned counselor only) ---------- */
-const FU_PREVIEW = ["rahul.22280@lpu.co.in"];   // who sees the follow-up columns while they are being checked (everyone later)
-const FU_LIVE = (() => { try{ const t = localStorage.getItem("hk_token") || ""; const p = JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); return FU_PREVIEW.includes(String(p.email || "").toLowerCase()); }catch(_){ return false; } })();
+const FU_PREVIEW = ["rahul.22280@lpu.co.in"];   // who can change the follow-up days and minutes (the server also allows only admins)
+const FU_LIVE = true;                              // follow-up columns: everyone (live since 19 Dec 2026)
+const FU_EDIT = (() => { try{ const t = localStorage.getItem("hk_token") || ""; const p = JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); return FU_PREVIEW.includes(String(p.email || "").toLowerCase()); }catch(_){ return false; } })();
 let FU = {on: false, from: "", to: "", rules: {}, cutMs: 0};
 const FU_ST = {done: "Follow Up Done", nreq: "Follow Up Not Required", pend: "Follow Up Pending", inc: "Incomplete Follow Up",
                nr: "Non Responsive Lead", proc: "Follow Up In Progress", due: "Audit In Progress", before: "Before activity data", un: "Unassigned"};
@@ -1487,11 +1488,11 @@ function fuRulesHtml(){
     '<tr><td>' + tag("due") + '</td><td><b>Not judged yet:</b> the lead was assigned today (check 1 still running), or the call log is not loaded up to the end of the check yet.</td></tr>' +
     '<tr><td>' + tag("before") + '</td><td>Check 1 is before ' + esc(FU.from || "the start of the call log") + ', when the synced Meritto call log starts.</td></tr></table>' +
     '<p class="frl">This is the follow-up status, not Meritto’s lead stage (the Lead stage column). If more than one applies: Not Required, Pending, Incomplete, Non Responsive, Follow Up In Progress, Done.</p>' +
-    '<div class="fuedit" id="fuEdit"><b>Change the days and minutes</b> <small>(admins; applies to all leads, past ones too, within a few minutes)</small>' +
+    (!FU_EDIT ? '' : '<div class="fuedit" id="fuEdit"><b>Change the days and minutes</b> <small>(admins; applies to all leads, past ones too, within a few minutes)</small>' +
     '<div class="fuform">' + [["preDays", "Days before assignment counted", PRE], ["fuWin1", "Check 1: extra days after the assignment day", W1], ["fuRepeat", "Later checks every … days", REP],
       ["nrChecks", "Non Responsive after … checks with calls (check 1 included)", NRC], ["waMin", "WhatsApp / note within … min of a not-connected call", WAM], ["recallMin", "Second call at least … min later", RCM]]
       .map(([k, t, v]) => '<label>' + t + '<input type="number" min="0" step="1" name="' + k + '" value="' + v + '"></label>').join("") +
-    '</div><button type="button" class="csvbtn" id="fuSave">Save</button> <span id="fuMsg" class="fumsg"></span></div>';
+    '</div><button type="button" class="csvbtn" id="fuSave">Save</button> <span id="fuMsg" class="fumsg"></span></div>');
 }
 async function fuSave(){
   const box = $("fuEdit"), btn = $("fuSave"), set = {};
@@ -1693,7 +1694,7 @@ const GROUPS = {
   channel:    {title: "Traffic channel", key: a => a.channel || "(Not given)", filter: "fChan"},
   publisher:  {title: "Publisher", key: a => a.publisher || "(Not given)", filter: "fPub"},
   audit:      {title: "QA audit", key: a => a.audStat, filter: "fAudit"},
-  fu:         {title: "Follow-up status", key: a => a.fuStat || "–", filter: "fFu"},
+  fu:         {title: "Follow-up status (through API logs)", key: a => a.fuStat || "–", filter: "fFu"},
   stage:      {title: "Lead stage", key: a => a.stage || "(No stage yet)", filter: "fStage"},
   sug:        {title: "Suggested QA", key: a => a.sug || "–", filter: "fSug"}
 };
@@ -1716,7 +1717,7 @@ const COLS = [
       : '<b>' + a.oc + ' call' + (a.oc === 1 ? "" : "s") + ' · ' + a.ocon + ' connected</b>' + (a.lastc ? '<small class="subl">last call ' + dateTxt(a.lastc) + ', ' + timeTxt(a.lastc) + '</small>' : "") +
         (a.partial ? '<small class="subl">counted from ' + esc(FU.from) + '</small>' : "")},
   {k: "talk", g: "fu", t: "Talk time", fu: true, sort: a => a.talk, cell: a => FU.on ? durTxt(a.talk) : '<span class="na">–</span>', cls: "num"},
-  {k: "fu", g: "fu", t: "Follow-up status", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
+  {k: "fu", g: "fu", t: "Follow-up status (through API logs)", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
   {k: "stage", g: "fu", t: "Lead stage", fu: true, sort: a => a.stage, cell: a => a.stage ? '<b>' + esc(a.stage) + '</b>' + (a.sub ? '<small class="subl">' + esc(a.sub) + '</small>' : "") : '<span class="na">–</span>'},
   {k: "inb", g: "fu", t: "Inbound calls", fu: true, off: true, sort: a => a.inr * 1000 + a.inm, cell: a => FU.on && (a.inr || a.inm) ? '<div class="oabox">' + (a.inr ? '<span class="oal"><span>Received</span><b>' + a.inr + '</b></span>' : "") + (a.inm ? '<span class="oal"><span>Missed</span><b class="badn">' + a.inm + '</b></span>' : "") + '</div>' : '<span class="na">–</span>'},
   {k: "oth", g: "fu", t: "Other actions", fu: true, off: true, sort: a => a.oth, cell: othCell},
@@ -1939,7 +1940,7 @@ function sumColsPaint(){
   const p = sumPrefs(), on = c => (c.k in p ? p[c.k] : c.on);
   const row = c => '<label><input type="checkbox" data-c="' + c.k + '"' + (on(c) ? " checked" : "") + '>' + (c.cls ? '<span class="dot dotk ' + c.cls + '"></span>' : "") + esc(c.t) + '</label>';
   const list = SUMC.filter(c => !c.fu || FU.on);
-  $("sumCols").innerHTML = '<h4>Follow-up status</h4>' + list.filter(c => c.k.startsWith("s_")).map(row).join("") +
+  $("sumCols").innerHTML = '<h4>Follow-up status (through API logs)</h4>' + list.filter(c => c.k.startsWith("s_")).map(row).join("") +
     '<h4>Other columns</h4>' + list.filter(c => !c.k.startsWith("s_")).map(row).join("") +
     '<div class="scfoot"><button type="button" id="scReset">Reset</button><button type="button" id="scDone">Done</button></div>';
 }
@@ -2051,7 +2052,7 @@ async function csvDownload(){
     }
     head = ["Registered on", "Time", "Skill", "Program", "Discipline", "Traffic channel", "Publisher", "Lead owner", "Owner UID", "Team leader", "Coordinator", "Coach",
             "Payment approved", "Payment date", "Enrolment", "Enrolment date", "Current owner", "Owner at payment"].concat(AUD ? ["QA audit", "Audit team", "Audit date", "Audit remarks", "Owner UID at audit", "Times audited"] : [],
-            FU_LIVE ? ["Assigned on", "Lead stage", "Sub stage"] : [], FU.on ? ["Follow-up status", "Outbound calls after assignment", "Connected outbound calls", "Inbound received", "Inbound missed", "Talk time (seconds)",
+            FU_LIVE ? ["Assigned on", "Lead stage", "Sub stage"] : [], FU.on ? ["Follow-up status (through API logs)", "Outbound calls after assignment", "Connected outbound calls", "Inbound received", "Inbound missed", "Talk time (seconds)",
             "Last call", "First response (minutes)", "Days tried", "Attempts (rapid repeats merged)", "Other actions", "Calls by others", "Counted from"] : [], AUD && FU.on ? ["QA checks", "Suggested QA"] : [], ["Lead Id"]);
     lines = LIST_ROWS.map(a => [dateTxt(a.reg), timeTxt(a.reg), a.skill, a.program, a.discipline, a.channel, a.publisher, a.uid === "UNASSIGNED" ? "Unassigned" : a.owner,
             a.uid === "UNASSIGNED" ? "" : a.uid, a.tlName, a.coord, coachesOf(a.coord).join(", "), a.paidStat, a.paidOn ? dateTxt(a.paidOn) : "",
