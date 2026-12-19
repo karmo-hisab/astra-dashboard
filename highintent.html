@@ -1789,8 +1789,7 @@ function render(){
   // Totals (High Intent leads, applications, enrolled) and the Summary view are for admins (heads) only
   const totalsOk = TOTALS_OK = !!(ACCESS && ACCESS.role === "Admin");
   $("hiStats").hidden = !totalsOk;
-  document.querySelector('.seg button[data-view="summary"]').hidden = !totalsOk;
-  if (!totalsOk && view === "summary") view = "list";
+  document.querySelector('.seg button[data-view="summary"]').hidden = false;      // Summary: everyone (each person sees only the leads their role allows)
   $("previewBar").innerHTML = pv
     ? '<div class="pvbar on">👁 <span>Previewing as <b>' + esc(pv) + '</b> (' + esc(ACCESS.role) + '). This is exactly what they see. Copy Lead Id is off in preview.</span><button type="button" id="pvStop">Stop preview</button></div>'
     : (ACCESS && ACCESS.role === "Admin" ? '<div class="pvbar"><span><b>Admin:</b> preview as</span><input id="pvEmail" type="email" placeholder="someone@lpu.co.in" autocomplete="off"><button type="button" id="pvGo">Preview</button><span class="pverr" id="pvErr"></span></div>' : "");
