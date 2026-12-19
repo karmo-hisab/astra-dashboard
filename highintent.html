@@ -408,7 +408,7 @@ a.upqa{display:inline-flex;align-items:center;text-decoration:none}
 .sumpath button:hover{background:var(--neutral-bg)} .sumpath b{padding:3px 4px}
 .sth{white-space:nowrap} .sth.ok{color:var(--ok)} .sth.bad{color:var(--bad)} .sth.wait{color:var(--wait)} .sth.neutral{color:var(--neutral)}
 .stc b{display:block;font-weight:700} .stc small{color:var(--faint);font-size:11.5px} .stc.stz b{color:var(--faint);font-weight:500}
-.oachips{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.oachips{display:flex;flex-direction:column;align-items:flex-start;gap:3px;cursor:help}
 .oac{display:inline-flex;gap:4px;align-items:baseline;font-size:11.5px;color:var(--muted);background:var(--neutral-bg);border:1px solid var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap}
 .oac b{color:var(--ink,#1f2937);font-weight:700}
 .oabox{display:flex;flex-direction:column;gap:1px;min-width:130px;font-size:12.5px}
@@ -1517,7 +1517,7 @@ function followOf(r, F, D, un){
   const v = n => r[F[n]] || 0, R = FU.rules;
   const x = {asg: v("asg"), stage: (D.stage || [])[r[F.stage]] || "", sub: (D.sub || [])[r[F.sub]] || "",
              oc: v("oc"), ocon: v("ocon"), inr: v("inr"), inm: v("inm"), talk: v("talk"), lastc: v("lastc"),
-             first: r[F.first] === undefined ? -1 : r[F.first], oth: v("oth"), oa: F.oa !== undefined ? r[F.oa] || "" : "", others: v("others"), days: v("days"),
+             first: r[F.first] === undefined ? -1 : r[F.first], oth: v("oth"), oa: F.oa !== undefined ? r[F.oa] || "" : "", ddr: F.dd !== undefined ? r[F.dd] || "" : "", others: v("others"), days: v("days"),
              short: v("short"), rapid: v("rapid"), unret: v("unret"), pend: v("pend")};
   x.attempts = Math.max(0, x.oc - x.rapid);
   Object.assign(x, sopOf(x, r, F, un));
@@ -1546,8 +1546,15 @@ function othCell(a){
   const n = String(a.oa || "").split(",").map(Number);
   if (n.length < 5 || n.some(isNaN)) return '<b>' + a.oth + '</b><small class="subl">action' + (a.oth === 1 ? "" : "s") + '</small>';
   const rest = a.oth - n.reduce((p, q) => p + q, 0);
+  // hover: on which days (notes / WhatsApp / other actions); the text itself is never stored (student privacy)
+  const b = a.asg || a.reg, days = [];
+  if (b) String(a.ddr || "").split(",").forEach(p => { const i = p.indexOf(":"); if (i < 1 || p[0] === "q") return; if (+p.slice(i + 1) & 4){
+    const d = new Date(b + (+p.slice(0, i)) * 864e5); days.push(d.toLocaleDateString("en-IN", {day: "numeric", month: "short", timeZone: "Asia/Kolkata"})); } });
+  const tip = OA_NAMES.map((t, i) => n[i] ? t + ": " + n[i] : "").filter(Boolean).concat(rest > 0 ? ["Other: " + rest] : []).join(" · ") +
+    " (by the lead owner, from the day before assignment)" + (days.length ? "\nOn: " + days.join(", ") : "") +
+    "\nThe text of notes and WhatsApps is not stored here, to protect student data. Open the lead in Meritto to read it.";
   const chip = (t, v) => '<span class="oac">' + t + ' <b>' + v + '</b></span>';
-  return '<div class="oachips">' + OA_NAMES.map((t, i) => n[i] ? chip(t, n[i]) : "").join("") + (rest > 0 ? chip("Other", rest) : "") + '</div>';
+  return '<div class="oachips" title="' + esc(tip) + '">' + OA_NAMES.map((t, i) => n[i] ? chip(t, n[i]) : "").join("") + (rest > 0 ? chip("Other", rest) : "") + '</div>';
 }
 function durTxt(sec){
   sec = Math.round(sec || 0); if (!sec) return "–";
