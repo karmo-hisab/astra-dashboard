@@ -396,6 +396,7 @@ a.upqa{display:inline-flex;align-items:center;text-decoration:none}
 .furules td{border-top:1px solid var(--line);padding:6px 8px;vertical-align:top}
 .furules td:first-child{white-space:nowrap;width:1%}
 .furules small{color:var(--faint)}
+.frlist{margin:4px 0 6px 18px;padding:0}.frlist li{margin:2px 0}
 .fuedit{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
 .fuform{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 14px;margin:8px 0}
 .fuform label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
@@ -1391,7 +1392,7 @@ const FU_ST = {done: "Follow Up Done", nreq: "Follow Up Not Required", pend: "Fo
 const FU_CLS = {"Follow Up Done": "ok", "Follow Up Not Required": "ok", "Follow Up Pending": "bad", "Incomplete Follow Up": "bad",
                 "Non Responsive Lead": "wait", "Follow Up In Progress": "ok", "Audit In Progress": "neutral", "Before activity data": "neutral", "Unassigned": "neutral"};
 const FU_ORDER = ["done", "nreq", "proc", "pend", "inc", "nr", "due", "before"];   // due = Audit In Progress (not judged yet)
-const NREQ_RE = /not\s*interested|not\s*a\s*lead|non[\s-]*admission/i;      // lead stages: follow-up not required (after a connected call)
+const NREQ_RE = /not\s*interested|not\s*a\s*lead|non[\s-]*admission/i;      // lead stages: follow-up not required
 const istDay = ms => Math.floor((ms + 19800000) / 864e5);                  // day number in India time
 /* Follow-up SOP status of one lead (rules editable in the "How the follow-up status is decided" panel / QA rules).
    Day 0 = assignment day. Check 1 = day -PRE (calls just before a late assignment) .. day W1; then a check every REP days
@@ -1461,9 +1462,15 @@ function fuRulesHtml(){
   const c1 = (PRE ? (PRE === 1 ? "the day before assignment" : dl(PRE) + " before assignment") + " and " : "") + "the assignment day" + (W1 ? " + the next " + dl(W1) : "");
   const s2 = W1 + 1, e2 = W1 + REP;
   return '<p class="frl"><b>Call log synced from Meritto (API):</b> ' + esc(syncTxt() || "not loaded yet") + '. Older days keep loading every night.</p>' +
-    '<p class="frl"><b>How it works.</b> Every lead is checked from <b>its own assignment date</b>. Only the <b>lead owner’s own</b> calls, notes and WhatsApps count. ' +
-    '<b>Check 1</b> = ' + c1 + ' (calls made before the lead was assigned also count, because leads are sometimes assigned after the first call). It is judged the next morning. ' +
-    'After that, until the lead applies (Payment approved), there is a new check every <b>' + dl(REP) + '</b> (day ' + s2 + '–' + e2 + ', day ' + (e2 + 1) + '–' + (e2 + REP) + ' …).</p>' +
+    (() => { const ex = new Date(2026, 11, 11), dd = d => { const x = new Date(ex); x.setDate(x.getDate() + d); return x; }, f = d => dd(d).getDate() + " Dec", fr = (a, b) => dd(a).getDate() + "–" + dd(b).getDate() + " Dec";
+      const c1s = f(-PRE), c1e = f(W1), r1 = f(W1 + 1);
+      return '<div class="frl"><b>How it works (in simple words)</b><ul class="frlist">' +
+        '<li>Every lead is checked from the <b>day it was assigned</b> to a counselor.</li>' +
+        '<li>Only the calls, notes and WhatsApps of the <b>counselor who owns the lead</b> count.</li>' +
+        '<li><b>Check 1</b> = the assignment day' + (PRE ? ' and the day before it (sometimes the counselor calls first and the lead is assigned later)' : '') + (W1 ? ' + the next ' + dl(W1) : '') + '. Its result shows the <b>next morning</b>.</li>' +
+        '<li>After that, a <b>new check every ' + dl(REP) + '</b>, until the student applies (Payment approved), or the lead is Non Responsive / Not Required.</li></ul>' +
+        '<b>Example:</b> lead assigned on <b>11 Dec</b> → Check 1 covers ' + (PRE || W1 ? fr(-PRE, W1) : c1s) + ' (result on ' + r1 + ') → Check 2 covers ' + fr(W1 + 1, W1 + REP) +
+        ' (result on ' + f(W1 + REP + 1) + ') → Check 3 covers ' + fr(W1 + REP + 1, W1 + 2 * REP) + ' → and so on.</div>'; })() +
     '<p class="frl"><b>Full attempt</b> = a <b>not-connected call</b> + a <b>WhatsApp or note within ' + WAM + ' min</b> + a <b>second call at least ' + RCM + ' min</b> after the first call.</p>' +
     '<table>' +
     '<tr><td>' + tag("done") + '</td><td><b>Check 1:</b> a <b>connected call</b> (outgoing or incoming), <b>or</b> the <b>full attempt</b>. <b>Later checks:</b> at least one call, connected or not. A lead that applies is Done.' +
@@ -1474,7 +1481,7 @@ function fuRulesHtml(){
       '<br><small>Example: assigned Monday, nothing by Monday night → Pending on Tuesday. Or Done in check 1, then nothing on day ' + s2 + '–' + e2 + ' → Pending.</small></td></tr>' +
     '<tr><td>' + tag("nr") + '</td><td>The lead <b>never connected</b>: the full attempt in check 1 <b>and</b> calls in the next ' + (NRC - 1 === 1 ? "check" : (NRC - 1) + " checks") + ' (day ' + s2 + '–' + e2 + ') all failed. Final: no more checks.' +
       '<br><small>Example: full attempt Monday, called again Wednesday, never connected → Non Responsive.</small></td></tr>' +
-    '<tr><td>' + tag("nreq") + '</td><td>Lead stage is <b>Not Interested</b>, <b>Not a Lead</b> or <b>Non Admission Enquiry</b>, after a <b>connected call</b>. Final.</td></tr>' +
+    '<tr><td>' + tag("nreq") + '</td><td>Lead stage (or sub stage) is <b>Not Interested</b>, <b>Not a Lead</b> or <b>Non Admission Query</b>, <b>and</b> there was at least <b>one connected call</b>. Final: no more checks. Without a connected call, the normal rules apply.</td></tr>' +
     '<tr><td>' + tag("proc") + '</td><td>In a later check there were <b>notes or WhatsApp but no call</b>, and an earlier check had a call (a call is not needed in every check).' +
       '<br><small>Example: connected call Monday, WhatsApp on Wednesday, no call → Follow Up In Progress.</small></td></tr>' +
     '<tr><td>' + tag("due") + '</td><td><b>Not judged yet:</b> the lead was assigned today (check 1 still running), or the call log is not loaded up to the end of the check yet.</td></tr>' +
@@ -1700,7 +1707,7 @@ const COLS = [
   {k: "publisher", g: "lead", t: "Publisher", sort: a => a.publisher, cell: a => esc(a.publisher || "–")},
   {k: "owner", g: "lead", t: "Lead owner", cls: "ownc", sort: a => a.owner, cell: a => a.uid === "UNASSIGNED" ? '<span class="tagx wait">Unassigned</span>'
       : '<span class="who"><b>' + esc(a.owner) + '</b><small>UID ' + esc(a.uid) + (a.coord ? " · " + esc(a.coord) : "") + '</small>' +
-        (a.moved ? '<span class="moved">' + (CREDIT === "pay" ? "Now with " : "At payment: ") + esc(a.otherOwner) + '</span>' : '') + '</span>'},
+        (a.moved ? '<span class="moved">' + (CREDIT === "pay" ? "Moved after payment, now owned by: " : "Owner when the application was paid: ") + esc(a.otherOwner) + '</span>' : '') + '</span>'},
   {k: "paid", g: "lead", t: "Payment approved", sort: a => a.paid ? (a.paidOn || 1) : 0, cell: a => a.paid ? '<span class="tagx ok">Approved</span>' + (a.paidOn ? '<small class="subl">' + dateTxt(a.paidOn) + '</small>' : "") : '<span class="tagx wait">Not yet</span>'},
   {k: "enr", g: "lead", t: "Enrolment", sort: a => a.enrolled ? (a.enrolledOn || 1) : 0, cell: a => a.enrolled ? '<span class="tagx ok">Enrolled</span>' + (a.enrolledOn ? '<small class="subl">' + dateTxt(a.enrolledOn) + '</small>' : "") : '<span class="na">' + (a.paid ? "Not yet" : "–") + '</span>'},
   {k: "aud", g: "qa", t: "QA audit", need: () => !!AUD, sort: a => a.aud ? a.aud.on : 0, cell: a => audCell(a)},
