@@ -1486,8 +1486,8 @@ function fuRulesHtml(){
       '<br><small>Example: one not-connected call + WhatsApp on Monday, nothing else → Incomplete on Tuesday.</small></td></tr>' +
     '<tr><td>' + tag("pend") + '</td><td><b>Nothing</b> in a check: no call, no note, no WhatsApp.' +
       '<br><small>Example: assigned Monday, nothing by Monday night → Pending on Tuesday. Or Done in check 1, then nothing on day ' + s2 + '–' + e2 + ' → Pending.</small></td></tr>' +
-    '<tr><td>' + tag("nr") + '</td><td>The lead <b>never connected</b>, and the calls in <b>check ' + NRC + '</b> (day ' + s2 + '–' + e2 + ') were <b>not answered</b> either. Final: no more checks.' +
-      '<br><small>Example: assigned Monday; calls on Tuesday and Wednesday not answered, never connected → Non Responsive on Thursday.</small></td></tr>' +
+    '<tr><td>' + tag("nr") + '</td><td>Calls were made in <b>check ' + NRC + '</b> (day ' + s2 + '–' + e2 + '), and <b>no call was ever answered</b> from the day before assignment until the end of that check. It does not matter what happened in check 1. Final: no more checks.' +
+      '<br><small>Example: assigned Monday; calls on Tuesday and Wednesday not answered, no call answered at any time up to Thursday night → Non Responsive from Friday morning.</small></td></tr>' +
     '<tr><td>' + tag("nreq") + '</td><td>Lead stage (or sub stage) is <b>Not Interested</b>, <b>Not a Lead</b> or <b>Non Admission Query</b>, <b>and</b> there was at least <b>one connected call</b>. Final: no more checks. Without a connected call, the normal rules apply.</td></tr>' +
     '<tr><td>' + tag("proc") + '</td><td>In a later check there were <b>notes or WhatsApp but no call</b>, and an earlier check had a call (a call is not needed in every check).' +
       '<br><small>Example: connected call Monday, WhatsApp on Wednesday, no call → Follow Up In Progress.</small></td></tr>' +
