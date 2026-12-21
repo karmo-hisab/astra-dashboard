@@ -910,6 +910,10 @@ table.cqt thead th.h-callgrp{background:#1E3A8A}
 table.cqt td.g-adh{background:rgba(15,118,110,.07)} table.cqt td.g-adh b{color:#0F766E}
 table.cqt thead th.adhtog{cursor:pointer;user-select:none} table.cqt thead th.adhtog:hover{filter:brightness(1.1)}
 .adhsub{display:block;font-size:11px;color:var(--faint);font-weight:500}
+.splitc{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;cursor:pointer}.splitc input{width:15px;height:15px;margin:0}
+table.cqt tbody tr.cmp th.cn{font-weight:500;font-size:12px;color:var(--muted);padding-left:var(--cmpPad,70px)} table.cqt tbody tr.cmp td{font-size:12px;opacity:.92}
+table.cqt tbody tr.cmp th.cn::before{content:"↳ ";color:var(--faint)}
+table.cqt thead th.h-miss{background:#BE185D} table.cqt td.g-miss{background:rgba(190,24,93,.06)} table.cqt td.g-miss b{color:#BE185D}
 table.cqt th.cn small.camps{display:block;font-size:10.5px;color:var(--faint);font-weight:400;margin-top:1px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .upbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
 table.cqt td.g-call b{color:var(--c-call)}
@@ -1092,7 +1096,7 @@ table.cqt td.g-base{color:var(--muted)}
     <p class="cstitle" id="cqHead"></p>
     <div class="cqbar">
       <div class="cqlegend"><span><i style="background:var(--c-call)"></i>Assigned / Connected</span><span><i style="background:var(--c-wrap)"></i>Wrap timeout</span><span><i style="background:var(--c-ring)"></i>Ringing over 5 sec</span><span><i style="background:var(--c-cut)"></i>Cut by counselor</span><span><span class="pill ok">Good</span> <span class="pill mid">Watch</span> <span class="pill hi">High</span></span></div>
-      <span><button type="button" class="linkbtn" id="cqExpand">Expand all</button> · <button type="button" class="linkbtn" id="cqCollapse">Collapse all</button></span>
+      <span><label class="splitc" title="Under each team, counselor and the grand total, show one row per campaign"><input type="checkbox" id="cqSplit"> Show each campaign separately</label> · <button type="button" class="linkbtn" id="cqExpand">Expand all</button> · <button type="button" class="linkbtn" id="cqCollapse">Collapse all</button></span>
     </div>
     <div class="cvwrap cswrap"><table class="cvt cqt" id="cqTable"></table></div>
     <p class="tip" style="margin-top:10px">Click any column heading to sort (click again to reverse); the % columns sort by their %. The team row is the team's total; inside it every person is shown on their own (a team leader's row is only their own calls). From the Ameyo call report: <b>Total calls</b> = every call in the report · <b>Assigned to counselor</b> = calls dialled by or given to a counselor · <b>Connected</b> = System Disposition CONNECTED · <b>Wrap timeout</b> = Disposition Code wrap.timeout · <b>Ringing over 5 sec</b> = User Ringing Time above 5 seconds · <b>Cut by counselor</b> = connected calls with Hangup Details AGENT_HANGUP. People outside the telephonic team structure are not counted. PDF and Excel download exactly what is on screen.</p>
@@ -1369,7 +1373,7 @@ async function load(isBackground, update){
   try{
     const from = isoDay(new Date(Date.now() - CQ_FROM_DAYS * 864e5));
     const [j, a] = await Promise.all([api({what: "callQuality", from, update: !!update}), api({what: "adherence", from}).catch(() => null)]);
-    ADH = a && a.ok ? a : {rows: [], days: [], canUpload: false}; ADH.callCamp = ADH.callCamp || [];
+    ADH = a && a.ok ? a : {rows: [], days: [], canUpload: false}; ADH.callCamp = ADH.callCamp || []; ADH.missed = ADH.missed || [];
     if (!j.ok){
       if (j.error === "noaccess"){ showNotice("", ""); $("cqMain").hidden = true; $("accessNote").innerHTML = '<div class="accnote">🔒 ' + esc(j.message || "This page is not open yet.") + '</div>'; setUpdated("–", false); return; }
       throw new Error(j.message || "service error");
@@ -1411,8 +1415,11 @@ const who = uid => W.get(uid) || {name: "UID " + uid, coord: "(Not in team struc
 const tag = w => [w.role, w.sim === null || w.sim === undefined ? "" : (w.sim ? "SIM" : "No SIM")].filter(Boolean).join(" · ");
 const ADH_K = ["aDays", "late", "early", "firstSum", "lastSum", "logins", "brTea", "brShort", "brLunch", "brMeeting", "brEvaluation", "brSystem",
                "bsTea", "bsShort", "bsLunch", "bsMeeting", "bsEvaluation", "bsSystem", "acOn", "acOff"];
-const blank = () => { const o = {total: 0, connected: 0, wrap: 0, ring5: 0, agentHangup: 0, dayset: new Set()}; ADH_K.forEach(k => o[k] = 0); return o; };
-function add(a, b){ a.total += b.total; a.connected += b.connected; a.wrap += b.wrap; a.ring5 += b.ring5; a.agentHangup += b.agentHangup; b.dayset.forEach(d => a.dayset.add(d)); ADH_K.forEach(k => a[k] += b[k] || 0); }
+const blank = () => { const o = {total: 0, connected: 0, wrap: 0, ring5: 0, agentHangup: 0, missed: 0, dayset: new Set()}; ADH_K.forEach(k => o[k] = 0); return o; };
+function add(a, b){ a.total += b.total; a.connected += b.connected; a.wrap += b.wrap; a.ring5 += b.ring5; a.agentHangup += b.agentHangup; a.missed += b.missed || 0; b.dayset.forEach(d => a.dayset.add(d)); ADH_K.forEach(k => a[k] += b[k] || 0);
+  if (b.byCamp){ a.byCamp = a.byCamp || new Map(); for (const [k, v] of b.byCamp){ if (!a.byCamp.has(k)) a.byCamp.set(k, blank()); add(a.byCamp.get(k), v); } } }
+const INBOUND = /inbound/i;
+let SPLIT = (() => { try { return localStorage.getItem("hk_calls_split") === "1"; } catch (_) { return false; } })();
 function addAdh(a, r){                 // one "ALL" row of a counselor-day
   a.aDays++; a.firstSum += r[3]; a.lastSum += r[4]; a.late += r[5]; a.early += r[6]; a.logins += r[7];
   ["Tea", "Short", "Lunch", "Meeting", "Evaluation", "System"].forEach((b, i) => { a["br" + b] += r[8 + i]; a["bs" + b] += r[14 + i]; });
@@ -1491,7 +1498,30 @@ function cqBuild(){
     if (!people.has(uid)) people.set(uid, Object.assign(blank(), {uid, name: w.name, coord: c, w}));
     addAdh(people.get(uid), r);
   }
-  // Team (coordinator) -> team leader (their OWN calls) -> counselors (each on their own). Only the team row is a total.
+  // Missed calls in the inbound campaign (from the Daily Missed Calls sheet): shown when no campaign, or an inbound one, is chosen
+  const missOn = !camps.length || camps.some(c => INBOUND.test(c));
+  if (missOn) for (const r of ADH.missed){
+    if (!inP(r)) continue;
+    const uid = String(r[1]); if (!W.has(uid)) continue;
+    const w = who(uid), c = w.coord || "(Not in team structure)";
+    if (!opt.c.has(c)) opt.c.set(c, 0);
+    if (!msHas("fCoord", c)) continue;
+    if (!opt.t.has(w.tl)) opt.t.set(w.tl, 0);
+    if (!msHas("fTeam", w.tl)) continue;
+    const st = w.sim === null ? "" : w.sim ? "SIM" : "Normal"; if ($("fSim").value && st !== $("fSim").value) continue;
+    opt.p.set(uid, w.name + (w.missing ? "" : " (" + uid + ")"));
+    if (!msHas("fPerson", uid)) continue;
+    if (!people.has(uid)) people.set(uid, Object.assign(blank(), {uid, name: w.name, coord: c, w}));
+    people.get(uid).missed += r[2];
+  }
+  // "Show each campaign separately": one block of numbers per campaign for every counselor
+  if (SPLIT){
+    const pc = (p, camp) => { p.byCamp = p.byCamp || new Map(); if (!p.byCamp.has(camp)) p.byCamp.set(camp, blank()); return p.byCamp.get(camp); };
+    for (const r of ADH.callCamp){ if (!inP(r) || (camps.length && !cSel.has(r[2]))) continue; const p = people.get(String(r[1])); if (!p) continue;
+      const x = pc(p, r[2]); x.total += r[3]; x.connected += r[4]; x.wrap += r[5]; x.ring5 += r[6]; x.agentHangup += r[7]; x.dayset.add(r[0]); }
+    for (const r of ADH.rows){ if (r[2] === "ALL" || !inP(r) || (camps.length && !cSel.has(r[2]))) continue; const p = people.get(String(r[1])); if (!p) continue; addAdh(pc(p, r[2]), r); }
+    for (const p of people.values()){ if (!p.missed || !p.byCamp) continue; const ib = [...p.byCamp.keys()].find(k => INBOUND.test(k)); if (ib) p.byCamp.get(ib).missed = p.missed; }
+  }  // Team (coordinator) -> team leader (their OWN calls) -> counselors (each on their own). Only the team row is a total.
   const coords = new Map();
   for (const p of people.values()){
     if (!coords.has(p.coord)) coords.set(p.coord, Object.assign(blank(), {name: p.coord, tls: new Map(), own: [], n: 0}));
@@ -1506,6 +1536,7 @@ function cqBuild(){
   const list = [...coords.values()].sort(bySort);
   list.forEach(c => { c.own.sort(bySort); c.tlList = [...c.tls.values()].sort((a, b) => bySort(a.self || {name: a.name, none: true}, b.self || {name: b.name, none: true})); c.tlList.forEach(g => g.people.sort(bySort)); });
   for (const p of people.values()) p.camps = [...(campsOf.get(p.uid) || [])].sort();
+
   const head = (f || t ? (f === t ? dLbl(f) : dLbl(f) + " – " + dLbl(t)) : "All days") + (camps.length ? " · " + camps.join(", ") : "") + " · " + people.size + " people";
   return {list, T, head, opt, people: people.size, allCalls, allKnown, campCnt};
 }
@@ -1519,7 +1550,8 @@ const COLS = [
   {k: "cpd",         g: "call", t: "Connected / person / day"},
   {k: "wrap", pctSort: 1,        g: "wrap", t: "Wrap timeout",         p: ["wrap", "connected"],    pt: "of connected", lim: [5, 10], gs: 1},
   {k: "ring5", pctSort: 1,       g: "ring", t: "Ringing > 5 sec",      p: ["ring5", "total"],       pt: "of assigned",  lim: [10, 20], gs: 1},
-  {k: "agentHangup", pctSort: 1, g: "cut",  t: "Cut by counselor",     p: ["agentHangup", "connected"], pt: "of connected", lim: [20, 30], gs: 1}];
+  {k: "agentHangup", pctSort: 1, g: "cut",  t: "Cut by counselor",     p: ["agentHangup", "connected"], pt: "of connected", lim: [20, 30], gs: 1},
+  {k: "missed", g: "miss", t: "Missed in inbound", gs: 1}];
 /* Schedule adherence columns (group "adh"): the first two always show; the rest when the group is open */
 const ADH_COLS = [
   {k: "late",  g: "adh", t: "Late login",   p: ["late", "aDays"],  pt: "of days", lim: [10, 25], gs: 1, adh: 1, main: 1, pctSort: 1},
@@ -1592,12 +1624,13 @@ function render(){
   let h = '<thead><tr class="grp"><th class="cn srt" rowspan="2" data-sort="name" title="Sort by name">Team / Team leader / Counselor' + arrow("name") + '</th>' + th(V[0]).replace("<th ", '<th rowspan="2" ') +
     '<th class="h-adh gs adhtog" colspan="' + nA + '" title="' + (ADH_OPEN ? "Hide" : "Show") + ' the detail columns">Schedule adherence ' + (ADH_OPEN ? "▾" : "▸") + '</th>' +
     '<th class="h-callgrp gs" colspan="' + nC + '">Calls handling</th></tr><tr class="sub">' + V.slice(1).map(th).join("") + '</tr></thead><tbody>';
-  if (!T.total && !T.aDays) h += '<tr><td colspan="' + (V.length + 1) + '">' + (CQ.days.length || ADH.days.length ? "No data for these filters." : "No data yet. Upload the Ameyo files above.") + '</td></tr>';
+  if (!T.total && !T.aDays && !T.missed) h += '<tr><td colspan="' + (V.length + 1) + '">' + (CQ.days.length || ADH.days.length ? "No data for these filters." : "No data yet. Upload the Ameyo files above.") + '</td></tr>';
+  const cmpRows = (a, pad) => !SPLIT || !a || !a.byCamp ? "" : [...a.byCamp.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([k, v]) => '<tr class="cmp" style="--cmpPad:' + pad + 'px"><th class="cn">' + esc(k) + '</th>' + cells(v) + '</tr>').join("");
   const campTxt = p => !p.camps || !p.camps.length ? "" : '<small class="camps" title="' + esc(p.camps.join(", ")) + '">' + esc(p.camps.slice(0, 3).join(", ") + (p.camps.length > 3 ? " +" + (p.camps.length - 3) : "")) + '</small>';
-  const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.w.missing ? "" : p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small>' + campTxt(p) + '</th>' + cells(p) + '</tr>';
+  const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.w.missing ? "" : p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small>' + campTxt(p) + '</th>' + cells(p) + '</tr>' + cmpRows(p, lv === 2 ? 76 : 50);
   for (const c of CQV.list){
     const co = openC.has(c.name);
-    h += '<tr class="lv0 clk' + (co ? " open" : "") + '" data-c="' + esc(c.name) + '"><th class="cn"><span class="tw">▶</span>' + esc(teamName(c.name)) + '<small>Team total · ' + c.n + ' people · ' + c.tlList.length + ' team leader' + (c.tlList.length === 1 ? "" : "s") + '</small></th>' + cells(c) + '</tr>';
+    h += '<tr class="lv0 clk' + (co ? " open" : "") + '" data-c="' + esc(c.name) + '"><th class="cn"><span class="tw">▶</span>' + esc(teamName(c.name)) + '<small>Team total · ' + c.n + ' people · ' + c.tlList.length + ' team leader' + (c.tlList.length === 1 ? "" : "s") + '</small></th>' + cells(c) + '</tr>' + cmpRows(c, 36);
     if (!co) continue;
     for (const p of c.own) h += person(p, 1);
     for (const g of c.tlList){
@@ -1607,7 +1640,8 @@ function render(){
       if (to) for (const p of g.people) h += person(p, 2);
     }
   }
-  if (T.total || T.aDays) h += '<tr class="gt"><th class="cn">Grand Total</th>' + V.map(c => '<td class="' + (c.gs ? "gs" : "") + '">' + val(c, T, true) + '</td>').join("") + '</tr>';
+  if (T.total || T.aDays || T.missed) h += '<tr class="gt"><th class="cn">Grand Total</th>' + V.map(c => '<td class="' + (c.gs ? "gs" : "") + '">' + val(c, T, true) + '</td>').join("") + '</tr>';
+  h += cmpRows(T, 30);
   $("cqTable").innerHTML = h + '</tbody>';
 }
 $("cqTable").addEventListener("click", e => {
@@ -1619,6 +1653,8 @@ $("cqTable").addEventListener("click", e => {
   else { const k = tr.dataset.t; openT.has(k) ? openT.delete(k) : openT.add(k); }
   render();
 });
+$("cqSplit").checked = SPLIT;
+$("cqSplit").addEventListener("change", () => { SPLIT = $("cqSplit").checked; try{ localStorage.setItem("hk_calls_split", SPLIT ? "1" : "0"); }catch(_){} render(); });
 $("cqExpand").addEventListener("click", () => { if (!CQV) return; CQV.list.forEach(c => { openC.add(c.name); c.tlList.forEach(g => openT.add(c.name + "|" + g.key)); }); render(); });
 $("cqCollapse").addEventListener("click", () => { openC.clear(); openT.clear(); render(); });
 ["fCoord", "fTeam", "fPerson", "fCamp", "fSim", "pFrom", "pTo"].forEach(id => $(id).addEventListener("change", render));
@@ -1629,7 +1665,8 @@ $("resetBtn").addEventListener("click", () => { ["fCoord", "fTeam", "fPerson", "
 /* PDF / Excel: exactly what is on screen (filters, and which teams / team leaders are open) */
 function flat(V){
   V = V || VCOLS();
-  const out = [], dash = V.map(() => "–"), row = (label, a, kind) => out.push({kind, cells: [label].concat(a ? V.map(c => val(c, a, false)) : dash)});
+  const out = [], dash = V.map(() => "–"), row = (label, a, kind) => { out.push({kind, cells: [label].concat(a ? V.map(c => val(c, a, false)) : dash)});
+    if (SPLIT && a && a.byCamp) [...a.byCamp.entries()].sort((x, y) => x[0].localeCompare(y[0])).forEach(([k, v]) => out.push({kind: "x", cells: ["      > " + k].concat(V.map(c => val(c, v, false)))})); };
   for (const c of CQV.list){
     row(teamName(c.name) + " (team total)", c, "c");
     if (!openC.has(c.name)) continue;
@@ -1649,31 +1686,27 @@ $("cqPdf").addEventListener("click", async () => {
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
-    const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4", orientation: "landscape"}), R = flat();
-    const GCOL = {base: [27, 42, 74], adh: [15, 118, 110], call: [37, 99, 235], wrap: [217, 119, 6], ring: [124, 58, 237], cut: [220, 38, 38]};
-    const two = v => typeof v === "string" ? v.replace(/ \((.*)\)$/, "\n$1") : v;     // "15 (88%)" -> "15" over "88%"
-    const short = c => ({late: "Late login", early: "Early logout", firstAvg: "First login", lastAvg: "Last logout", brEvaluation: "Evaluation", brSystem: "System break", acOn: "Auto-call on", acOff: "Auto-call off",
-                         total: "Assigned", connected: "Connected", cpd: "Connected / person / day", wrap: "Wrap timeout", ring5: "Ringing > 5 sec", agentHangup: "Cut by counselor"})[c.k] || c.t;
-    const parts = [];
-    if (CQV.T.aDays) parts.push({title: "Schedule adherence (shift 9:00 AM – 6:00 PM)", cols: [COLS[0]].concat(ADH_COLS)});
-    if (CQV.T.total) parts.push({title: "Calls handling", cols: COLS});
-    const W0 = doc.internal.pageSize.getWidth();
-    doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.text("Calls handling: " + CQV.head, W0 / 2, 28, {align: "center"});
-    let y = 40;
-    parts.forEach((part, pi) => {
-      if (pi){ doc.addPage(); y = 30; }
-      doc.setFontSize(10.5); doc.setTextColor(0); doc.text(part.title, 30, y + 4); y += 12;
-      const R = flat(part.cols), head = ["Team / Team leader / Counselor"].concat(part.cols.map(c => short(c) + (c.pt ? "\n% " + c.pt : ""))), GC = [null].concat(part.cols.map(c => GCOL[c.g]));
-      doc.autoTable({startY: y, head: [head], body: R.map(r => r.cells.map(two)), theme: "grid", margin: {left: 30, right: 30},
-        styles: {fontSize: part.cols.length > 10 ? 7 : 8, textColor: 0, lineColor: 160, lineWidth: 0.4, halign: "center", valign: "middle", cellPadding: 3, overflow: "linebreak"},
-        columnStyles: {0: {halign: "left", cellWidth: 170}},
-        headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold", fontSize: 7.5},
-        didParseCell: x => { if (x.section === "head" && GC[x.column.index]) x.cell.styles.fillColor = GC[x.column.index];
-          if (x.section !== "body") return; const r = R[x.row.index];
-          if (r.kind === "c"){ x.cell.styles.fillColor = [203, 213, 225]; x.cell.styles.fontStyle = "bold"; }
-          else if (r.kind === "t"){ x.cell.styles.fillColor = [241, 245, 249]; x.cell.styles.fontStyle = "bold"; }
-          else if (r.kind === "g") x.cell.styles.fontStyle = "bold"; }});
-    });
+    const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a3", orientation: "landscape"});
+    const GCOL = {base: [27, 42, 74], adh: [15, 118, 110], call: [37, 99, 235], wrap: [217, 119, 6], ring: [124, 58, 237], cut: [220, 38, 38], miss: [190, 24, 93]};
+    const two = v => typeof v === "string" ? v.replace(/ \((.*)\)$/, "\n$1").replace(/·/g, "-") : v;     // "15 (88%)" -> "15" over "88%"
+    const short = c => ({late: "Late login", early: "Early logout", firstAvg: "First login", lastAvg: "Last logout", brTea: "Tea", brShort: "Short", brLunch: "Lunch", brMeeting: "Meeting", brEvaluation: "Evaluation", brSystem: "System break", acOn: "Auto-call on", acOff: "Auto-call off",
+                         total: "Assigned", connected: "Connected", cpd: "Conn. / person / day", wrap: "Wrap timeout", ring5: "Ringing > 5 sec", agentHangup: "Cut by counselor", missed: "Missed in inbound"})[c.k] || c.t;
+    const cols = CQV.T.aDays ? [COLS[0]].concat(ADH_COLS, COLS.slice(1)) : COLS;      // schedule adherence and calls together
+    const W0 = doc.internal.pageSize.getWidth(), nA = cols.filter(c => c.adh).length, nC = cols.length - 1 - nA;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text("Calls handling: " + CQV.head, W0 / 2, 26, {align: "center"});
+    const R = flat(cols), GC = [null].concat(cols.map(c => GCOL[c.g]));
+    const grp = [{content: "", colSpan: 2, styles: {fillColor: [27, 42, 74]}}].concat(nA ? [{content: "SCHEDULE ADHERENCE (shift 9:00 AM - 6:00 PM)", colSpan: nA, styles: {fillColor: [15, 118, 110]}}] : [], [{content: "CALLS HANDLING", colSpan: nC, styles: {fillColor: [30, 58, 138]}}]);
+    const head = ["Team / Team leader / Counselor"].concat(cols.map(c => short(c) + (c.pt ? "\n% " + c.pt : "")));
+    doc.autoTable({startY: 36, head: [grp, head], body: R.map(r => r.cells.map(two)), theme: "grid", margin: {left: 20, right: 20},
+      styles: {fontSize: 6.8, textColor: 0, lineColor: 160, lineWidth: 0.35, halign: "center", valign: "middle", cellPadding: 2.2, overflow: "linebreak"},
+      columnStyles: {0: {halign: "left", cellWidth: 150}},
+      headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold", fontSize: 6.8, halign: "center"},
+      didParseCell: x => { if (x.section === "head" && x.row.index === 1 && GC[x.column.index]) x.cell.styles.fillColor = GC[x.column.index];
+        if (x.section !== "body") return; const r = R[x.row.index];
+        if (r.kind === "c"){ x.cell.styles.fillColor = [203, 213, 225]; x.cell.styles.fontStyle = "bold"; }
+        else if (r.kind === "t"){ x.cell.styles.fillColor = [241, 245, 249]; x.cell.styles.fontStyle = "bold"; }
+        else if (r.kind === "x"){ x.cell.styles.textColor = 90; x.cell.styles.fontSize = 6.3; }
+        else if (r.kind === "g") x.cell.styles.fontStyle = "bold"; }});
     doc.save("Team call handling.pdf");
   }catch(e){ alert("Couldn't make the PDF: " + e.message); }
   finally{ btn.disabled = false; btn.textContent = was; }
