@@ -910,6 +910,7 @@ table.cqt thead th.h-callgrp{background:#1E3A8A}
 table.cqt td.g-adh{background:rgba(15,118,110,.07)} table.cqt td.g-adh b{color:#0F766E}
 table.cqt thead th.adhtog{cursor:pointer;user-select:none} table.cqt thead th.adhtog:hover{filter:brightness(1.1)}
 .adhsub{display:block;font-size:11px;color:var(--faint);font-weight:500}
+table.cqt th.cn small.camps{display:block;font-size:10.5px;color:var(--faint);font-weight:400;margin-top:1px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .upbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
 table.cqt td.g-call b{color:var(--c-call)}
 .pill{display:inline-block;min-width:44px;padding:2px 8px;border-radius:999px;font-weight:700;font-size:12.5px}
@@ -1059,6 +1060,7 @@ table.cqt td.g-base{color:var(--muted)}
       <label class="f">Coordinator<select id="fCoord"></select></label>
       <label class="f">Team leader<select id="fTeam"></select></label>
       <label class="f">Counselor<select id="fPerson"></select></label>
+      <label class="f">Campaign<select id="fCamp"></select></label>
       <label class="f">Counselor type<select id="fSim"><option value="">All</option><option value="SIM">SIM</option><option value="Normal">Normal</option></select></label>
       <label class="f">Period<select id="fPeriod"><option value="last">Latest day</option><option value="7d">Last 7 days</option><option value="month">This month</option><option value="30d">Last 30 days</option><option value="all">All days</option><option value="custom">Custom dates…</option></select></label>
       <label class="f" id="pFromWrap" hidden>From<input id="pFrom" type="date"></label>
@@ -1333,6 +1335,7 @@ function callsFromDetails(T){
   const need = {time: "call time", sys: "system disposition", hang: "hangup details", uid: "user id", disp: "disposition code", ring: "user ringing time"};
   const miss = Object.values(need).filter(k => T.length && !(k in T[0])); if (miss.length) throw new Error("This doesn't look like the Ameyo call details report (missing: " + miss.join(", ") + ")");
   const agg = new Map(), get = k => agg.get(k) || (agg.set(k, [0, 0, 0, 0, 0]), agg.get(k));
+  const ck = T.length ? Object.keys(T[0]).find(k => /^campaign(\s*name)?$/.test(k)) : null, camp = new Map();
   for (const r of T){
     const day = callDayOf(r[need.time]); if (!day) continue;
     get(day + "|ALL")[0]++;
@@ -1342,8 +1345,16 @@ function callsFromDetails(T){
     if (String(r[need.disp]).trim().toLowerCase() === "wrap.timeout") a[2]++;
     if (hms(r[need.ring]) > 5) a[3]++;
     if (con && /^AGENT_HANGUP/i.test(String(r[need.hang]).trim())) a[4]++;
+    if (ck){                                  // the same counts per campaign
+      const key = day + "|" + uid + "|" + (String(r[ck]).trim() || "(none)"), c = camp.get(key) || (camp.set(key, [0, 0, 0, 0, 0]), camp.get(key));
+      c[0]++; if (con) c[1]++;
+      if (String(r[need.disp]).trim().toLowerCase() === "wrap.timeout") c[2]++;
+      if (hms(r[need.ring]) > 5) c[3]++;
+      if (con && /^AGENT_HANGUP/i.test(String(r[need.hang]).trim())) c[4]++;
+    }
   }
-  return [...agg.entries()].map(([k, v]) => { const p = k.split("|"); return [p[0], p[1]].concat(v); });
+  return {rows: [...agg.entries()].map(([k, v]) => { const p = k.split("|"); return [p[0], p[1]].concat(v); }),
+          camp: [...camp.entries()].map(([k, v]) => { const p = k.split("|"); return [p[0], p[1], p[2]].concat(v); })};
 }
 
 const openC = new Set(), openT = new Set();
@@ -1358,7 +1369,7 @@ async function load(isBackground, update){
   try{
     const from = isoDay(new Date(Date.now() - CQ_FROM_DAYS * 864e5));
     const [j, a] = await Promise.all([api({what: "callQuality", from, update: !!update}), api({what: "adherence", from}).catch(() => null)]);
-    ADH = a && a.ok ? a : {rows: [], days: [], canUpload: false};
+    ADH = a && a.ok ? a : {rows: [], days: [], canUpload: false}; ADH.callCamp = ADH.callCamp || [];
     if (!j.ok){
       if (j.error === "noaccess"){ showNotice("", ""); $("cqMain").hidden = true; $("accessNote").innerHTML = '<div class="accnote">🔒 ' + esc(j.message || "This page is not open yet.") + '</div>'; setUpdated("–", false); return; }
       throw new Error(j.message || "service error");
@@ -1430,7 +1441,15 @@ function bySort(a, b){
 }
 function cqBuild(){
   const [f, t] = period(), people = new Map();
-  const inRange = CQ.rows.filter(r => !((f && r[0] < f) || (t && r[0] > t)));
+  const inP = r => !((f && r[0] < f) || (t && r[0] > t)), camps = msVals("fCamp"), cSel = new Set(camps);
+  // campaigns: filter options and the small list under each counselor (from both files, whole period)
+  const campCnt = new Map(), campsOf = new Map();
+  const noteCamp = (uid, c) => { if (!c || c === "ALL") return; campCnt.set(c, (campCnt.get(c) || 0) + 1); (campsOf.get(uid) || campsOf.set(uid, new Set()).get(uid)).add(c); };
+  for (const r of ADH.rows) if (r[2] !== "ALL" && inP(r)) noteCamp(String(r[1]), r[2]);
+  for (const r of ADH.callCamp) if (inP(r)) noteCamp(String(r[1]), r[2]);
+  // with a campaign chosen, calls come from the per-campaign counts
+  const callSrc = camps.length ? ADH.callCamp.filter(r => cSel.has(r[2])).map(r => [r[0], r[1], r[3], r[4], r[5], r[6], r[7]]).concat(CQ.rows.filter(r => String(r[1]) === "ALL")) : CQ.rows;
+  const inRange = callSrc.filter(inP);
   let allCalls = 0, allKnown = false; for (const r of inRange) if (String(r[1]) === "ALL"){ allCalls += r[2]; allKnown = true; }
   const opt = {c: new Map(), t: new Map(), p: new Map()};
   for (const r of inRange){
@@ -1447,8 +1466,19 @@ function cqBuild(){
     const a = people.get(uid); a.total += r[2]; a.connected += r[3]; a.wrap += r[4]; a.ring5 += r[5]; a.agentHangup += r[6]; a.dayset.add(r[0]);
   }
   // Schedule adherence (whole day per counselor = campaign "ALL"); people with sessions but no calls are shown too
-  for (const r of ADH.rows){
-    if (r[2] !== "ALL" || (f && r[0] < f) || (t && r[0] > t)) continue;
+  let adhSrc = ADH.rows.filter(r => r[2] === "ALL");
+  if (camps.length){                        // chosen campaigns only: one row per counselor-day from those campaigns
+    const m = new Map();
+    for (const r of ADH.rows){
+      if (r[2] === "ALL" || !cSel.has(r[2])) continue;
+      const k = r[0] + "|" + r[1], x = m.get(k);
+      if (!x){ m.set(k, r.slice()); continue; }
+      x[3] = Math.min(x[3], r[3]); x[4] = Math.max(x[4], r[4]); for (let i = 7; i < 22; i++) x[i] += r[i];
+    }
+    adhSrc = [...m.values()].map(x => { x[5] = x[3] > ADH_SHIFT[0] ? 1 : 0; x[6] = x[4] < ADH_SHIFT[1] ? 1 : 0; return x; });
+  }
+  for (const r of adhSrc){
+    if ((f && r[0] < f) || (t && r[0] > t)) continue;
     const uid = String(r[1]); if (!W.has(uid)) continue;
     const w = who(uid), c = w.coord || "(Not in team structure)";
     if (!opt.c.has(c)) opt.c.set(c, 0);
@@ -1475,8 +1505,9 @@ function cqBuild(){
   const T = blank(); for (const p of people.values()) add(T, p); T.n = people.size;
   const list = [...coords.values()].sort(bySort);
   list.forEach(c => { c.own.sort(bySort); c.tlList = [...c.tls.values()].sort((a, b) => bySort(a.self || {name: a.name, none: true}, b.self || {name: b.name, none: true})); c.tlList.forEach(g => g.people.sort(bySort)); });
-  const head = (f || t ? (f === t ? dLbl(f) : dLbl(f) + " – " + dLbl(t)) : "All days") + " · " + people.size + " people";
-  return {list, T, head, opt, people: people.size, allCalls, allKnown};
+  for (const p of people.values()) p.camps = [...(campsOf.get(p.uid) || [])].sort();
+  const head = (f || t ? (f === t ? dLbl(f) : dLbl(f) + " – " + dLbl(t)) : "All days") + (camps.length ? " · " + camps.join(", ") : "") + " · " + people.size + " people";
+  return {list, T, head, opt, people: people.size, allCalls, allKnown, campCnt};
 }
 
 /* Columns. Each measure shows its count with its % underneath (more measures can be added to this list later).
@@ -1543,6 +1574,7 @@ function render(){
   fillSelect("fCoord", [...o.c.entries()].sort((a, b) => b[1] - a[1]).map(([v]) => [v, teamName(v)]), "All teams");
   fillSelect("fTeam", [...o.t.entries()].sort((a, b) => b[1] - a[1]).map(([v]) => [v, v]), "All team leaders");
   fillSelect("fPerson", [...o.p.entries()].sort((a, b) => a[1].localeCompare(b[1])), "All counselors");
+  fillSelect("fCamp", [...CQV.campCnt.entries()].sort((a, b) => b[1] - a[1]).map(([v]) => [v, v]), "All campaigns");
   const T = CQV.T;
   const filtered = msVals("fCoord").length || msVals("fTeam").length || msVals("fPerson").length || $("fSim").value;
   $("kAll").textContent = CQV.allKnown ? fmt(CQV.allCalls) : "–";
@@ -1561,7 +1593,8 @@ function render(){
     '<th class="h-adh gs adhtog" colspan="' + nA + '" title="' + (ADH_OPEN ? "Hide" : "Show") + ' the detail columns">Schedule adherence ' + (ADH_OPEN ? "▾" : "▸") + '</th>' +
     '<th class="h-callgrp gs" colspan="' + nC + '">Calls handling</th></tr><tr class="sub">' + V.slice(1).map(th).join("") + '</tr></thead><tbody>';
   if (!T.total && !T.aDays) h += '<tr><td colspan="' + (V.length + 1) + '">' + (CQ.days.length || ADH.days.length ? "No data for these filters." : "No data yet. Upload the Ameyo files above.") + '</td></tr>';
-  const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.w.missing ? "" : p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p) + '</tr>';
+  const campTxt = p => !p.camps || !p.camps.length ? "" : '<small class="camps" title="' + esc(p.camps.join(", ")) + '">' + esc(p.camps.slice(0, 3).join(", ") + (p.camps.length > 3 ? " +" + (p.camps.length - 3) : "")) + '</small>';
+  const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.w.missing ? "" : p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small>' + campTxt(p) + '</th>' + cells(p) + '</tr>';
   for (const c of CQV.list){
     const co = openC.has(c.name);
     h += '<tr class="lv0 clk' + (co ? " open" : "") + '" data-c="' + esc(c.name) + '"><th class="cn"><span class="tw">▶</span>' + esc(teamName(c.name)) + '<small>Team total · ' + c.n + ' people · ' + c.tlList.length + ' team leader' + (c.tlList.length === 1 ? "" : "s") + '</small></th>' + cells(c) + '</tr>';
@@ -1588,14 +1621,15 @@ $("cqTable").addEventListener("click", e => {
 });
 $("cqExpand").addEventListener("click", () => { if (!CQV) return; CQV.list.forEach(c => { openC.add(c.name); c.tlList.forEach(g => openT.add(c.name + "|" + g.key)); }); render(); });
 $("cqCollapse").addEventListener("click", () => { openC.clear(); openT.clear(); render(); });
-["fCoord", "fTeam", "fPerson", "fSim", "pFrom", "pTo"].forEach(id => $(id).addEventListener("change", render));
+["fCoord", "fTeam", "fPerson", "fCamp", "fSim", "pFrom", "pTo"].forEach(id => $(id).addEventListener("change", render));
 $("fPeriod").addEventListener("change", () => { const c = $("fPeriod").value === "custom"; $("pFromWrap").hidden = $("pToWrap").hidden = !c;
   if (c && !$("pFrom").value){ const [f, t] = [CQ.days[0] || "", CQ.days[CQ.days.length - 1] || ""]; $("pFrom").value = f; $("pTo").value = t; } render(); });
-$("resetBtn").addEventListener("click", () => { ["fCoord", "fTeam", "fPerson"].forEach(id => msSet(id, [])); $("fPeriod").value = "last"; $("fSim").value = ""; $("pFromWrap").hidden = $("pToWrap").hidden = true; openC.clear(); openT.clear(); render(); });
+$("resetBtn").addEventListener("click", () => { ["fCoord", "fTeam", "fPerson", "fCamp"].forEach(id => msSet(id, [])); $("fPeriod").value = "last"; $("fSim").value = ""; $("pFromWrap").hidden = $("pToWrap").hidden = true; openC.clear(); openT.clear(); render(); });
 
 /* PDF / Excel: exactly what is on screen (filters, and which teams / team leaders are open) */
-function flat(){
-  const V = VCOLS(), out = [], dash = V.map(() => "–"), row = (label, a, kind) => out.push({kind, cells: [label].concat(a ? V.map(c => val(c, a, false)) : dash)});
+function flat(V){
+  V = V || VCOLS();
+  const out = [], dash = V.map(() => "–"), row = (label, a, kind) => out.push({kind, cells: [label].concat(a ? V.map(c => val(c, a, false)) : dash)});
   for (const c of CQV.list){
     row(teamName(c.name) + " (team total)", c, "c");
     if (!openC.has(c.name)) continue;
@@ -1616,16 +1650,30 @@ $("cqPdf").addEventListener("click", async () => {
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
     const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4", orientation: "landscape"}), R = flat();
-    const XHEAD = XHEAD_(), GCOL = {base: [27, 42, 74], adh: [15, 118, 110], call: [37, 99, 235], wrap: [217, 119, 6], ring: [124, 58, 237], cut: [220, 38, 38]}, GC = [null].concat(VCOLS().map(c => GCOL[c.g]));
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.text("Calls handling: " + CQV.head, doc.internal.pageSize.getWidth() / 2, 30, {align: "center"});
-    doc.autoTable({startY: 42, head: [XHEAD], body: R.map(r => r.cells), theme: "grid",
-      styles: {fontSize: 7.5, textColor: 0, lineColor: 150, lineWidth: 0.4, halign: "center", valign: "middle"}, columnStyles: {0: {halign: "left", cellWidth: 190}},
-      headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold"},
-      didParseCell: x => { if (x.section === "head" && GC[x.column.index]) x.cell.styles.fillColor = GC[x.column.index];
-        if (x.section !== "body") return; const r = R[x.row.index];
-        if (r.kind === "c"){ x.cell.styles.fillColor = [203, 213, 225]; x.cell.styles.fontStyle = "bold"; }
-        else if (r.kind === "t"){ x.cell.styles.fillColor = [241, 245, 249]; x.cell.styles.fontStyle = "bold"; }
-        else if (r.kind === "g") x.cell.styles.fontStyle = "bold"; }});
+    const GCOL = {base: [27, 42, 74], adh: [15, 118, 110], call: [37, 99, 235], wrap: [217, 119, 6], ring: [124, 58, 237], cut: [220, 38, 38]};
+    const two = v => typeof v === "string" ? v.replace(/ \((.*)\)$/, "\n$1") : v;     // "15 (88%)" -> "15" over "88%"
+    const short = c => ({late: "Late login", early: "Early logout", firstAvg: "First login", lastAvg: "Last logout", brEvaluation: "Evaluation", brSystem: "System break", acOn: "Auto-call on", acOff: "Auto-call off",
+                         total: "Assigned", connected: "Connected", cpd: "Connected / person / day", wrap: "Wrap timeout", ring5: "Ringing > 5 sec", agentHangup: "Cut by counselor"})[c.k] || c.t;
+    const parts = [];
+    if (CQV.T.aDays) parts.push({title: "Schedule adherence (shift 9:00 AM – 6:00 PM)", cols: [COLS[0]].concat(ADH_COLS)});
+    if (CQV.T.total) parts.push({title: "Calls handling", cols: COLS});
+    const W0 = doc.internal.pageSize.getWidth();
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.text("Calls handling: " + CQV.head, W0 / 2, 28, {align: "center"});
+    let y = 40;
+    parts.forEach((part, pi) => {
+      if (pi){ doc.addPage(); y = 30; }
+      doc.setFontSize(10.5); doc.setTextColor(0); doc.text(part.title, 30, y + 4); y += 12;
+      const R = flat(part.cols), head = ["Team / Team leader / Counselor"].concat(part.cols.map(c => short(c) + (c.pt ? "\n% " + c.pt : ""))), GC = [null].concat(part.cols.map(c => GCOL[c.g]));
+      doc.autoTable({startY: y, head: [head], body: R.map(r => r.cells.map(two)), theme: "grid", margin: {left: 30, right: 30},
+        styles: {fontSize: part.cols.length > 10 ? 7 : 8, textColor: 0, lineColor: 160, lineWidth: 0.4, halign: "center", valign: "middle", cellPadding: 3, overflow: "linebreak"},
+        columnStyles: {0: {halign: "left", cellWidth: 170}},
+        headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold", fontSize: 7.5},
+        didParseCell: x => { if (x.section === "head" && GC[x.column.index]) x.cell.styles.fillColor = GC[x.column.index];
+          if (x.section !== "body") return; const r = R[x.row.index];
+          if (r.kind === "c"){ x.cell.styles.fillColor = [203, 213, 225]; x.cell.styles.fontStyle = "bold"; }
+          else if (r.kind === "t"){ x.cell.styles.fillColor = [241, 245, 249]; x.cell.styles.fontStyle = "bold"; }
+          else if (r.kind === "g") x.cell.styles.fontStyle = "bold"; }});
+    });
     doc.save("Team call handling.pdf");
   }catch(e){ alert("Couldn't make the PDF: " + e.message); }
   finally{ btn.disabled = false; btn.textContent = was; }
@@ -1639,7 +1687,7 @@ $("cqXls").addEventListener("click", async () => {
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Call handling"); XLSX.writeFile(wb, "Team call handling.xlsx");
   }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
 });
-["fCoord", "fTeam", "fPerson"].forEach(msEnhance);
+["fCoord", "fTeam", "fPerson", "fCamp"].forEach(msEnhance);
 
 /* ---------- Uploads (Ameyo files are read here; only the results go to the server) ---------- */
 async function readTable(file){
@@ -1663,8 +1711,8 @@ async function doUpload(kind, file){
       body = {what: "adhUpload", rows, fullDays};
       btn.textContent = "Saving " + fullDays.map(dLbl).join(", ") + "…";
     } else {
-      const rows = callsFromDetails(T), days = [...new Set(rows.map(r => r[0]))].sort();
-      body = {what: "callUpload", rows};
+      const res = callsFromDetails(T), rows = res.rows, days = [...new Set(rows.map(r => r[0]))].sort();
+      body = {what: "callUpload", rows, campRows: res.camp};
       btn.textContent = "Saving " + days.map(dLbl).join(", ") + "…";
     }
     const j = await api(body);
@@ -1685,7 +1733,7 @@ $("adhXls").addEventListener("click", async () => {
   const [f, t] = period(), hh = s => { s = Math.round(s); const nd = s >= 86400; s %= 86400; return String(Math.floor(s / 3600)).padStart(2, "0") + ":" + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0") + (nd ? " (+1)" : ""); };
   const keep = uid => { if (!W.has(uid)) return false; const w = who(uid), st = w.sim === null ? "" : w.sim ? "SIM" : "Normal";
     return msHas("fCoord", w.coord || "(Not in team structure)") && msHas("fTeam", w.tl) && (!$("fSim").value || st === $("fSim").value) && msHas("fPerson", uid); };
-  const rows = ADH.rows.filter(r => r[2] !== "ALL" && !((f && r[0] < f) || (t && r[0] > t)) && keep(String(r[1])))
+  const rows = ADH.rows.filter(r => r[2] !== "ALL" && msHas("fCamp", r[2]) && !((f && r[0] < f) || (t && r[0] > t)) && keep(String(r[1])))
     .map(r => ({r, w: who(String(r[1]))})).sort((a, b) => a.r[0].localeCompare(b.r[0]) || (a.w.coord || "").localeCompare(b.w.coord || "") || a.r[1].localeCompare(b.r[1]) || a.r[2].localeCompare(b.r[2]));
   if (!rows.length){ alert("No schedule adherence data for this period and these filters."); return; }
   const H = ["Date", "Cordinator", "Team Leader", "User ID", "Username", "Campaign Name", "Shift", "Login Time", "Logout Time", "Login Not Adherence", "Logout Not Adherence", "Logout Login Count",
