@@ -908,6 +908,7 @@ table.cqt td.gs,table.cqt th.gs{border-left:2px solid var(--line)!important}
 table.cqt thead th.h-adh{background:#0F766E} table.cqt thead tr.sub th.h-adh{background:#115E59}
 table.cqt thead th.h-callgrp{background:#1E3A8A}
 table.cqt td.g-adh{background:rgba(15,118,110,.07)} table.cqt td.g-adh b{color:#0F766E}
+table.cqt thead tr.grp th.h-adh,table.cqt thead tr.grp th.h-callgrp{white-space:nowrap;padding:8px 10px}
 table.cqt thead th.adhtog{cursor:pointer;user-select:none} table.cqt thead th.adhtog:hover{filter:brightness(1.1)}
 .adhsub{display:block;font-size:11px;color:var(--faint);font-weight:500}
 .vseg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;vertical-align:middle}
@@ -1449,7 +1450,7 @@ let SORT = {k: "connected", dir: -1};
 try{ const sv = JSON.parse(localStorage.getItem("hk_calls_sort") || "null"); if (sv && sv.k) SORT = sv; }catch(_){}
 function sortVal(a){
   if (a.none) return null;
-  if (SORT.k === "name") return a.name.toLowerCase();
+  if (SORT.k === "name" || SORT.k === "coord") return a.name.toLowerCase();
   const c = VCOLS().find(x => x.k === SORT.k) || ADH_COLS.find(x => x.k === SORT.k); if (!c) return a.connected;
   if (c.adh){ if (!a.aDays) return null; if (c.time) return a[c.time] / a.aDays; if (c.pctSort) return pctOf(c, a); return a[c.k]; }
   if (c.k === "people") return a.n || a.under || 0;
@@ -1664,7 +1665,7 @@ function render(){
   $("cqTable").innerHTML = h + '</tbody>';
   renderCampRep();
   $("cqTable").classList.toggle("flat", VIEW === "list"); $("cqTable").classList.remove("frz");
-  if (VIEW === "list") renderList();
+  if (VIEW === "list") renderList(); else fixHead();
   document.querySelectorAll(".vseg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === VIEW)));
   $("expWrap").hidden = VIEW === "list"; $("frzWrap").hidden = VIEW !== "list"; $("frzChk").checked = FREEZE;
 }
@@ -1701,12 +1702,14 @@ function listRows(){
     if (p.byCamp && p.byCamp.size) for (const [k, v] of p.byCamp) out.push(Object.assign(v, {name: p.name, uid: p.uid, w: p.w, coord: p.coord, camp: k}));
     else out.push(Object.assign({}, p, {camp: "–"}));
   }
-  return out.sort((a, b) => bySort(a, b) || a.camp.localeCompare(b.camp));
+  const base = (a, b) => teamName(a.coord).localeCompare(teamName(b.coord)) || a.name.localeCompare(b.name) || a.camp.localeCompare(b.camp);
+  if (SORT.k === "name" || SORT.k === "coord") return out.sort((a, b) => SORT.dir * base(a, b));
+  return out.sort((a, b) => { const x = sortVal(a), y = sortVal(b); if (x === null || y === null) return (x === null) - (y === null) || base(a, b); return (x - y) * SORT.dir || base(a, b); });
 }
 function renderList(){
   const V = VCOLS().slice(1), arrow = k => SORT.k === k ? (SORT.dir < 0 ? ' ▼' : ' ▲') : '', nA = V.filter(c => c.adh).length, nC = V.length - nA;
   const th = c => '<th class="srt h-' + c.g + (c.gs ? " gs" : "") + '" data-sort="' + c.k + '" title="Sort by this column (click again to reverse)">' + c.t + arrow(c.k) + (c.pt ? '<small>% ' + c.pt + '</small>' : '') + '</th>';
-  let h = '<thead><tr class="grp"><th class="co fz" rowspan="2">Coordinator</th><th class="cn srt fz" rowspan="2" data-sort="name">Counselor' + arrow("name") + '</th><th class="co fz" rowspan="2">Campaign</th>' +
+  let h = '<thead><tr class="grp"><th class="co srt fz" rowspan="2" data-sort="coord" title="Sort by coordinator, then counselor, then campaign">Coordinator' + arrow("coord") + '</th><th class="cn srt fz" rowspan="2" data-sort="name">Counselor' + arrow("name") + '</th><th class="co fz" rowspan="2">Campaign</th>' +
     (nA ? '<th class="h-adh gs adhtog" colspan="' + nA + '" title="' + (ADH_OPEN ? "Hide" : "Show") + ' the detail columns">Schedule adherence ' + (ADH_OPEN ? "▾" : "▸") + '</th>' : '') +
     '<th class="h-callgrp gs" colspan="' + nC + '">Calls handling</th></tr><tr class="sub">' + V.map(th).join("") + '</tr></thead><tbody>';
   const P = listRows(), np = new Set(P.map(p => p.uid)).size;
@@ -1717,10 +1720,14 @@ function renderList(){
     V.map(c => '<td class="g-' + c.g + (c.gs ? " gs" : "") + '">' + val(c, p, true) + '</td>').join("") + '</tr>'; }
   if (P.length) h += '<tr class="gt"><th class="cn fz" colspan="3">Grand Total · ' + np + ' counselors</th>' + V.map(c => '<td class="' + (c.gs ? "gs" : "") + '">' + val(c, CQV.T, true) + '</td>').join("") + '</tr>';
   $("cqTable").innerHTML = h + '</tbody>';
-  freezeCols();
+  freezeCols(); fixHead();
 }
 /* Freeze Coordinator / Counselor / Campaign while scrolling sideways (switch next to the view buttons) */
 let FREEZE = (() => { try { return localStorage.getItem("hk_calls_freeze") !== "0"; } catch (_) { return true; } })();
+function fixHead(){
+  const tb = $("cqTable"), g = tb.querySelector("thead tr.grp"); if (!g) return;
+  const h = g.getBoundingClientRect().height; tb.querySelectorAll("thead tr.sub th").forEach(th => th.style.top = h + "px");
+}
 function freezeCols(){
   const tb = $("cqTable"); tb.classList.toggle("frz", FREEZE && VIEW === "list");
   if (!(FREEZE && VIEW === "list")) return;
@@ -1739,7 +1746,7 @@ $("cqTable").addEventListener("click", e => {
   render();
 });
 $("frzChk").addEventListener("change", () => { FREEZE = $("frzChk").checked; try{ localStorage.setItem("hk_calls_freeze", FREEZE ? "1" : "0"); }catch(_){} freezeCols(); if (!FREEZE) $("cqTable").querySelectorAll(".fz").forEach(c => c.style.left = ""); });
-document.querySelectorAll(".vseg button").forEach(b => b.addEventListener("click", () => { VIEW = b.dataset.v; try{ localStorage.setItem("hk_calls_view", VIEW); }catch(_){} render(); }));
+document.querySelectorAll(".vseg button").forEach(b => b.addEventListener("click", () => { if (b.dataset.v === "list" && VIEW !== "list") SORT = {k: "coord", dir: 1}; VIEW = b.dataset.v; try{ localStorage.setItem("hk_calls_view", VIEW); }catch(_){} render(); }));
 
 $("cqExpand").addEventListener("click", () => { if (!CQV) return; CQV.list.forEach(c => { openC.add(c.name); c.tlList.forEach(g => openT.add(c.name + "|" + g.key)); }); render(); });
 $("cqCollapse").addEventListener("click", () => { openC.clear(); openT.clear(); render(); });
