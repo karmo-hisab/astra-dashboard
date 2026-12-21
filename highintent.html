@@ -1416,12 +1416,12 @@ function fuR(){ const R = FU.rules || {}, n = (v, d) => (typeof v === "number" ?
   return {W1: n(R.fuWin1, 0), REP: n(R.fuRepeat, 3), NRC: n(R.nrChecks, 2), PRE: n(R.preDays, 1), WAM: n(R.waMin, 5), RCM: n(R.recallMin, 30)}; }
 function sopOf(x, r, F, un){
   const {W1, REP, NRC, PRE} = fuR();
-  const o = {sop: "", prev: "", checks: 0, connEver: false};
+  const o = {sop: "", prev: "", checks: 0, connEver: false, firstc: 0};
   if (!FU.on) return o;
   if (un){ o.sop = FU_ST.un; return o; }
   const days = {}; let seq = false;
   String((F.dd !== undefined && r[F.dd]) || "").split(",").forEach(p => { if (!p) return; const i = p.indexOf(":"), k = p.slice(0, i);
-    if (k === "q") seq = true; else days[+k] = +p.slice(i + 1); });
+    if (k === "q") seq = true; else if (k === "f") o.firstc = +p.slice(i + 1); else if (/^-?\d+$/.test(k)) days[+k] = +p.slice(i + 1); });
   const base = x.asg || r[F.reg] || 0;
   if (!base){ o.sop = FU_ST.before; return o; }
   const b = istDay(base), D = istDay(Date.now()) - b;
@@ -1553,7 +1553,7 @@ function othCell(a){
   const rest = a.oth - n.reduce((p, q) => p + q, 0);
   // hover: on which days (notes / WhatsApp / other actions); the text itself is never stored (student privacy)
   const b = a.asg || a.reg, days = [];
-  if (b) String(a.ddr || "").split(",").forEach(p => { const i = p.indexOf(":"); if (i < 1 || p[0] === "q") return; if (+p.slice(i + 1) & 4){
+  if (b) String(a.ddr || "").split(",").forEach(p => { const i = p.indexOf(":"); if (i < 1 || !/^-?\d+$/.test(p.slice(0, i))) return; if (+p.slice(i + 1) & 4){
     const d = new Date(b + (+p.slice(0, i)) * 864e5); days.push(d.toLocaleDateString("en-IN", {day: "numeric", month: "short", timeZone: "Asia/Kolkata"})); } });
   const tip = OA_NAMES.map((t, i) => n[i] ? t + ": " + n[i] : "").filter(Boolean).concat(rest > 0 ? ["Other: " + rest] : []).join(" · ") +
     " (by the lead owner, from the day before assignment)" + (days.length ? "\nOn: " + days.join(", ") : "") +
@@ -1729,7 +1729,8 @@ const COLS = [
   {k: "asg", g: "fu", t: "Assigned on", fu: true, sort: a => a.asg || 0, cell: a => a.asg ? '<b>' + dateTxt(a.asg) + '</b><small class="subl">' + timeTxt(a.asg) + '</small>' : '<span class="na">–</span>'},
   {k: "calls", g: "fu", t: "Calls after assignment", fu: true, sort: a => (a.oc + a.inr) * 1000 + a.ocon + a.inr, cell: a => !FU.on || a.uid === "UNASSIGNED" ? '<span class="na">–</span>'
       : '<b>' + a.oc + ' outbound · ' + a.ocon + ' connected</b>' +
-        (a.inr || a.inm ? '<b class="inbl">' + a.inr + ' inbound received' + (a.inm ? ' · <span class="badn">' + a.inm + ' missed</span>' : '') + '</b>' : '') + (a.lastc ? '<small class="subl">last call ' + dateTxt(a.lastc) + ', ' + timeTxt(a.lastc) + '</small>' : "") +
+        (a.inr || a.inm ? '<b class="inbl">' + a.inr + ' inbound received' + (a.inm ? ' · <span class="badn">' + a.inm + ' missed</span>' : '') + '</b>' : '') + (a.lastc ? '<small class="subl">first call ' + dateTxt(a.firstc || a.lastc) + ', ' + timeTxt(a.firstc || a.lastc) + '</small>' +
+                   '<small class="subl">last call ' + dateTxt(a.lastc) + ', ' + timeTxt(a.lastc) + '</small>' : "") +
         (a.partial ? '<small class="subl">counted from ' + esc(FU.from) + '</small>' : "")},
   {k: "talk", g: "fu", t: "Talk time", fu: true, sort: a => a.talk, cell: a => FU.on ? durTxt(a.talk) : '<span class="na">–</span>', cls: "num"},
   {k: "fu", g: "fu", t: "Follow-up status (through API logs)", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.prev ? '<small class="subl prevck">Previous check: ' + esc(a.prev) + '</small>' : "") + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
@@ -2073,12 +2074,12 @@ async function csvDownload(){
     head = ["Registered on", "Time", "Skill", "Program", "Discipline", "Traffic channel", "Publisher", "Lead owner", "Owner UID", "Team leader", "Coordinator", "Coach",
             "Payment approved", "Payment date", "Enrolment", "Enrolment date", "Current owner", "Owner at payment"].concat(AUD ? ["QA audit", "Audit team", "Audit date", "Audit remarks", "Owner UID at audit", "Times audited"] : [],
             FU_LIVE ? ["Assigned on", "Lead stage", "Sub stage"] : [], FU.on ? ["Follow-up status (through API logs)", "Outbound calls after assignment", "Connected outbound calls", "Inbound received", "Inbound missed", "Talk time (seconds)",
-            "Last call", "First response (minutes)", "Days tried", "Attempts (rapid repeats merged)", "Other actions", "Calls by others", "Counted from"] : [], AUD && FU.on ? ["QA checks", "Suggested QA"] : [], ["Lead Id"]);
+            "First call", "Last call", "First response (minutes)", "Days tried", "Attempts (rapid repeats merged)", "Other actions", "Calls by others", "Counted from"] : [], AUD && FU.on ? ["QA checks", "Suggested QA"] : [], ["Lead Id"]);
     lines = LIST_ROWS.map(a => [dateTxt(a.reg), timeTxt(a.reg), a.skill, a.program, a.discipline, a.channel, a.publisher, a.uid === "UNASSIGNED" ? "Unassigned" : a.owner,
             a.uid === "UNASSIGNED" ? "" : a.uid, a.tlName, a.coord, coachesOf(a.coord).join(", "), a.paidStat, a.paidOn ? dateTxt(a.paidOn) : "",
             a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : "", a.curOwner, a.payOwner].concat(AUD ? [a.audStat, a.aud ? a.aud.team : "", a.aud ? dateTxt(a.aud.on) : "", a.aud ? a.aud.rem : "", a.aud ? a.aud.ownerAt : "", a.aud ? a.aud.n : ""] : [],
             FU_LIVE ? [a.asg ? dateTxt(a.asg) + " " + timeTxt(a.asg) : "", a.stage, a.sub] : [],
-            FU.on ? [a.fuStat, a.oc, a.ocon, a.inr, a.inm, a.talk, a.lastc ? dateTxt(a.lastc) + " " + timeTxt(a.lastc) : "", a.first >= 0 ? a.first : "", a.days, a.attempts, a.oth, a.others, a.partial ? FU.from : ""] : [],
+            FU.on ? [a.fuStat, a.oc, a.ocon, a.inr, a.inm, a.talk, a.firstc ? dateTxt(a.firstc) + " " + timeTxt(a.firstc) : "", a.lastc ? dateTxt(a.lastc) + " " + timeTxt(a.lastc) : "", a.first >= 0 ? a.first : "", a.days, a.attempts, a.oth, a.others, a.partial ? FU.from : ""] : [],
             AUD && FU.on ? [a.flags.join("; "), a.sug] : [], [LID.get(a.k) || ""]));
     name = "high-intent-leads";
   }
