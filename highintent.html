@@ -1416,12 +1416,12 @@ function fuR(){ const R = FU.rules || {}, n = (v, d) => (typeof v === "number" ?
   return {W1: n(R.fuWin1, 0), REP: n(R.fuRepeat, 3), NRC: n(R.nrChecks, 2), PRE: n(R.preDays, 1), WAM: n(R.waMin, 5), RCM: n(R.recallMin, 30)}; }
 function sopOf(x, r, F, un){
   const {W1, REP, NRC, PRE} = fuR();
-  const o = {sop: "", prev: "", checks: 0, connEver: false, firstc: 0};
+  const o = {sop: "", prev: "", checks: 0, connEver: false, firstc: 0, lastany: 0};
   if (!FU.on) return o;
   if (un){ o.sop = FU_ST.un; return o; }
   const days = {}; let seq = false;
   String((F.dd !== undefined && r[F.dd]) || "").split(",").forEach(p => { if (!p) return; const i = p.indexOf(":"), k = p.slice(0, i);
-    if (k === "q") seq = true; else if (k === "f") o.firstc = +p.slice(i + 1); else if (/^-?\d+$/.test(k)) days[+k] = +p.slice(i + 1); });
+    if (k === "q") seq = true; else if (k === "f") o.firstc = +p.slice(i + 1); else if (k === "l") o.lastany = +p.slice(i + 1); else if (/^-?\d+$/.test(k)) days[+k] = +p.slice(i + 1); });
   const base = x.asg || r[F.reg] || 0;
   if (!base){ o.sop = FU_ST.before; return o; }
   const b = istDay(base), D = istDay(Date.now()) - b;
@@ -1430,8 +1430,8 @@ function sopOf(x, r, F, un){
   const U = FU.upto ? istDay(new Date(FU.upto + "+05:30").getTime()) - b : D, L = Math.min(D, U);
   const or = (st, en) => { let f = 0; for (let d = st; d <= en; d++) f |= days[d] || 0; return f; };
   for (const d in days) if (+d >= -PRE && (days[d] & 2)) o.connEver = true;
+  if (paid !== null){ o.sop = FU_ST.done; return o; }                 // application paid (Payment approved): always Follow Up Done
   if (NREQ_RE.test(x.stage + " " + x.sub) && o.connEver){ o.sop = FU_ST.nreq; return o; }
-  if (paid !== null && paid <= W1){ o.sop = FU_ST.done; return o; }
   if (W1 < cov){ o.sop = FU_ST.before; return o; }
   // Each check gets its own result; the LATEST finished check is the status, the one before it is shown in small text.
   const res = [];
@@ -1480,7 +1480,7 @@ function fuRulesHtml(){
         ' (result on ' + f(W1 + REP + 1) + ') → Check 3 covers ' + fr(W1 + REP + 1, W1 + 2 * REP) + ' → and so on.</div>'; })() +
     '<p class="frl"><b>Full attempt</b> = a <b>not-connected call</b> + a <b>WhatsApp or note within ' + WAM + ' min</b> + a <b>second call at least ' + RCM + ' min</b> after the first call.</p>' +
     '<table>' +
-    '<tr><td>' + tag("done") + '</td><td><b>Check 1:</b> a <b>connected call</b> (outgoing or incoming), <b>or</b> the <b>full attempt</b>. <b>Later checks:</b> at least one call, connected or not. A lead that applies is Done.' +
+    '<tr><td>' + tag("done") + '</td><td><b>Check 1:</b> a <b>connected call</b> (outgoing or incoming), <b>or</b> the <b>full attempt</b>. <b>Later checks:</b> at least one call, connected or not. <b>Any lead whose application is paid (Payment approved) is Follow Up Done</b>, whatever the checks show.' +
       '<br><small>Example: assigned Monday. Call Monday 11:00 not connected, WhatsApp 11:03, second call 11:30 (30 min after the first) → Done. A second call at 11:20 is too soon.</small></td></tr>' +
     '<tr><td>' + tag("inc") + '</td><td>Check 1 had <b>something, but not enough</b>: only notes / WhatsApp, or not-connected call(s) <b>without the full attempt</b> (e.g. one call + WhatsApp, no second call).' +
       '<br><small>Example: one not-connected call + WhatsApp on Monday, nothing else → Incomplete on Tuesday.</small></td></tr>' +
@@ -1729,8 +1729,8 @@ const COLS = [
   {k: "asg", g: "fu", t: "Assigned on", fu: true, sort: a => a.asg || 0, cell: a => a.asg ? '<b>' + dateTxt(a.asg) + '</b><small class="subl">' + timeTxt(a.asg) + '</small>' : '<span class="na">–</span>'},
   {k: "calls", g: "fu", t: "Calls after assignment", fu: true, sort: a => (a.oc + a.inr) * 1000 + a.ocon + a.inr, cell: a => !FU.on || a.uid === "UNASSIGNED" ? '<span class="na">–</span>'
       : '<b>' + a.oc + ' outbound · ' + a.ocon + ' connected</b>' +
-        (a.inr || a.inm ? '<b class="inbl">' + a.inr + ' inbound received' + (a.inm ? ' · <span class="badn">' + a.inm + ' missed</span>' : '') + '</b>' : '') + (a.lastc ? '<small class="subl">first call ' + dateTxt(a.firstc || a.lastc) + ', ' + timeTxt(a.firstc || a.lastc) + '</small>' +
-                   '<small class="subl">last call ' + dateTxt(a.lastc) + ', ' + timeTxt(a.lastc) + '</small>' : "") +
+        (a.inr || a.inm ? '<b class="inbl">' + a.inr + ' inbound received' + (a.inm ? ' · <span class="badn">' + a.inm + ' missed</span>' : '') + '</b>' : '') + (() => { const l = a.lastany || a.lastc, f = a.firstc || l;          // outbound and inbound received
+          return l ? '<small class="subl">first call ' + dateTxt(f) + ', ' + timeTxt(f) + '</small><small class="subl">last call ' + dateTxt(l) + ', ' + timeTxt(l) + '</small>' : ""; })() +
         (a.partial ? '<small class="subl">counted from ' + esc(FU.from) + '</small>' : "")},
   {k: "talk", g: "fu", t: "Talk time", fu: true, sort: a => a.talk, cell: a => FU.on ? durTxt(a.talk) : '<span class="na">–</span>', cls: "num"},
   {k: "fu", g: "fu", t: "Follow-up status (through API logs)", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.prev ? '<small class="subl prevck">Previous check: ' + esc(a.prev) + '</small>' : "") + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
@@ -2079,7 +2079,7 @@ async function csvDownload(){
             a.uid === "UNASSIGNED" ? "" : a.uid, a.tlName, a.coord, coachesOf(a.coord).join(", "), a.paidStat, a.paidOn ? dateTxt(a.paidOn) : "",
             a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : "", a.curOwner, a.payOwner].concat(AUD ? [a.audStat, a.aud ? a.aud.team : "", a.aud ? dateTxt(a.aud.on) : "", a.aud ? a.aud.rem : "", a.aud ? a.aud.ownerAt : "", a.aud ? a.aud.n : ""] : [],
             FU_LIVE ? [a.asg ? dateTxt(a.asg) + " " + timeTxt(a.asg) : "", a.stage, a.sub] : [],
-            FU.on ? [a.fuStat, a.oc, a.ocon, a.inr, a.inm, a.talk, a.firstc ? dateTxt(a.firstc) + " " + timeTxt(a.firstc) : "", a.lastc ? dateTxt(a.lastc) + " " + timeTxt(a.lastc) : "", a.first >= 0 ? a.first : "", a.days, a.attempts, a.oth, a.others, a.partial ? FU.from : ""] : [],
+            FU.on ? [a.fuStat, a.oc, a.ocon, a.inr, a.inm, a.talk, a.firstc ? dateTxt(a.firstc) + " " + timeTxt(a.firstc) : "", (a.lastany || a.lastc) ? dateTxt(a.lastany || a.lastc) + " " + timeTxt(a.lastany || a.lastc) : "", a.first >= 0 ? a.first : "", a.days, a.attempts, a.oth, a.others, a.partial ? FU.from : ""] : [],
             AUD && FU.on ? [a.flags.join("; "), a.sug] : [], [LID.get(a.k) || ""]));
     name = "high-intent-leads";
   }
