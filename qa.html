@@ -369,7 +369,7 @@ tbody tr.st3 td:first-child{border-left-color:var(--ok)}
 .ms-none{padding:10px;font-size:13px;color:var(--faint)}
 @media (max-width: 720px){ .ms-panel{position:fixed;left:12px!important;right:12px;top:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px));width:auto;min-width:0;max-width:none;box-sizing:border-box;max-height:60vh;display:flex;flex-direction:column} .ms-panel[hidden]{display:none} .ms-list{max-height:none;flex:1;overflow:auto} }
 .viewright{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.csvbtn{min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap}
+.csvbtn{display:inline-flex;align-items:center;text-decoration:none;min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap}
 .csvbtn:hover{border-color:var(--accent);color:var(--accent)}
 @media (min-width: 721px){
   .table-panel table{min-width:0;table-layout:auto}
@@ -999,7 +999,7 @@ table.qat td.col{font-weight:600;white-space:nowrap}
   <section class="panel cvpanel" aria-labelledby="upTitle">
     <div class="cvhead">
       <h2 class="section-title" id="upTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-install"/></svg>Upload audit file</h2>
-      <span class="cvright"><button type="button" class="csvbtn" id="tplBtn" title="A blank file with the right headers">⬇ Blank template (CSV)</button></span>
+      <span class="cvright"><a class="csvbtn" href="QA_Audit_Upload_Template.xlsx" download title="Excel file with the 4 headers and dropdowns for Feedback and Audit team type">⬇ Template (Excel, with dropdowns)</a> <button type="button" class="csvbtn" id="tplBtn" title="A blank file with the right headers">⬇ CSV</button></span>
     </div>
     <p class="tip qahelp">Excel (.xlsx) or CSV. Row 1 must have these 4 headers: <b>Lead ID</b> · <b>Feedback by Auditor</b> · <b>Audit team type</b> · <b>Remarks</b> (remarks may be left blank).
       Lead ID is the 32-character Lead Id from Meritto (not the 8-digit User Id).
@@ -1262,7 +1262,7 @@ let forceFresh = false;
 document.addEventListener("click", e => { if (e.target.closest("#refreshBtn")) { forceFresh = true; load(false); } }, true);
 $("refreshBtn").hidden = false;
 
-const CHOICES = ["Follow up done", "Follow up not required", "Incomplete followup", "Non-Responsive lead", "Follow up Pending"];
+const CHOICES = ["Follow up done", "Follow up not required", "Incomplete followup", "Non-Responsive lead", "Follow up Pending", "Language Query Not forwarded"];   // same order as the server (AUDIT.choices)
 const TEAMS = ["Internal", "External"];
 const HEADS = [
   {key: "leadId",   name: "Lead ID",             re: /^lead\s*id\b/i,                 need: true},
