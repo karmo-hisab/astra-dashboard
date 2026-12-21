@@ -910,7 +910,17 @@ table.cqt thead th.h-callgrp{background:#1E3A8A}
 table.cqt td.g-adh{background:rgba(15,118,110,.07)} table.cqt td.g-adh b{color:#0F766E}
 table.cqt thead th.adhtog{cursor:pointer;user-select:none} table.cqt thead th.adhtog:hover{filter:brightness(1.1)}
 .adhsub{display:block;font-size:11px;color:var(--faint);font-weight:500}
-.splitc{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;cursor:pointer}.splitc input{width:15px;height:15px;margin:0}
+.vseg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;vertical-align:middle}
+.vseg button{border:0;background:transparent;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.vseg button[aria-pressed="true"]{background:var(--ink,#1b2a4a);color:#fff}
+.campsum{margin:4px 0 14px} .campsum summary{cursor:pointer;font-weight:700;font-size:14px;margin-bottom:8px}
+table.cst{border-collapse:collapse;width:100%;font-size:13px} table.cst th,table.cst td{border:1px solid var(--line);padding:6px 9px;text-align:center;white-space:nowrap}
+table.cst thead th{background:#1E293B;color:#fff;font-size:11.5px;letter-spacing:.03em;text-transform:uppercase} table.cst thead th.a{background:#0F766E} table.cst thead th.c{background:#1E3A8A} table.cst thead th.m{background:#BE185D}
+table.cst td.nm,table.cst th.nm{text-align:left} table.cst tbody tr{cursor:pointer} table.cst tbody tr:hover td{background:var(--neutral-bg,#f3f4f6)}
+table.cst tbody tr.sel td{background:rgba(15,118,110,.12);font-weight:700} table.cst td small{display:block;color:var(--faint);font-size:11px}
+table.cst tfoot td{font-weight:800;background:var(--line)}
+table.cqt.flat th.cn small{display:block} table.cqt.flat td.co,table.cqt.flat th.co{text-align:left;white-space:nowrap;font-size:12.5px}
+table.cqt.flat td.co.cps{white-space:normal;min-width:160px;max-width:220px;font-size:11.5px;color:var(--muted)}
 table.cqt tbody tr.cmp th.cn{font-weight:500;font-size:12px;color:var(--muted);padding-left:var(--cmpPad,70px)} table.cqt tbody tr.cmp td{font-size:12px;opacity:.92}
 table.cqt tbody tr.cmp th.cn::before{content:"↳ ";color:var(--faint)}
 table.cqt thead th.h-miss{background:#BE185D} table.cqt td.g-miss{background:rgba(190,24,93,.06)} table.cqt td.g-miss b{color:#BE185D}
@@ -1094,9 +1104,10 @@ table.cqt td.g-base{color:var(--muted)}
     </div>
     <div id="cqMsg" aria-live="polite"></div>
     <p class="cstitle" id="cqHead"></p>
+    <details class="campsum" id="campSumBox" open><summary>Campaign summary <span class="tip" style="font-weight:400">(click a campaign to show only it; click again for all)</span></summary><div class="cvwrap"><div id="campSum"></div></div></details>
     <div class="cqbar">
       <div class="cqlegend"><span><i style="background:var(--c-call)"></i>Assigned / Connected</span><span><i style="background:var(--c-wrap)"></i>Wrap timeout</span><span><i style="background:var(--c-ring)"></i>Ringing over 5 sec</span><span><i style="background:var(--c-cut)"></i>Cut by counselor</span><span><span class="pill ok">Good</span> <span class="pill mid">Watch</span> <span class="pill hi">High</span></span></div>
-      <span><label class="splitc" title="Under each team, counselor and the grand total, show one row per campaign"><input type="checkbox" id="cqSplit"> Show each campaign separately</label> · <button type="button" class="linkbtn" id="cqExpand">Expand all</button> · <button type="button" class="linkbtn" id="cqCollapse">Collapse all</button></span>
+      <span><span class="vseg" role="group" aria-label="Table view"><button type="button" data-v="team">Team view</button><button type="button" data-v="list">Counselor list</button></span><span id="expWrap"> · <button type="button" class="linkbtn" id="cqExpand">Expand all</button> · <button type="button" class="linkbtn" id="cqCollapse">Collapse all</button></span></span>
     </div>
     <div class="cvwrap cswrap"><table class="cvt cqt" id="cqTable"></table></div>
     <p class="tip" style="margin-top:10px">Click any column heading to sort (click again to reverse); the % columns sort by their %. The team row is the team's total; inside it every person is shown on their own (a team leader's row is only their own calls). From the Ameyo call report: <b>Total calls</b> = every call in the report · <b>Assigned to counselor</b> = calls dialled by or given to a counselor · <b>Connected</b> = System Disposition CONNECTED · <b>Wrap timeout</b> = Disposition Code wrap.timeout · <b>Ringing over 5 sec</b> = User Ringing Time above 5 seconds · <b>Cut by counselor</b> = connected calls with Hangup Details AGENT_HANGUP. People outside the telephonic team structure are not counted. PDF and Excel download exactly what is on screen.</p>
@@ -1419,7 +1430,8 @@ const blank = () => { const o = {total: 0, connected: 0, wrap: 0, ring5: 0, agen
 function add(a, b){ a.total += b.total; a.connected += b.connected; a.wrap += b.wrap; a.ring5 += b.ring5; a.agentHangup += b.agentHangup; a.missed += b.missed || 0; b.dayset.forEach(d => a.dayset.add(d)); ADH_K.forEach(k => a[k] += b[k] || 0);
   if (b.byCamp){ a.byCamp = a.byCamp || new Map(); for (const [k, v] of b.byCamp){ if (!a.byCamp.has(k)) a.byCamp.set(k, blank()); add(a.byCamp.get(k), v); } } }
 const INBOUND = /inbound/i;
-let SPLIT = (() => { try { return localStorage.getItem("hk_calls_split") === "1"; } catch (_) { return false; } })();
+const SPLIT = false;                   // (campaign rows replaced by the Campaign summary table)
+let VIEW = (() => { try { return localStorage.getItem("hk_calls_view") === "list" ? "list" : "team"; } catch (_) { return "team"; } })();
 function addAdh(a, r){                 // one "ALL" row of a counselor-day
   a.aDays++; a.firstSum += r[3]; a.lastSum += r[4]; a.late += r[5]; a.early += r[6]; a.logins += r[7];
   ["Tea", "Short", "Lunch", "Meeting", "Evaluation", "System"].forEach((b, i) => { a["br" + b] += r[8 + i]; a["bs" + b] += r[14 + i]; });
@@ -1643,6 +1655,60 @@ function render(){
   if (T.total || T.aDays || T.missed) h += '<tr class="gt"><th class="cn">Grand Total</th>' + V.map(c => '<td class="' + (c.gs ? "gs" : "") + '">' + val(c, T, true) + '</td>').join("") + '</tr>';
   h += cmpRows(T, 30);
   $("cqTable").innerHTML = h + '</tbody>';
+  $("cqTable").classList.toggle("flat", VIEW === "list");
+  if (VIEW === "list") renderList();
+  document.querySelectorAll(".vseg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === VIEW)));
+  $("expWrap").hidden = VIEW === "list";
+  renderCampSum();
+}
+/* Flat list: one row per counselor (Coordinator, Team leader, Campaigns as columns), sortable; no opening rows */
+function flatPeople(){
+  const out = [];
+  for (const c of CQV.list){ for (const p of c.own) out.push(p); for (const g of c.tlList){ if (g.self) out.push(g.self); out.push(...g.people); } }
+  return out.sort(bySort);
+}
+function renderList(){
+  const V = VCOLS().slice(1), arrow = k => SORT.k === k ? (SORT.dir < 0 ? ' ▼' : ' ▲') : '', nA = V.filter(c => c.adh).length, nC = V.length - nA;
+  const th = c => '<th class="srt h-' + c.g + (c.gs ? " gs" : "") + '" data-sort="' + c.k + '" title="Sort by this column (click again to reverse)">' + c.t + arrow(c.k) + (c.pt ? '<small>% ' + c.pt + '</small>' : '') + '</th>';
+  let h = '<thead><tr class="grp"><th class="co" rowspan="2">Coordinator</th><th class="co" rowspan="2">Team leader</th><th class="cn srt" rowspan="2" data-sort="name">Counselor' + arrow("name") + '</th><th class="co" rowspan="2">Campaigns</th>' +
+    (nA ? '<th class="h-adh gs adhtog" colspan="' + nA + '" title="' + (ADH_OPEN ? "Hide" : "Show") + ' the detail columns">Schedule adherence ' + (ADH_OPEN ? "▾" : "▸") + '</th>' : '') +
+    '<th class="h-callgrp gs" colspan="' + nC + '">Calls handling</th></tr><tr class="sub">' + V.map(th).join("") + '</tr></thead><tbody>';
+  const P = flatPeople();
+  if (!P.length) h += '<tr><td colspan="' + (V.length + 4) + '">No data for these filters.</td></tr>';
+  for (const p of P) h += '<tr><td class="co">' + esc(teamName(p.coord)) + '</td><td class="co">' + esc(p.w.isTL ? "(Team leader)" : p.w.tl || "") + '</td><th class="cn">' + esc(p.name) + '<small>' + [p.w.missing ? "" : p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th><td class="co cps">' + esc((p.camps || []).join(", ")) + '</td>' +
+    V.map(c => '<td class="g-' + c.g + (c.gs ? " gs" : "") + '">' + val(c, p, true) + '</td>').join("") + '</tr>';
+  if (P.length) h += '<tr class="gt"><th class="cn" colspan="4">Grand Total · ' + P.length + ' counselors</th>' + V.map(c => '<td class="' + (c.gs ? "gs" : "") + '">' + val(c, CQV.T, true) + '</td>').join("") + '</tr>';
+  $("cqTable").innerHTML = h + '</tbody>';
+}
+/* Campaign summary: one row per campaign (filters apply, except the campaign filter itself) */
+function campStats(){
+  const [f, t] = period(), inP = r => !((f && r[0] < f) || (t && r[0] > t));
+  const keep = uid => { if (!W.has(uid)) return false; const w = who(uid), st = w.sim === null ? "" : w.sim ? "SIM" : "Normal";
+    return msHas("fCoord", w.coord || "(Not in team structure)") && msHas("fTeam", w.tl) && (!$("fSim").value || st === $("fSim").value) && msHas("fPerson", uid); };
+  const M = new Map(), get = c => M.get(c) || (M.set(c, Object.assign(blank(), {name: c, uids: new Set()})), M.get(c));
+  for (const r of ADH.rows){ if (r[2] === "ALL" || !inP(r) || !keep(String(r[1]))) continue; const x = get(r[2]); x.uids.add(String(r[1])); addAdh(x, r); }
+  for (const r of ADH.callCamp){ if (!inP(r) || !keep(String(r[1]))) continue; const x = get(r[2]); x.uids.add(String(r[1])); x.total += r[3]; x.connected += r[4]; x.wrap += r[5]; x.ring5 += r[6]; x.agentHangup += r[7]; x.dayset.add(r[0]); }
+  let miss = 0; for (const r of ADH.missed) if (inP(r) && keep(String(r[1]))) miss += r[2];
+  const L = [...M.values()].sort((a, b) => (b.total - a.total) || (b.uids.size - a.uids.size));
+  const ib = L.find(x => INBOUND.test(x.name)); if (ib) ib.missed = miss;
+  return L;
+}
+function renderCampSum(){
+  const L = campStats(), sel = msVals("fCamp");
+  $("campSumBox").hidden = !L.length;
+  if (!L.length){ $("campSum").innerHTML = ""; return; }
+  const pc = (a, b) => b ? Math.round(a * 100 / b) + "%" : "–", tm = (s, n) => n ? clock(s / n) : "–";
+  const hasCalls = L.some(x => x.total), hasAdh = L.some(x => x.aDays);
+  let h = '<table class="cst"><thead><tr><th class="nm">Campaign</th><th>People</th>' +
+    (hasAdh ? '<th class="a">Late login</th><th class="a">Early logout</th><th class="a">First login</th><th class="a">Last logout</th><th class="a">Auto-call on / day</th>' : '') +
+    (hasCalls ? '<th class="c">Assigned</th><th class="c">Connected</th><th class="c">Wrap timeout</th><th class="c">Ringing &gt; 5 sec</th><th class="c">Cut by counselor</th>' : '') + '<th class="m">Missed in inbound</th></tr></thead><tbody>';
+  for (const x of L){
+    h += '<tr data-camp="' + esc(x.name) + '"' + (sel.length === 1 && sel[0] === x.name ? ' class="sel"' : '') + '><td class="nm">' + esc(x.name) + '</td><td>' + x.uids.size + '</td>' +
+      (hasAdh ? '<td>' + (x.aDays ? fmt(x.late) + '<small>' + pc(x.late, x.aDays) + '</small>' : "–") + '</td><td>' + (x.aDays ? fmt(x.early) + '<small>' + pc(x.early, x.aDays) + '</small>' : "–") + '</td><td>' + tm(x.firstSum, x.aDays) + '</td><td>' + tm(x.lastSum, x.aDays) + '</td><td>' + (x.aDays ? dur(x.acOn / x.aDays) : "–") + '</td>' : '') +
+      (hasCalls ? '<td>' + (x.total ? fmt(x.total) : "–") + '</td><td>' + (x.total ? fmt(x.connected) + '<small>' + pc(x.connected, x.total) + '</small>' : "–") + '</td><td>' + (x.connected ? fmt(x.wrap) + '<small>' + pc(x.wrap, x.connected) + '</small>' : "–") + '</td><td>' + (x.total ? fmt(x.ring5) + '<small>' + pc(x.ring5, x.total) + '</small>' : "–") + '</td><td>' + (x.connected ? fmt(x.agentHangup) + '<small>' + pc(x.agentHangup, x.connected) + '</small>' : "–") + '</td>' : '') +
+      '<td>' + (INBOUND.test(x.name) ? fmt(x.missed || 0) : "–") + '</td></tr>';
+  }
+  $("campSum").innerHTML = h + '</tbody></table>' + (hasCalls ? "" : '<p class="tip" style="margin:6px 0 0">Calls per campaign appear after the Call details file is uploaded here.</p>');
 }
 $("cqTable").addEventListener("click", e => {
   if (e.target.closest("th.adhtog")){ ADH_OPEN = !ADH_OPEN; try{ localStorage.setItem("hk_adh_open", ADH_OPEN ? "1" : "0"); }catch(_){} render(); return; }
@@ -1653,8 +1719,9 @@ $("cqTable").addEventListener("click", e => {
   else { const k = tr.dataset.t; openT.has(k) ? openT.delete(k) : openT.add(k); }
   render();
 });
-$("cqSplit").checked = SPLIT;
-$("cqSplit").addEventListener("change", () => { SPLIT = $("cqSplit").checked; try{ localStorage.setItem("hk_calls_split", SPLIT ? "1" : "0"); }catch(_){} render(); });
+document.querySelectorAll(".vseg button").forEach(b => b.addEventListener("click", () => { VIEW = b.dataset.v; try{ localStorage.setItem("hk_calls_view", VIEW); }catch(_){} render(); }));
+$("campSum").addEventListener("click", e => { const tr = e.target.closest("tr[data-camp]"); if (!tr) return; const v = tr.dataset.camp, cur = msVals("fCamp");
+  msSet("fCamp", cur.length === 1 && cur[0] === v ? [] : [v]); render(); });
 $("cqExpand").addEventListener("click", () => { if (!CQV) return; CQV.list.forEach(c => { openC.add(c.name); c.tlList.forEach(g => openT.add(c.name + "|" + g.key)); }); render(); });
 $("cqCollapse").addEventListener("click", () => { openC.clear(); openT.clear(); render(); });
 ["fCoord", "fTeam", "fPerson", "fCamp", "fSim", "pFrom", "pTo"].forEach(id => $(id).addEventListener("change", render));
@@ -1665,6 +1732,10 @@ $("resetBtn").addEventListener("click", () => { ["fCoord", "fTeam", "fPerson", "
 /* PDF / Excel: exactly what is on screen (filters, and which teams / team leaders are open) */
 function flat(V){
   V = V || VCOLS();
+  if (VIEW === "list"){                     // counselor list: one row per counselor
+    const out = flatPeople().map(p => ({kind: "p", cells: [teamName(p.coord) + " / " + (p.w.isTL ? "TL" : p.w.tl) + " / " + p.name + (p.w.missing ? "" : " - " + p.uid)].concat(V.map(c => val(c, p, false)))}));
+    out.push({kind: "g", cells: ["Grand Total"].concat(V.map(c => val(c, CQV.T, false)))}); return out;
+  }
   const out = [], dash = V.map(() => "–"), row = (label, a, kind) => { out.push({kind, cells: [label].concat(a ? V.map(c => val(c, a, false)) : dash)});
     if (SPLIT && a && a.byCamp) [...a.byCamp.entries()].sort((x, y) => x[0].localeCompare(y[0])).forEach(([k, v]) => out.push({kind: "x", cells: ["      > " + k].concat(V.map(c => val(c, v, false)))})); };
   for (const c of CQV.list){
@@ -1678,7 +1749,7 @@ function flat(V){
   }
   row("Grand Total", CQV.T, "g"); return out;
 }
-const XHEAD_ = () => ["Team / Team leader / Counselor"].concat(VCOLS().map(c => c.t + (c.pt ? " (% " + c.pt + ")" : "")));
+const XHEAD_ = () => [VIEW === "list" ? "Coordinator / Team leader / Counselor" : "Team / Team leader / Counselor"].concat(VCOLS().map(c => c.t + (c.pt ? " (% " + c.pt + ")" : "")));
 function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); }); }
 $("cqPdf").addEventListener("click", async () => {
   if (!CQV || !(CQV.T.total || CQV.T.aDays)) return;
@@ -1696,7 +1767,7 @@ $("cqPdf").addEventListener("click", async () => {
     doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text("Calls handling: " + CQV.head, W0 / 2, 26, {align: "center"});
     const R = flat(cols), GC = [null].concat(cols.map(c => GCOL[c.g]));
     const grp = [{content: "", colSpan: 2, styles: {fillColor: [27, 42, 74]}}].concat(nA ? [{content: "SCHEDULE ADHERENCE (shift 9:00 AM - 6:00 PM)", colSpan: nA, styles: {fillColor: [15, 118, 110]}}] : [], [{content: "CALLS HANDLING", colSpan: nC, styles: {fillColor: [30, 58, 138]}}]);
-    const head = ["Team / Team leader / Counselor"].concat(cols.map(c => short(c) + (c.pt ? "\n% " + c.pt : "")));
+    const head = [VIEW === "list" ? "Coordinator / Team leader / Counselor" : "Team / Team leader / Counselor"].concat(cols.map(c => short(c) + (c.pt ? "\n% " + c.pt : "")));
     doc.autoTable({startY: 36, head: [grp, head], body: R.map(r => r.cells.map(two)), theme: "grid", margin: {left: 20, right: 20},
       styles: {fontSize: 6.8, textColor: 0, lineColor: 160, lineWidth: 0.35, halign: "center", valign: "middle", cellPadding: 2.2, overflow: "linebreak"},
       columnStyles: {0: {halign: "left", cellWidth: 150}},
