@@ -1613,8 +1613,9 @@ function val(c, a, html){
   }
   if (c.k === "cpd") return fmt(Math.round(a.connected / n / days));
   const num = fmt(a[c.k]);
-  if (!html) return c.p ? num + " (" + (pctOf(c, a) === null ? "–" : Math.round(pctOf(c, a)) + "%") + ")" : num;
-  return '<b>' + num + '</b>' + (c.p ? pill(c, a) : "");
+  const showP = c.p && VIEW !== "list";      // Counselor list: counts only, no % of days / % of calls
+  if (!html) return showP ? num + " (" + (pctOf(c, a) === null ? "–" : Math.round(pctOf(c, a)) + "%") + ")" : num;
+  return '<b>' + num + '</b>' + (showP ? pill(c, a) : "");
 }
 const cells = a => VCOLS().map(c => '<td class="g-' + c.g + (c.gs ? " gs" : "") + '">' + (a ? val(c, a, true) : '<span class="pc na">–</span>') + '</td>').join("");
 
@@ -1717,7 +1718,7 @@ function listRows(){
 }
 function renderList(){
   const V = VCOLS().slice(1), arrow = k => SORT.k === k ? (SORT.dir < 0 ? ' ▼' : ' ▲') : '', nA = V.filter(c => c.adh).length, nC = V.length - nA;
-  const th = c => '<th class="srt h-' + c.g + (c.gs ? " gs" : "") + '" data-sort="' + c.k + '" title="Sort by this column (click again to reverse)">' + c.t + arrow(c.k) + (c.pt ? '<small>% ' + c.pt + '</small>' : '') + '</th>';
+  const th = c => '<th class="srt h-' + c.g + (c.gs ? " gs" : "") + '" data-sort="' + c.k + '" title="Sort by this column (click again to reverse)">' + c.t + arrow(c.k) + '' + '</th>';
   let h = '<thead><tr class="grp"><th class="co srt fz" rowspan="2" data-sort="coord" title="Sort by coordinator, then counselor, then campaign">Coordinator' + arrow("coord") + '</th><th class="cn srt fz" rowspan="2" data-sort="name">Counselor' + arrow("name") + '</th><th class="co fz" rowspan="2">Campaign</th>' +
     (nA ? '<th class="h-adh gs adhtog" colspan="' + nA + '" title="' + (ADH_OPEN ? "Hide" : "Show") + ' the detail columns">Schedule adherence ' + (ADH_OPEN ? "▾" : "▸") + '</th>' : '') +
     '<th class="h-callgrp gs" colspan="' + nC + '">Calls handling</th></tr><tr class="sub">' + V.map(th).join("") + '</tr></thead><tbody>';
@@ -1784,7 +1785,7 @@ function flat(V){
   }
   row("Grand Total", CQV.T, "g"); return out;
 }
-const XHEAD_ = () => [VIEW === "list" ? "Coordinator / Counselor / Campaign" : "Team / Team leader / Counselor"].concat(VCOLS().map(c => c.t + (c.pt ? " (% " + c.pt + ")" : "")));
+const XHEAD_ = () => [VIEW === "list" ? "Coordinator / Counselor / Campaign" : "Team / Team leader / Counselor"].concat(VCOLS().map(c => c.t + (c.pt && VIEW !== "list" ? " (% " + c.pt + ")" : "")));
 function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); }); }
 $("cqPdf").addEventListener("click", async () => {
   if (!CQV || !(CQV.T.total || CQV.T.aDays)) return;
@@ -1802,7 +1803,7 @@ $("cqPdf").addEventListener("click", async () => {
     doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text("Calls handling: " + CQV.head, W0 / 2, 26, {align: "center"});
     const R = flat(cols), GC = [null].concat(cols.map(c => GCOL[c.g]));
     const grp = [{content: "", colSpan: 2, styles: {fillColor: [27, 42, 74]}}].concat(nA ? [{content: "SCHEDULE ADHERENCE (shift 9:00 AM - 6:00 PM)", colSpan: nA, styles: {fillColor: [15, 118, 110]}}] : [], [{content: "CALLS HANDLING", colSpan: nC, styles: {fillColor: [30, 58, 138]}}]);
-    const head = [VIEW === "list" ? "Coordinator / Counselor / Campaign" : "Team / Team leader / Counselor"].concat(cols.map(c => short(c) + (c.pt ? "\n% " + c.pt : "")));
+    const head = [VIEW === "list" ? "Coordinator / Counselor / Campaign" : "Team / Team leader / Counselor"].concat(cols.map(c => short(c) + (c.pt && VIEW !== "list" ? "\n% " + c.pt : "")));
     doc.autoTable({startY: 36, head: [grp, head], body: R.map(r => r.cells.map(two)), theme: "grid", margin: {left: 20, right: 20},
       styles: {fontSize: 6.8, textColor: 0, lineColor: 160, lineWidth: 0.35, halign: "center", valign: "middle", cellPadding: 2.2, overflow: "linebreak"},
       columnStyles: {0: {halign: "left", cellWidth: 150}},
