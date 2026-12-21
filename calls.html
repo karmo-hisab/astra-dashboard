@@ -909,6 +909,7 @@ table.cqt thead th.h-adh{background:#0F766E} table.cqt thead tr.sub th.h-adh{bac
 table.cqt thead th.h-callgrp{background:#1E3A8A}
 table.cqt td.g-adh{background:rgba(15,118,110,.07)} table.cqt td.g-adh b{color:#0F766E}
 table.cqt thead tr.grp th.h-adh,table.cqt thead tr.grp th.h-callgrp{white-space:nowrap;padding:8px 10px}
+table.cqt thead tr.grp th.h-adh{white-space:normal;line-height:1.25;overflow:visible;text-overflow:clip;min-width:150px}
 table.cqt thead th.adhtog{cursor:pointer;user-select:none} table.cqt thead th.adhtog:hover{filter:brightness(1.1)}
 .adhsub{display:block;font-size:11px;color:var(--faint);font-weight:500}
 .vseg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;vertical-align:middle}
@@ -1684,8 +1685,8 @@ function renderCampRep(){
   if (!L.length){ $("campRep").innerHTML = '<p class="tip" style="margin:4px 0">' + (ADH.callCamp.length ? "No campaign calls for this period and these filters." : "The campaign report appears after a Call details file is uploaded here (⬆ Upload Call details).") + '</p>'; return; }
   const hh = s => { s = Math.round(s); return String(Math.floor(s / 3600)).padStart(2, "0") + ":" + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
   const T = L.reduce((a, x) => (a.tried += x.tried, a.con += x.con, a.talk += x.talk, a), {tried: 0, con: 0, talk: 0}), nT = all.size;
-  const row = (name, x, n, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="nm">' + esc(name) + '</td><td>' + fmt(x.tried) + '</td><td>' + fmt(x.con) + '</td><td>' + (hasTalk ? hh(x.talk) : "–") + '</td><td>' + fmt(n) + '</td><td>' + fmt(Math.round(x.tried / (n || 1))) + '</td><td>' + fmt(Math.round(x.con / (n || 1))) + '</td><td>' + (hasTalk ? hh(x.talk / (n || 1)) : "–") + '</td></tr>';
-  $("campRep").innerHTML = '<table class="cst"><thead><tr><th class="nm">Campaign Name</th><th>Tried</th><th>Connected</th><th>Talktime</th><th>No of Counselors</th><th>Tried Calls Per Counselor</th><th>Connected Calls Per Counselor</th><th>Average Talktime Per Counselor</th></tr></thead><tbody>' +
+  const row = (name, x, n, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="nm">' + esc(name) + '</td><td>' + fmt(x.tried) + '</td><td>' + fmt(x.con) + '</td><td>' + (hasTalk ? hh(x.talk) : "–") + '</td><td>' + fmt(n) + '</td><td>' + fmt(Math.round(x.tried / (n || 1))) + '</td><td>' + fmt(Math.round(x.con / (n || 1))) + '</td><td>' + (hasTalk ? hh(x.talk / (n || 1)) : "–") + '</td><td>' + (hasTalk ? hh(x.con ? x.talk / x.con : 0) : "–") + '</td></tr>';
+  $("campRep").innerHTML = '<table class="cst"><thead><tr><th class="nm">Campaign Name</th><th>Tried</th><th>Connected</th><th>Talktime</th><th>No of Counselors</th><th>Tried Calls Per Counselor</th><th>Connected Calls Per Counselor</th><th>Average Talktime Per Counselor</th><th title="Talktime ÷ Connected calls">Average Talktime Per Call</th></tr></thead><tbody>' +
     L.map(x => row(x.name, x, x.u.size)).join("") + '</tbody><tfoot>' + row("Total", T, nT) + '</tfoot></table>' +
     (hasTalk ? "" : '<p class="tip" style="margin:6px 0 0">Talktime appears for days whose Call details file is uploaded from now on.</p>');
 }
