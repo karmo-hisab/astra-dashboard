@@ -1478,7 +1478,7 @@ function fuRulesHtml(){
         '<li>After that, a <b>new check every ' + dl(REP) + '</b>, until the student applies (Payment approved), or the lead is Non Responsive / Not Required.</li></ul>' +
         '<b>Example:</b> lead assigned on <b>11 Dec</b> → Check 1 covers ' + (PRE || W1 ? fr(-PRE, W1) : c1s) + ' (result on ' + r1 + ') → Check 2 covers ' + fr(W1 + 1, W1 + REP) +
         ' (result on ' + f(W1 + REP + 1) + ') → Check 3 covers ' + fr(W1 + REP + 1, W1 + 2 * REP) + ' → and so on.</div>'; })() +
-    '<p class="frl"><b>Full attempt</b> = a <b>not-connected call</b> + a <b>WhatsApp or note within ' + WAM + ' min</b> + a <b>second call at least ' + RCM + ' min</b> after the first call.</p>' +
+    '<p class="frl"><b>Full attempt</b> = a <b>not-connected call</b> in check 1 + a <b>WhatsApp or note within ' + WAM + ' min</b> + a <b>second call at least ' + RCM + ' min and at most 24 hours</b> after the first call (the second call can be the next day). Until that second call is made, check 1 shows Incomplete.</p>' +
     '<table>' +
     '<tr><td>' + tag("done") + '</td><td><b>Check 1:</b> a <b>connected call</b> (outgoing or incoming), <b>or</b> the <b>full attempt</b>. <b>Later checks:</b> at least one call, connected or not. <b>Any lead whose application is paid (Payment approved) is Follow Up Done</b>, whatever the checks show.' +
       '<br><small>Example: assigned Monday. Call Monday 11:00 not connected, WhatsApp 11:03, second call 11:30 (30 min after the first) → Done. A second call at 11:20 is too soon.</small></td></tr>' +
