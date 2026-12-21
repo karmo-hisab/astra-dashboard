@@ -905,6 +905,12 @@ table.cqt thead tr + tr th{top:30px}
 table.cqt td.g-call{background:var(--t-call)} table.cqt td.g-wrap{background:var(--t-wrap)}
 table.cqt td.g-ring{background:var(--t-ring)} table.cqt td.g-cut{background:var(--t-cut)}
 table.cqt td.gs,table.cqt th.gs{border-left:2px solid var(--line)!important}
+table.cqt thead th.h-adh{background:#0F766E} table.cqt thead tr.sub th.h-adh{background:#115E59}
+table.cqt thead th.h-callgrp{background:#1E3A8A}
+table.cqt td.g-adh{background:rgba(15,118,110,.07)} table.cqt td.g-adh b{color:#0F766E}
+table.cqt thead th.adhtog{cursor:pointer;user-select:none} table.cqt thead th.adhtog:hover{filter:brightness(1.1)}
+.adhsub{display:block;font-size:11px;color:var(--faint);font-weight:500}
+.upbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
 table.cqt td.g-call b{color:var(--c-call)}
 .pill{display:inline-block;min-width:44px;padding:2px 8px;border-radius:999px;font-weight:700;font-size:12.5px}
 .pill.ok{background:rgba(22,163,74,.14);color:#15803D} .pill.mid{background:rgba(217,119,6,.16);color:#B45309} .pill.hi{background:rgba(220,38,38,.15);color:#B91C1C} .pill.na{color:var(--faint)}
@@ -1072,7 +1078,13 @@ table.cqt td.g-base{color:var(--muted)}
   <section class="panel cvpanel" aria-labelledby="cqTitle">
     <div class="cvhead">
       <h2 class="section-title" id="cqTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-people"/></svg>Calls handling by team</h2>
-      <span class="cvctl"><button type="button" class="csvbtn" id="cqUpdate" hidden>⟳ Update now</button><button type="button" class="csvbtn" id="cqPdf">⬇ PDF</button><button type="button" class="csvbtn" id="cqXls">⬇ Excel</button></span>
+      <span class="cvctl"><button type="button" class="csvbtn" id="cqUpdate" hidden>⟳ Update now</button><button type="button" class="csvbtn" id="cqPdf">⬇ PDF</button><button type="button" class="csvbtn" id="cqXls">⬇ Excel</button><button type="button" class="csvbtn" id="adhXls" title="Schedule adherence in the daily report format (one row per counselor and campaign)">⬇ Adherence report</button></span>
+    </div>
+    <div class="upbar" id="upBar" hidden>
+      <button type="button" class="csvbtn" id="upSess">⬆ Upload Agent session details</button>
+      <button type="button" class="csvbtn" id="upCall">⬆ Upload Call details</button>
+      <span class="tip" style="margin:0">Ameyo files (CSV or Excel). Only the results are saved, never the file. Uploading a day again replaces it.</span>
+      <input type="file" id="upSessF" accept=".csv,.xlsx,.xls" hidden><input type="file" id="upCallF" accept=".csv,.xlsx,.xls" hidden>
     </div>
     <div id="cqMsg" aria-live="polite"></div>
     <p class="cstitle" id="cqHead"></p>
@@ -1256,7 +1268,84 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") msClose(); }
 
 
 /* ---------- Call quality ---------- */
-let CQ = null, CQV = null, W = null;
+let CQ = null, CQV = null, W = null, ADH = {rows: [], days: [], canUpload: false};
+let ADH_OPEN = (() => { try { return localStorage.getItem("hk_adh_open") === "1"; } catch (_) { return false; } })();
+/* ---------- Ameyo files -> results (in the browser; nothing raw is sent) ---------- */
+const ADH_SHIFT = [9 * 3600, 18 * 3600];      // shift 9:00 AM - 6:00 PM: late if first login after 9:00:00, early if last logout before 6:00 PM
+const ADH_BR = [["Tea", /^tea\s*break/i], ["Short", /^short\s*break/i], ["Lunch", /^lunch/i], ["Meeting", /^meeting/i], ["Evaluation", /^evaluation/i], ["System", /erroneous|system/i]];
+function amTime(s){                            // "20/12/2026 8:48:41 AM" -> {day: "2026-12-20", sec: 31721, ord: day number}
+  const m = String(s || "").trim().match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AP]M)?/i);
+  if (!m) return null;
+  let h = +m[4] % (m[7] ? 12 : 24); if (m[7] && /p/i.test(m[7])) h += 12;
+  const day = m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  return {day, sec: h * 3600 + +m[5] * 60 + +(m[6] || 0), ord: Date.UTC(+m[3], +m[2] - 1, +m[1]) / 864e5};
+}
+function covered(iv){ if (!iv || !iv.length) return 0; iv.sort((x, y) => x[0] - y[0]); let t = 0, [s0, e0] = iv[0];
+  for (const [s1, e1] of iv.slice(1)){ if (s1 > e0){ t += e0 - s0; s0 = s1; e0 = e1; } else if (e1 > e0) e0 = e1; } return t + e0 - s0; }
+function hms(s){ const p = String(s || "").trim().split(":").map(Number); if (!p.length || p.some(isNaN)) return 0; return p.reduce((t, x) => t * 60 + x, 0); }
+function tableOf(aoa){                         // first row = headers -> objects with lower-case keys
+  const head = (aoa[0] || []).map(h => String(h).replace(/^\uFEFF/, "").trim().toLowerCase());
+  return aoa.slice(1).filter(r => r.some(v => String(v).trim() !== "")).map(r => { const o = {}; head.forEach((h, i) => o[h] = r[i] === undefined ? "" : String(r[i])); return o; });
+}
+function adhFromSessions(T){
+  const need = ["user id", "session id", "login time", "logout time", "campaign name", "break reason", "break end time", "break duration", "auto call-on duration", "auto call-off duration"];
+  const miss = need.filter(k => T.length && !(k in T[0])); if (miss.length) throw new Error("This doesn't look like Agent Session Details (missing: " + miss.join(", ") + ")");
+  const G = new Map();
+  for (const r of T){
+    const uid = String(r["user id"]).trim().replace(/\.0+$/, ""), li = amTime(r["login time"]), lo = amTime(r["logout time"]);
+    if (!/^\d{3,7}$/.test(uid) || !li) continue;
+    const loSec = lo ? lo.sec + (lo.ord - li.ord) * 86400 : li.sec;          // logout after midnight: > 24 h
+    for (const camp of [String(r["campaign name"]).trim() || "(none)", "ALL"]){
+      const k = li.day + "|" + uid + "|" + camp;
+      let g = G.get(k); if (!g){ g = {day: li.day, uid, camp, ses: new Set(), first: Infinity, last: -1, br: new Map(), ac: new Map()}; G.set(k, g); }
+      g.ses.add(r["session id"]); if (li.sec < g.first) g.first = li.sec; if (loSec > g.last) g.last = loSec;
+      const reason = String(r["break reason"]).trim();
+      if (reason) g.br.set(reason + "|" + r["break end time"], [reason, hms(r["break duration"])]);   // a break once, even if repeated on several rows
+      if (camp === "ALL"){                     // whole day: time covered (campaigns that ran at the same time count once)
+        const a0 = amTime(r["auto call-on start time"]), a1 = amTime(r["auto call-on end time"]), a2 = amTime(r["auto call-off end time"]);
+        const abs = x => x ? x.ord * 86400 + x.sec : null;
+        if (a0 && a1 && abs(a1) > abs(a0)) (g.onI || (g.onI = [])).push([abs(a0), abs(a1)]);
+        if (a1 && a2 && abs(a2) > abs(a1)) (g.offI || (g.offI = [])).push([abs(a1), abs(a2)]);
+      } else g.ac.set(r["auto call on/off history id"] || Math.random(), [hms(r["auto call-on duration"]), hms(r["auto call-off duration"])]);
+    }
+  }
+  const out = [];
+  for (const g of G.values()){
+    const n = ADH_BR.map(() => 0), s = ADH_BR.map(() => 0);
+    for (const [reason, secs] of g.br.values()){ const i = ADH_BR.findIndex(b => b[1].test(reason)); if (i >= 0){ n[i]++; s[i] += secs; } }
+    let on = 0, off = 0;
+    if (g.camp === "ALL"){ on = covered(g.onI); off = covered(g.offI); }
+    else for (const [a, b] of g.ac.values()){ on += a; off += b; }
+    out.push([g.day, g.uid, g.camp, g.first, g.last, g.first > ADH_SHIFT[0] ? 1 : 0, g.last < ADH_SHIFT[1] ? 1 : 0, g.ses.size].concat(n, s, [on, off]));
+  }
+  return out;
+}
+/* Ameyo "Call details" -> counts per counselor per day, exactly like callSummarize on the server */
+const CQ_MON = {jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12};
+function callDayOf(s){
+  s = String(s || "").trim(); let m = s.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})/);
+  if (m && CQ_MON[m[2].toLowerCase()]) return m[3] + "-" + String(CQ_MON[m[2].toLowerCase()]).padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  return "";
+}
+function callsFromDetails(T){
+  const need = {time: "call time", sys: "system disposition", hang: "hangup details", uid: "user id", disp: "disposition code", ring: "user ringing time"};
+  const miss = Object.values(need).filter(k => T.length && !(k in T[0])); if (miss.length) throw new Error("This doesn't look like the Ameyo call details report (missing: " + miss.join(", ") + ")");
+  const agg = new Map(), get = k => agg.get(k) || (agg.set(k, [0, 0, 0, 0, 0]), agg.get(k));
+  for (const r of T){
+    const day = callDayOf(r[need.time]); if (!day) continue;
+    get(day + "|ALL")[0]++;
+    const uid = String(r[need.uid]).trim().replace(/\.0+$/, ""); if (!/^\d+$/.test(uid)) continue;
+    const a = get(day + "|" + uid), con = String(r[need.sys]).trim().toUpperCase() === "CONNECTED";
+    a[0]++; if (con) a[1]++;
+    if (String(r[need.disp]).trim().toLowerCase() === "wrap.timeout") a[2]++;
+    if (hms(r[need.ring]) > 5) a[3]++;
+    if (con && /^AGENT_HANGUP/i.test(String(r[need.hang]).trim())) a[4]++;
+  }
+  return [...agg.entries()].map(([k, v]) => { const p = k.split("|"); return [p[0], p[1]].concat(v); });
+}
+
 const openC = new Set(), openT = new Set();
 const CQ_FROM_DAYS = 120;
 const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -1267,7 +1356,9 @@ async function load(isBackground, update){
   if (!isBackground && !CQ) showNotice("load", "Loading call handling…<div class='bar'><i></i></div>");
   setUpdated(update ? "Updating from the call sheet…" : "Updating…", true); $("refreshBtn").disabled = true; $("cqUpdate").disabled = true;
   try{
-    const j = await api({what: "callQuality", from: isoDay(new Date(Date.now() - CQ_FROM_DAYS * 864e5)), update: !!update});
+    const from = isoDay(new Date(Date.now() - CQ_FROM_DAYS * 864e5));
+    const [j, a] = await Promise.all([api({what: "callQuality", from, update: !!update}), api({what: "adherence", from}).catch(() => null)]);
+    ADH = a && a.ok ? a : {rows: [], days: [], canUpload: false};
     if (!j.ok){
       if (j.error === "noaccess"){ showNotice("", ""); $("cqMain").hidden = true; $("accessNote").innerHTML = '<div class="accnote">🔒 ' + esc(j.message || "This page is not open yet.") + '</div>'; setUpdated("–", false); return; }
       throw new Error(j.message || "service error");
@@ -1282,10 +1373,10 @@ async function load(isBackground, update){
                   tlUid: isTL ? uid : tlUid, tl: isTL ? r[1] : (r[5] || names.get(tlUid) || (tlUid ? "TL " + tlUid : "(No team leader)")),
                   sim: r[6] === undefined ? null : !!r[6]});
     });
-    showNotice("", ""); $("accessNote").innerHTML = ""; $("cqMain").hidden = false; $("cqUpdate").hidden = !j.canUpdate;
+    showNotice("", ""); $("accessNote").innerHTML = ""; $("cqMain").hidden = false; $("cqUpdate").hidden = !j.canUpdate; $("upBar").hidden = !ADH.canUpload;
     if (update) $("cqMsg").innerHTML = '<div class="notice ok">Updated from the call sheet. ' + esc(j.note || "") + '</div>';
     render();
-    setUpdated("Calls up to " + dLbl(j.days[j.days.length - 1]) + (j.updated ? " · summary made " + j.updated : ""), false);
+    setUpdated("Calls up to " + dLbl(j.days[j.days.length - 1]) + (ADH.days.length ? " · adherence up to " + dLbl(ADH.days[ADH.days.length - 1]) : "") + (j.updated ? " · summary made " + j.updated : ""), false);
   }catch(e){
     setUpdated("Not updated", false);
     if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
@@ -1296,7 +1387,8 @@ $("cqUpdate").addEventListener("click", () => { $("cqMsg").innerHTML = ""; load(
 
 /* Period -> [from, to] (ISO days) */
 function period(){
-  const last = CQ.days[CQ.days.length - 1] || isoDay(new Date()), p = $("fPeriod").value || "last", L = parseDay(last);
+  const lc = CQ.days[CQ.days.length - 1] || "", la = ADH.days[ADH.days.length - 1] || "";
+  const last = (lc > la ? lc : la) || isoDay(new Date()), p = $("fPeriod").value || "last", L = parseDay(last);
   if (p === "custom") return [$("pFrom").value || "", $("pTo").value || ""];
   if (p === "all") return ["", ""];
   if (p === "7d") return [isoDay(new Date(L - 6 * 864e5)), last];
@@ -1306,8 +1398,15 @@ function period(){
 }
 const who = uid => W.get(uid) || {name: "UID " + uid, coord: "(Not in team structure)", tl: "(Not in team structure)", tlUid: "", role: "", missing: true, sim: null};
 const tag = w => [w.role, w.sim === null || w.sim === undefined ? "" : (w.sim ? "SIM" : "No SIM")].filter(Boolean).join(" · ");
-const blank = () => ({total: 0, connected: 0, wrap: 0, ring5: 0, agentHangup: 0, dayset: new Set()});
-function add(a, b){ a.total += b.total; a.connected += b.connected; a.wrap += b.wrap; a.ring5 += b.ring5; a.agentHangup += b.agentHangup; b.dayset.forEach(d => a.dayset.add(d)); }
+const ADH_K = ["aDays", "late", "early", "firstSum", "lastSum", "logins", "brTea", "brShort", "brLunch", "brMeeting", "brEvaluation", "brSystem",
+               "bsTea", "bsShort", "bsLunch", "bsMeeting", "bsEvaluation", "bsSystem", "acOn", "acOff"];
+const blank = () => { const o = {total: 0, connected: 0, wrap: 0, ring5: 0, agentHangup: 0, dayset: new Set()}; ADH_K.forEach(k => o[k] = 0); return o; };
+function add(a, b){ a.total += b.total; a.connected += b.connected; a.wrap += b.wrap; a.ring5 += b.ring5; a.agentHangup += b.agentHangup; b.dayset.forEach(d => a.dayset.add(d)); ADH_K.forEach(k => a[k] += b[k] || 0); }
+function addAdh(a, r){                 // one "ALL" row of a counselor-day
+  a.aDays++; a.firstSum += r[3]; a.lastSum += r[4]; a.late += r[5]; a.early += r[6]; a.logins += r[7];
+  ["Tea", "Short", "Lunch", "Meeting", "Evaluation", "System"].forEach((b, i) => { a["br" + b] += r[8 + i]; a["bs" + b] += r[14 + i]; });
+  a.acOn += r[20]; a.acOff += r[21];
+}
 
 /* Sorting: click a column heading (again = reverse). The same order is used for teams, team leaders and counselors. */
 let SORT = {k: "connected", dir: -1};
@@ -1315,7 +1414,8 @@ try{ const sv = JSON.parse(localStorage.getItem("hk_calls_sort") || "null"); if 
 function sortVal(a){
   if (a.none) return null;
   if (SORT.k === "name") return a.name.toLowerCase();
-  const c = COLS.find(x => x.k === SORT.k); if (!c) return a.connected;
+  const c = VCOLS().find(x => x.k === SORT.k) || ADH_COLS.find(x => x.k === SORT.k); if (!c) return a.connected;
+  if (c.adh){ if (!a.aDays) return null; if (c.time) return a[c.time] / a.aDays; if (c.pctSort) return pctOf(c, a); return a[c.k]; }
   if (c.k === "people") return a.n || a.under || 0;
   if (c.k === "cpd") return a.connected / (a.n || 1) / Math.max(1, a.dayset.size);
   if (c.pctSort) return pctOf(c, a);
@@ -1346,6 +1446,21 @@ function cqBuild(){
     if (!people.has(uid)) people.set(uid, Object.assign(blank(), {uid, name: w.name, coord: c, w}));
     const a = people.get(uid); a.total += r[2]; a.connected += r[3]; a.wrap += r[4]; a.ring5 += r[5]; a.agentHangup += r[6]; a.dayset.add(r[0]);
   }
+  // Schedule adherence (whole day per counselor = campaign "ALL"); people with sessions but no calls are shown too
+  for (const r of ADH.rows){
+    if (r[2] !== "ALL" || (f && r[0] < f) || (t && r[0] > t)) continue;
+    const uid = String(r[1]); if (!W.has(uid)) continue;
+    const w = who(uid), c = w.coord || "(Not in team structure)";
+    if (!opt.c.has(c)) opt.c.set(c, 0);
+    if (!msHas("fCoord", c)) continue;
+    if (!opt.t.has(w.tl)) opt.t.set(w.tl, 0);
+    if (!msHas("fTeam", w.tl)) continue;
+    const st = w.sim === null ? "" : w.sim ? "SIM" : "Normal"; if ($("fSim").value && st !== $("fSim").value) continue;
+    opt.p.set(uid, w.name + (w.missing ? "" : " (" + uid + ")"));
+    if (!msHas("fPerson", uid)) continue;
+    if (!people.has(uid)) people.set(uid, Object.assign(blank(), {uid, name: w.name, coord: c, w}));
+    addAdh(people.get(uid), r);
+  }
   // Team (coordinator) -> team leader (their OWN calls) -> counselors (each on their own). Only the team row is a total.
   const coords = new Map();
   for (const p of people.values()){
@@ -1374,6 +1489,24 @@ const COLS = [
   {k: "wrap", pctSort: 1,        g: "wrap", t: "Wrap timeout",         p: ["wrap", "connected"],    pt: "of connected", lim: [5, 10], gs: 1},
   {k: "ring5", pctSort: 1,       g: "ring", t: "Ringing > 5 sec",      p: ["ring5", "total"],       pt: "of assigned",  lim: [10, 20], gs: 1},
   {k: "agentHangup", pctSort: 1, g: "cut",  t: "Cut by counselor",     p: ["agentHangup", "connected"], pt: "of connected", lim: [20, 30], gs: 1}];
+/* Schedule adherence columns (group "adh"): the first two always show; the rest when the group is open */
+const ADH_COLS = [
+  {k: "late",  g: "adh", t: "Late login",   p: ["late", "aDays"],  pt: "of days", lim: [10, 25], gs: 1, adh: 1, main: 1, pctSort: 1},
+  {k: "early", g: "adh", t: "Early logout", p: ["early", "aDays"], pt: "of days", lim: [10, 25], adh: 1, main: 1, pctSort: 1},
+  {k: "firstAvg", g: "adh", t: "First login", adh: 1, time: "firstSum"},
+  {k: "lastAvg",  g: "adh", t: "Last logout", adh: 1, time: "lastSum"},
+  {k: "logins",   g: "adh", t: "Logins", adh: 1, perDay: 1},
+  {k: "brTea",    g: "adh", t: "Tea break", adh: 1, dur: "bsTea"},
+  {k: "brShort",  g: "adh", t: "Short break", adh: 1, dur: "bsShort"},
+  {k: "brLunch",  g: "adh", t: "Lunch", adh: 1, dur: "bsLunch"},
+  {k: "brMeeting", g: "adh", t: "Meeting", adh: 1, dur: "bsMeeting"},
+  {k: "brEvaluation", g: "adh", t: "Evaluation", adh: 1, dur: "bsEvaluation"},
+  {k: "brSystem", g: "adh", t: "System break", adh: 1, dur: "bsSystem"},
+  {k: "acOn",  g: "adh", t: "Auto-call on", adh: 1, hours: 1},
+  {k: "acOff", g: "adh", t: "Auto-call off", adh: 1, hours: 1}];
+const VCOLS = () => [COLS[0]].concat(ADH_COLS.filter(c => ADH_OPEN || c.main), COLS.slice(1));
+const clock = s => { s = Math.round(s); const nd = s >= 86400; s %= 86400; const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h % 12 || 12) + ":" + String(m).padStart(2, "0") + (h < 12 ? " am" : " pm") + (nd ? " (+1)" : ""); };
+const dur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return h ? h + "h " + String(m).padStart(2, "0") + "m" : m + "m"; };
 function pctOf(c, a){ const d = a[c.p[1]]; return d ? a[c.p[0]] * 100 / d : null; }
 function pill(c, a){
   const v = pctOf(c, a); if (v === null) return '<span class="pc na">–</span>';
@@ -1385,12 +1518,19 @@ function val(c, a, html){
   const days = Math.max(1, a.dayset.size), n = a.n || 1;
   if (c.k === "people") return a.n ? fmt(a.n) : (a.under ? a.under + " under" : "–");
   if (a.empty) return html ? '<span class="pc na">–</span>' : "–";
+  if (c.adh){
+    if (!a.aDays) return html ? '<span class="pc na">–</span>' : "–";
+    if (c.time) return clock(a[c.time] / a.aDays) + (html && a.aDays > 1 ? '<small class="adhsub">average</small>' : "");
+    if (c.hours) return html ? '<b>' + dur(a[c.k]) + '</b>' + (a.aDays > 1 ? '<small class="adhsub">' + dur(a[c.k] / a.aDays) + ' / day</small>' : "") : dur(a[c.k]);
+    if (c.dur) return html ? (a[c.k] ? '<b>' + fmt(a[c.k]) + '</b><small class="adhsub">' + dur(a[c.dur]) + '</small>' : '<span class="pc na">0</span>') : a[c.k] + (a[c.k] ? " (" + dur(a[c.dur]) + ")" : "");
+    if (c.perDay) return html ? '<b>' + fmt(a[c.k]) + '</b>' + (a.aDays > 1 ? '<small class="adhsub">' + (a[c.k] / a.aDays).toFixed(1) + ' / day</small>' : "") : String(a[c.k]);
+  }
   if (c.k === "cpd") return fmt(Math.round(a.connected / n / days));
   const num = fmt(a[c.k]);
   if (!html) return c.p ? num + " (" + (pctOf(c, a) === null ? "–" : Math.round(pctOf(c, a)) + "%") + ")" : num;
   return '<b>' + num + '</b>' + (c.p ? pill(c, a) : "");
 }
-const cells = a => COLS.map(c => '<td class="g-' + c.g + (c.gs ? " gs" : "") + '">' + (a ? val(c, a, true) : '<span class="pc na">–</span>') + '</td>').join("");
+const cells = a => VCOLS().map(c => '<td class="g-' + c.g + (c.gs ? " gs" : "") + '">' + (a ? val(c, a, true) : '<span class="pc na">–</span>') + '</td>').join("");
 
 function fillSelect(id, entries, allText){
   const s = $(id), keep = new Set(msVals(id));
@@ -1415,8 +1555,12 @@ function render(){
   $("cqHead").textContent = CQV.head;
   if (CQV.list.length === 1) openC.add(CQV.list[0].name);
   const arrow = k => SORT.k === k ? (SORT.dir < 0 ? ' ▼' : ' ▲') : '';
-  let h = '<thead><tr><th class="cn srt" data-sort="name" title="Sort by name">Team / Team leader / Counselor' + arrow("name") + '</th>' + COLS.map(c => '<th class="srt h-' + c.g + (c.gs ? " gs" : "") + '" data-sort="' + c.k + '" title="Sort by this column (click again to reverse)">' + c.t + arrow(c.k) + (c.pt ? '<small>% ' + c.pt + '</small>' : '') + '</th>').join("") + '</tr></thead><tbody>';
-  if (!T.total) h += '<tr><td colspan="' + (COLS.length + 1) + '">' + (CQ.days.length ? "No calls for these filters." : "No call data yet. Paste the Ameyo report in the call sheet, then select Update now.") + '</td></tr>';
+  const V = VCOLS(), nA = V.filter(c => c.adh).length, nC = V.length - 1 - nA;
+  const th = c => '<th class="srt h-' + c.g + (c.gs ? " gs" : "") + '" data-sort="' + c.k + '" title="Sort by this column (click again to reverse)">' + c.t + arrow(c.k) + (c.pt ? '<small>% ' + c.pt + '</small>' : '') + '</th>';
+  let h = '<thead><tr class="grp"><th class="cn srt" rowspan="2" data-sort="name" title="Sort by name">Team / Team leader / Counselor' + arrow("name") + '</th>' + th(V[0]).replace("<th ", '<th rowspan="2" ') +
+    '<th class="h-adh gs adhtog" colspan="' + nA + '" title="' + (ADH_OPEN ? "Hide" : "Show") + ' the detail columns">Schedule adherence ' + (ADH_OPEN ? "▾" : "▸") + '</th>' +
+    '<th class="h-callgrp gs" colspan="' + nC + '">Calls handling</th></tr><tr class="sub">' + V.slice(1).map(th).join("") + '</tr></thead><tbody>';
+  if (!T.total && !T.aDays) h += '<tr><td colspan="' + (V.length + 1) + '">' + (CQ.days.length || ADH.days.length ? "No data for these filters." : "No data yet. Upload the Ameyo files above.") + '</td></tr>';
   const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.w.missing ? "" : p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p) + '</tr>';
   for (const c of CQV.list){
     const co = openC.has(c.name);
@@ -1430,10 +1574,11 @@ function render(){
       if (to) for (const p of g.people) h += person(p, 2);
     }
   }
-  if (T.total) h += '<tr class="gt"><th class="cn">Grand Total</th>' + COLS.map(c => '<td class="' + (c.gs ? "gs" : "") + '">' + val(c, T, true) + '</td>').join("") + '</tr>';
+  if (T.total || T.aDays) h += '<tr class="gt"><th class="cn">Grand Total</th>' + V.map(c => '<td class="' + (c.gs ? "gs" : "") + '">' + val(c, T, true) + '</td>').join("") + '</tr>';
   $("cqTable").innerHTML = h + '</tbody>';
 }
 $("cqTable").addEventListener("click", e => {
+  if (e.target.closest("th.adhtog")){ ADH_OPEN = !ADH_OPEN; try{ localStorage.setItem("hk_adh_open", ADH_OPEN ? "1" : "0"); }catch(_){} render(); return; }
   const th = e.target.closest("th.srt");
   if (th){ const k = th.dataset.sort; SORT = SORT.k === k ? {k, dir: -SORT.dir} : {k, dir: k === "name" ? 1 : -1}; try{ localStorage.setItem("hk_calls_sort", JSON.stringify(SORT)); }catch(_){} render(); return; }
   const tr = e.target.closest("tr.clk"); if (!tr) return;
@@ -1450,7 +1595,7 @@ $("resetBtn").addEventListener("click", () => { ["fCoord", "fTeam", "fPerson"].f
 
 /* PDF / Excel: exactly what is on screen (filters, and which teams / team leaders are open) */
 function flat(){
-  const out = [], dash = COLS.map(() => "–"), row = (label, a, kind) => out.push({kind, cells: [label].concat(a ? COLS.map(c => val(c, a, false)) : dash)});
+  const V = VCOLS(), out = [], dash = V.map(() => "–"), row = (label, a, kind) => out.push({kind, cells: [label].concat(a ? V.map(c => val(c, a, false)) : dash)});
   for (const c of CQV.list){
     row(teamName(c.name) + " (team total)", c, "c");
     if (!openC.has(c.name)) continue;
@@ -1462,16 +1607,16 @@ function flat(){
   }
   row("Grand Total", CQV.T, "g"); return out;
 }
-const XHEAD = ["Team / Team leader / Counselor"].concat(COLS.map(c => c.t + (c.pt ? " (% " + c.pt + ")" : "")));
+const XHEAD_ = () => ["Team / Team leader / Counselor"].concat(VCOLS().map(c => c.t + (c.pt ? " (% " + c.pt + ")" : "")));
 function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); }); }
 $("cqPdf").addEventListener("click", async () => {
-  if (!CQV || !CQV.T.total) return;
+  if (!CQV || !(CQV.T.total || CQV.T.aDays)) return;
   const btn = $("cqPdf"), was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing…";
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
     const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4", orientation: "landscape"}), R = flat();
-    const GCOL = {base: [27, 42, 74], call: [37, 99, 235], wrap: [217, 119, 6], ring: [124, 58, 237], cut: [220, 38, 38]}, GC = [null].concat(COLS.map(c => GCOL[c.g]));
+    const XHEAD = XHEAD_(), GCOL = {base: [27, 42, 74], adh: [15, 118, 110], call: [37, 99, 235], wrap: [217, 119, 6], ring: [124, 58, 237], cut: [220, 38, 38]}, GC = [null].concat(VCOLS().map(c => GCOL[c.g]));
     doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.text("Calls handling: " + CQV.head, doc.internal.pageSize.getWidth() / 2, 30, {align: "center"});
     doc.autoTable({startY: 42, head: [XHEAD], body: R.map(r => r.cells), theme: "grid",
       styles: {fontSize: 7.5, textColor: 0, lineColor: 150, lineWidth: 0.4, halign: "center", valign: "middle"}, columnStyles: {0: {halign: "left", cellWidth: 190}},
@@ -1486,15 +1631,76 @@ $("cqPdf").addEventListener("click", async () => {
   finally{ btn.disabled = false; btn.textContent = was; }
 });
 $("cqXls").addEventListener("click", async () => {
-  if (!CQV || !CQV.T.total) return;
+  if (!CQV || !(CQV.T.total || CQV.T.aDays)) return;
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
-    const ws = XLSX.utils.aoa_to_sheet([["Calls handling: " + CQV.head], [], XHEAD].concat(flat().map(r => r.cells)));
+    const XHEAD = XHEAD_(), ws = XLSX.utils.aoa_to_sheet([["Calls handling: " + CQV.head], [], XHEAD].concat(flat().map(r => r.cells)));
     ws["!cols"] = [{wch: 42}].concat(XHEAD.slice(1).map(() => ({wch: 14})));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Call handling"); XLSX.writeFile(wb, "Team call handling.xlsx");
   }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
 });
 ["fCoord", "fTeam", "fPerson"].forEach(msEnhance);
+
+/* ---------- Uploads (Ameyo files are read here; only the results go to the server) ---------- */
+async function readTable(file){
+  await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, {type: "array", raw: true, cellDates: false});
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  return tableOf(XLSX.utils.sheet_to_json(ws, {header: 1, raw: false, defval: ""}));
+}
+async function doUpload(kind, file){
+  const btn = $(kind === "sess" ? "upSess" : "upCall"), was = btn.textContent;
+  btn.disabled = true; btn.textContent = "Reading file…"; $("cqMsg").innerHTML = "";
+  try{
+    const T = await readTable(file);
+    if (!T.length) throw new Error("the file is empty");
+    let body;
+    if (kind === "sess"){
+      const rows = adhFromSessions(T), cnt = {};
+      rows.forEach(r => { if (r[2] === "ALL") cnt[r[0]] = (cnt[r[0]] || 0) + 1; });
+      const mx = Math.max(0, ...Object.values(cnt)), fullDays = Object.keys(cnt).filter(d => cnt[d] >= mx * 0.2).sort();
+      body = {what: "adhUpload", rows, fullDays};
+      btn.textContent = "Saving " + fullDays.map(dLbl).join(", ") + "…";
+    } else {
+      const rows = callsFromDetails(T), days = [...new Set(rows.map(r => r[0]))].sort();
+      body = {what: "callUpload", rows};
+      btn.textContent = "Saving " + days.map(dLbl).join(", ") + "…";
+    }
+    const j = await api(body);
+    if (!j.ok) throw new Error(j.message || j.error || "not saved");
+    await load(true);
+    $("cqMsg").innerHTML = '<div class="notice ok">' + esc(j.message) + '</div>';
+  }catch(e){ $("cqMsg").innerHTML = '<div class="notice err">Couldn\'t upload: ' + esc(e.message) + '</div>'; }
+  finally{ btn.disabled = false; btn.textContent = was; }
+}
+$("upSess").addEventListener("click", () => $("upSessF").click());
+$("upCall").addEventListener("click", () => $("upCallF").click());
+$("upSessF").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) doUpload("sess", f); });
+$("upCallF").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) doUpload("call", f); });
+
+/* Adherence report in the daily format: one row per counselor and campaign (filters and period apply) */
+$("adhXls").addEventListener("click", async () => {
+  if (!CQ) return;
+  const [f, t] = period(), hh = s => { s = Math.round(s); const nd = s >= 86400; s %= 86400; return String(Math.floor(s / 3600)).padStart(2, "0") + ":" + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0") + (nd ? " (+1)" : ""); };
+  const keep = uid => { if (!W.has(uid)) return false; const w = who(uid), st = w.sim === null ? "" : w.sim ? "SIM" : "Normal";
+    return msHas("fCoord", w.coord || "(Not in team structure)") && msHas("fTeam", w.tl) && (!$("fSim").value || st === $("fSim").value) && msHas("fPerson", uid); };
+  const rows = ADH.rows.filter(r => r[2] !== "ALL" && !((f && r[0] < f) || (t && r[0] > t)) && keep(String(r[1])))
+    .map(r => ({r, w: who(String(r[1]))})).sort((a, b) => a.r[0].localeCompare(b.r[0]) || (a.w.coord || "").localeCompare(b.w.coord || "") || a.r[1].localeCompare(b.r[1]) || a.r[2].localeCompare(b.r[2]));
+  if (!rows.length){ alert("No schedule adherence data for this period and these filters."); return; }
+  const H = ["Date", "Cordinator", "Team Leader", "User ID", "Username", "Campaign Name", "Shift", "Login Time", "Logout Time", "Login Not Adherence", "Logout Not Adherence", "Logout Login Count",
+             "Meeting", "Tea Break", "Short Break", "Lunch", "Evaluation", "System Break", "Meeting", "Tea Break", "Short Break", "Lunch", "Evaluation", "System Break", "Total Autocall On", "Total Autocall Off"];
+  const body = rows.map(({r, w}) => [r[0], w.coord || "", w.tl || "", r[1], w.name, r[2], "09:00:00", hh(r[3]), hh(r[4]), r[5], r[6], r[7],
+    r[11], r[8], r[9], r[10], r[12], r[13], hh(r[17]), hh(r[14]), hh(r[15]), hh(r[16]), hh(r[18]), hh(r[19]), hh(r[20]), hh(r[21])]);
+  try{
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+    const lbl = f === t ? dLbl(f) : dLbl(f) + " – " + dLbl(t);
+    const ws = XLSX.utils.aoa_to_sheet([["Schedule / Break Adherence: " + lbl + " (shift 9:00 AM – 6:00 PM; counts, then durations)"], H].concat(body));
+    ws["!cols"] = H.map((h, i) => ({wch: i === 4 ? 26 : i === 1 || i === 2 || i === 5 ? 22 : 12}));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Adherence");
+    XLSX.writeFile(wb, "Schedule-Break Adherence " + (f === t ? f : f + " to " + t) + ".xlsx");
+  }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
+});
 
 /* Page name under the title; account menu (initial badge) */
 (function(){
