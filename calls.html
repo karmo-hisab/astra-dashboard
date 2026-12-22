@@ -1360,14 +1360,18 @@ function callsFromDetails(T){
   const agg = new Map(), get = k => agg.get(k) || (agg.set(k, [0, 0, 0, 0, 0]), agg.get(k));
   const keys = T.length ? Object.keys(T[0]) : [], ck = keys.find(k => /^campaign(\s*name)?$/.test(k)) || null, camp = new Map();
   const tk = keys.find(k => /^user\s*talk\s*time$/.test(k)) || keys.find(k => /^talk\s*time$/.test(k)) || null;   // "User Talk Time" (column AF)
+  const dk = keys.filter(k => k !== need.time && /(date|time)/.test(k) && !/(talk|ring|wrap|hold|duration|setup|queue)/.test(k));   // other date columns, if call time is empty
+  const st = {read: T.length, given: 0, notGiven: 0, noDate: 0};
   for (const r of T){
-    const day = callDayOf(r[need.time]); if (!day) continue;
+    let day = callDayOf(r[need.time]); for (let i = 0; !day && i < dk.length; i++) day = callDayOf(r[dk[i]]);
+    if (!day){ st.noDate++; continue; }
     get(day + "|ALL")[0]++;
     const uid = String(r[need.uid]).trim().replace(/\.0+$/, "");
-    if (!/^\d+$/.test(uid)){                  // predictive dialling: a call nobody was given (not answered) -> counted per campaign as "NA"
+    if (!/^\d{3,7}$/.test(uid) || !/[1-9]/.test(uid)){ st.notGiven++;                  // predictive dialling: a call nobody was given (not answered) -> counted per campaign as "NA"
       if (ck){ const key = day + "|NA|" + (String(r[ck]).trim() || "(none)"); (camp.get(key) || (camp.set(key, [0, 0, 0, 0, 0, 0]), camp.get(key)))[0]++; }
       continue;
     }
+    st.given++;
     const a = get(day + "|" + uid), con = String(r[need.sys]).trim().toUpperCase() === "CONNECTED";
     a[0]++; if (con) a[1]++;
     if (String(r[need.disp]).trim().toLowerCase() === "wrap.timeout") a[2]++;
@@ -1383,7 +1387,7 @@ function callsFromDetails(T){
     }
   }
   return {rows: [...agg.entries()].map(([k, v]) => { const p = k.split("|"); return [p[0], p[1]].concat(v); }),
-          camp: [...camp.entries()].map(([k, v]) => { const p = k.split("|"); return [p[0], p[1], p[2]].concat(v); })};
+          camp: [...camp.entries()].map(([k, v]) => { const p = k.split("|"); return [p[0], p[1], p[2]].concat(v); }), stats: st};
 }
 
 const openC = new Set(), openT = new Set();
@@ -1870,7 +1874,7 @@ async function doUpload(kind, file){
   try{
     const T = await readTable(file);
     if (!T.length) throw new Error("the file is empty");
-    let body;
+    let body, extra = "";
     if (kind === "sess"){
       const rows = adhFromSessions(T), cnt = {};
       rows.forEach(r => { if (r[2] === "ALL") cnt[r[0]] = (cnt[r[0]] || 0) + 1; });
@@ -1880,12 +1884,13 @@ async function doUpload(kind, file){
     } else {
       const res = callsFromDetails(T), rows = res.rows, days = [...new Set(rows.map(r => r[0]))].sort();
       body = {what: "callUpload", rows, campRows: res.camp};
+      const S = res.stats; extra = " File rows: " + fmt(S.read) + " · given to a counselor: " + fmt(S.given) + " · not given to anyone: " + fmt(S.notGiven) + (S.noDate ? " · skipped (no date): " + fmt(S.noDate) : "") + ".";
       btn.textContent = "Saving " + days.map(dLbl).join(", ") + "…";
     }
     const j = await api(body);
     if (!j.ok) throw new Error(j.message || j.error || "not saved");
     await load(true);
-    $("cqMsg").innerHTML = '<div class="notice ok">' + esc(j.message) + '</div>';
+    $("cqMsg").innerHTML = '<div class="notice ok">' + esc(j.message + extra) + '</div>';
   }catch(e){ $("cqMsg").innerHTML = '<div class="notice err">Couldn\'t upload: ' + esc(e.message) + '</div>'; }
   finally{ btn.disabled = false; btn.textContent = was; }
 }
