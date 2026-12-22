@@ -468,6 +468,9 @@ input,select{font-family:var(--sans);font-size:13.5px;padding:6px 9px;border:1px
 .tablehead{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .tablehead .section-title{margin:0}
 .resultbar{font-size:13px;color:var(--muted)}
+.dlrep{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:12.5px;color:var(--muted)}
+.dlrep button{font:inherit;font-weight:600;color:var(--ink,inherit);background:var(--card,#fff);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}
+.dlrep button:hover{border-color:var(--muted)}.dlrep button:disabled{opacity:.6;cursor:wait}
 .tablebox{overflow-x:auto}
 table{border-collapse:separate;border-spacing:0;width:100%;min-width:1000px}
 th,td{text-align:left;padding:9px 14px;border-bottom:1px solid var(--line-2);vertical-align:middle;font-size:13px}
@@ -829,6 +832,7 @@ td{border-color:var(--line-2)}
       <button type="button" data-cmp="adm" aria-pressed="false" title="Arrows on Lead to Admission %">🏹 L→Adm</button>
     </div>
     <span class="resultbar" id="viewCount"></span>
+    <span class="dlrep" id="repBox" hidden><span>Counselor report</span><button type="button" id="repXls" title="Counselors in this view, by peer group, ranked on Lead → Application %">⬇ Excel</button><button type="button" id="repPdf" title="Counselors in this view, by peer group, ranked on Lead → Application %">⬇ PDF</button></span>
   </div>
   <div class="tppath" id="tpPath"></div>
   <p class="scopenote" id="scopeNote"></p>
@@ -1483,6 +1487,86 @@ function spark(wk){
 const memo = {};
 function cached(name, key, fn){ if (!memo[name] || memo[name].key !== key) memo[name] = {key, val: fn()}; return memo[name].val; }
 let dataStamp = 0, lastAllRef = null;
+/* Counselor report (Excel / PDF): the counselors in the Counselors view, grouped by peer group (skill + SIM / Normal / Post-adm),
+   ranked inside the group on Lead → Application %, then Lead → Admission %, then leads. Ranks are among all peers in the group,
+   not just the people shown. Fewer than MIN_LEADS leads: listed after the ranked ones, not ranked. */
+let REPORT = null;
+function counselorReport(){
+  const R = REPORT; if (!R) return null;
+  const rc = s => s && s.l ? s.c / s.l : 0, ra = s => s && s.l ? s.a / s.l : 0;
+  const cmp = (a, b) => rc(b.s) - rc(a.s) || ra(b.s) - ra(a.s) || b.s.l - a.s.l;
+  const groups = new Map();
+  for (const x of R.all){ const s = R.pLead(x); if (!s || s.l < MIN_LEADS) continue; const k = R.pGroupKey(x); (groups.get(k) || (groups.set(k, []), groups.get(k))).push({uid: x.uid, s}); }
+  const rank = new Map();
+  for (const L of groups.values()){
+    L.sort(cmp); let prev = null, pr = 0;
+    L.forEach((o, i) => { const r = prev && rc(prev.s) === rc(o.s) && ra(prev.s) === ra(o.s) ? pr : i + 1; rank.set(o.uid, {r, n: L.length}); prev = o; pr = r; });
+  }
+  const pct = (a, b) => b ? Math.round(1000 * a / b) / 10 : null;
+  const rows = R.people.map(p => {
+    const s = R.pLead(p) || {l: 0, c: 0, a: 0}, g = R.pPeer(p), t = R.d.teams.get(p.teamUid), k = rank.get(p.uid);
+    const typ = p.post ? "Post-adm" : p.sim ? "SIM" : "Normal";
+    return {p, s, k, grp: (p.skill || "Other") + " · " + typ, skill: p.skill || "Other", typ,
+      tl: t && !t.other ? t.name : "", coord: (R.d.coords.get(p.coordKey) || {}).name || "",
+      appP: pct(s.c, s.l), admP: pct(s.a, s.l), gApp: g ? pct(g.c, g.l) : null, gAdm: g ? pct(g.a, g.l) : null,
+      claims: p.h.app + p.h.adm + p.h.post, cRank: p.score === null || p.score === undefined ? "" : ord(p.groupRank) + " of " + p.groupSize};
+  });
+  rows.sort((a, b) => a.skill.localeCompare(b.skill) || a.typ.localeCompare(b.typ) ||
+    (a.k ? 0 : 1) - (b.k ? 0 : 1) || (a.k && b.k ? a.k.r - b.k.r : 0) || cmp(a, b) || String(a.p.name).localeCompare(String(b.p.name)));
+  const per = $("fPeriod").value === "custom" ? [$("pFrom").value, ($("pTo") || {}).value].filter(Boolean).map(v => v.split("-").reverse().join("-")).join(" to ") : $("fPeriod").selectedOptions[0].textContent;
+  return {rows, per, hasLeads: R.hasLeads};
+}
+function loadLib(src){
+  return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const e = document.createElement("script"); e.src = src; e.onload = ok; e.onerror = () => no(new Error("couldn't load " + src)); document.head.appendChild(e); });
+}
+const REP_HEAD = ["Peer group", "Rank in group (L→App)", "Counselor", "UID", "Team leader", "Coordinator", "Leads", "Applications", "L→App %", "Group L→App %", "Admissions", "L→Adm %", "Group L→Adm %", "Approved claims", "Claims rank in group"];
+const repCells = (x, txt) => {
+  const pc = v => v === null ? (txt ? "–" : "") : (txt ? v.toFixed(1) + "%" : v / 100);
+  return [x.grp, x.k ? (txt ? x.k.r + " of " + x.k.n : x.k.r) : (x.s.l ? "Under " + MIN_LEADS + " leads" : "No leads"), x.p.name, x.p.uid, x.tl, x.coord,
+    x.s.l, x.s.c, pc(x.appP), pc(x.gApp), x.s.a, pc(x.admP), pc(x.gAdm), x.claims, x.cRank];
+};
+async function repDownload(kind){
+  const btn = $(kind === "xls" ? "repXls" : "repPdf"), was = btn.textContent;
+  const rep = counselorReport(); if (!rep || !rep.rows.length){ alert("No counselors in this view."); return; }
+  btn.disabled = true; btn.textContent = "Preparing…";
+  const name = "Counselor report (" + rep.per + ")";
+  try{
+    if (kind === "xls"){
+      await loadLib("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+      const aoa = [["Counselor report: " + rep.per + " · ranked inside each peer group on Lead → Application %, then Lead → Admission %. Under " + MIN_LEADS + " leads: not ranked."], REP_HEAD].concat(rep.rows.map(x => repCells(x, false)));
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      const rng = XLSX.utils.decode_range(ws["!ref"]);
+      for (let r = 2; r <= rng.e.r; r++) for (const c of [8, 9, 11, 12]){ const a = ws[XLSX.utils.encode_cell({r, c})]; if (a && a.t === "n") a.z = "0.0%"; }
+      ws["!cols"] = [26, 12, 26, 9, 22, 22, 8, 11, 9, 11, 10, 9, 11, 10, 14].map(w => ({wch: w}));
+      ws["!merges"] = [{s: {r: 0, c: 0}, e: {r: 0, c: REP_HEAD.length - 1}}];
+      ws["!autofilter"] = {ref: XLSX.utils.encode_range({s: {r: 1, c: 0}, e: {r: rng.e.r, c: REP_HEAD.length - 1}})};
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Counselors");
+      XLSX.writeFile(wb, name + ".xlsx");
+    } else {
+      await loadLib("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+      await loadLib("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+      const A = t => String(t).replace(/\s*→\s*/g, " to ");          // the PDF font has no arrow
+      const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4", orientation: "landscape"}), W0 = doc.internal.pageSize.getWidth();
+      doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text("Counselor report: " + rep.per, W0 / 2, 28, {align: "center"});
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
+      doc.text(A("Ranked inside each peer group on Lead → Application %, then Lead → Admission %. Under " + MIN_LEADS + " leads: not ranked."), W0 / 2, 41, {align: "center"});
+      const head = REP_HEAD.slice(1), body = []; let g = null;
+      for (const x of rep.rows){
+        if (x.grp !== g){ g = x.grp; const gx = rep.rows.find(y => y.grp === g);
+          body.push([{content: A(g + (gx.gApp !== null ? "   ·   group L→App " + gx.gApp.toFixed(1) + "%" + (gx.gAdm !== null ? ", L→Adm " + gx.gAdm.toFixed(1) + "%" : "") : "")), colSpan: head.length, styles: {fillColor: [226, 232, 240], fontStyle: "bold", halign: "left"}}]); }
+        const c = repCells(x, true).slice(1); c.splice(8, 1); c.splice(10, 1); body.push(c);    // group % shown once in the group row
+      }
+      const H = head.filter((h, i) => i !== 8 && i !== 11).map(A);
+      doc.autoTable({startY: 50, head: [H], body, theme: "grid", margin: {left: 20, right: 20},
+        styles: {fontSize: 7.5, textColor: 0, lineColor: 170, lineWidth: 0.3, halign: "center", valign: "middle", cellPadding: 3},
+        columnStyles: {1: {halign: "left", cellWidth: 110}, 3: {halign: "left"}, 4: {halign: "left"}},
+        headStyles: {fillColor: [30, 41, 59], textColor: 255, fontStyle: "bold", fontSize: 7.5},
+        didDrawPage: () => { doc.setFontSize(7); doc.text("Page " + doc.internal.getNumberOfPages(), W0 - 24, doc.internal.pageSize.getHeight() - 10, {align: "right"}); }});
+      doc.save(name + ".pdf");
+    }
+  }catch(e){ alert("Couldn't make the report: " + e.message); }
+  finally{ btn.disabled = false; btn.textContent = was; }
+}
 
 /* Ordered lists used for ranks (same rules for this period and the previous one) */
 function orderedLists(d, sc, st){
@@ -1847,6 +1931,7 @@ function render(){
   };
 
   let head = [], rows = [], toRow, sortVals = {}, baseN = 0;
+  REPORT = null;
   const hlBase = hl[view === "people" ? "people" : view === "teams" ? "teams" : "coords"];
   const hlFn = x => !below && hlBase(x);                          // no highlighting inside a drill-down (every row belongs to the selection)
   const cLeadOf = c => cLead(c);
@@ -1878,6 +1963,7 @@ function render(){
     rows = L.people.filter(p => (!q || (p.name + " " + p.uid).toLowerCase().includes(q)) && bandOk(p.score) && actOk(isIdle(p) ? 1 : 0));
     baseN = rows.length;
     rows = rows.filter(p => showOk(p, pLead(p), pPeer(p), true, isIdle(p)));
+    REPORT = {people: rows.slice(), all: [...d.people.values()].filter(x => !x.isTL && x.active !== false), pLead, pPeer, pGroupKey, d, hasLeads: !!LT};
     sortVals = {name: p => p.name, hits: p => p.h.app + p.h.adm + p.h.post, conv: p => leadRate(pLead(p)), adm: p => { const t = pLead(p); return t && t.l ? t.a / t.l : -1; }};
     toRow = p => {
       const tag = p.post ? '<span class="simtag post">Post-adm</span>' : '<span class="simtag' + (p.sim ? " on" : "") + '">' + (p.sim ? "SIM" : "Normal") + '</span>';
@@ -1979,6 +2065,7 @@ function render(){
   }
   const noun = view === "people" ? "counselor" : view === "teams" ? "team" : "coordinator";
   const nHl = level ? rows.filter(hlFn).length : 0;
+  $("repBox").hidden = !REPORT;
   $("viewCount").textContent = (showF ? fmt(rows.length) + " of " + fmt(baseN) : fmt(rows.length)) + " " + noun + (rows.length === 1 && !showF ? "" : "s") +
     (showF ? " " + ({hits: "below peers on approved claims", app: "below peers on Lead → Application", adm: "below peers on Lead → Admission", idle: "idle 7 days"})[showF] : "") +
     (nHl ? ", " + fmt(nHl) + " highlighted" : "");
@@ -2078,6 +2165,8 @@ $("fCoord").addEventListener("change", () => { $("fTeam").value = ""; $("fPerson
 $("fPerson").addEventListener("change", () => { if ($("fPerson").value) view = "people"; pg = 1; jumpToHighlight = true; render(); });
 $("moreBtn").addEventListener("click", () => { const open = $("moreFilters").hidden; $("moreFilters").hidden = !open; $("moreBtn").setAttribute("aria-expanded", open ? "true" : "false"); });
 document.querySelectorAll("#modeBar button").forEach(b => b.addEventListener("click", () => { mode = b.dataset.mode; pg = 1; jumpToHighlight = true; render(); }));
+$("repXls").addEventListener("click", () => repDownload("xls"));
+$("repPdf").addEventListener("click", () => repDownload("pdf"));
 let qt; $("q").addEventListener("input", () => { clearTimeout(qt); qt = setTimeout(() => { pg = 1; render(); }, 200); });
 $("resetBtn").addEventListener("click", () => { ["fShow","fCoord","fTeam","fPerson","fSkill","fSim","fPeriod","fMonth","fBand","fAct","q","pFrom","pTo"].forEach(id => $(id).value = ""); $("pFromWrap").hidden = $("pToWrap").hidden = true; pg = 1; render(); });
 $("refreshBtn").addEventListener("click", () => load(false));
