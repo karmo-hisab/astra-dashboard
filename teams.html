@@ -1495,6 +1495,15 @@ let dataStamp = 0, lastAllRef = null;
    ranked inside the group on Lead → Application %, then Lead → Admission %, then leads. Ranks are among all peers in the group,
    not just the people shown. Fewer than MIN_LEADS leads: listed after the ranked ones, not ranked. */
 let REPORT = null;
+/* Team leader / coordinator of a counselor: from the claims teams, else from the roster (counselors with no claims in the period) */
+function whoOf(p, d){
+  const m = whoOf.m && whoOf.r === ROSTER ? whoOf.m : (whoOf.r = ROSTER, whoOf.m = new Map(ROSTER.map(x => [String(x.uid).trim(), x])));
+  const t = d.teams.get(p.teamUid), r = m.get(String(p.uid).trim());
+  let tl = t && !t.other && t.name ? t.name : "";
+  if (!tl && r){ const x = m.get(String(r.tlUid || "").trim()); tl = (x && x.name) || r.tlName || ""; }
+  const co = (d.coords.get(p.coordKey) || {}).name || (r && r.coord) || "";
+  return {tl: String(tl).replace(/\s*:\s*\d+\s*$/, ""), coord: co};
+}
 function counselorReport(){
   const R = REPORT; if (!R) return null;
   const rc = s => s && s.l ? s.c / s.l : 0, ra = s => s && s.l ? s.a / s.l : 0;
@@ -1508,10 +1517,10 @@ function counselorReport(){
   }
   const pct = (a, b) => b ? Math.round(1000 * a / b) / 10 : null;
   const rows = R.people.map(p => {
-    const s = R.pLead(p) || {l: 0, c: 0, a: 0}, g = R.pPeer(p), t = R.d.teams.get(p.teamUid), k = rank.get(p.uid);
+    const s = R.pLead(p) || {l: 0, c: 0, a: 0}, g = R.pPeer(p), w = whoOf(p, R.d), k = rank.get(p.uid);
     const typ = p.post ? "Post-adm" : p.sim ? "SIM" : "Normal";
     return {p, s, k, grp: (p.skill || "Other") + " · " + typ, skill: p.skill || "Other", typ,
-      tl: t && !t.other ? t.name : "", coord: (R.d.coords.get(p.coordKey) || {}).name || "",
+      tl: w.tl, coord: w.coord,
       appP: pct(s.c, s.l), admP: pct(s.a, s.l), gApp: g ? pct(g.c, g.l) : null, gAdm: g ? pct(g.a, g.l) : null,
       claims: p.h.app + p.h.adm + p.h.post, cRank: p.score === null || p.score === undefined ? "" : ord(p.groupRank) + " of " + p.groupSize};
   });
@@ -1538,10 +1547,10 @@ function counselorReport(){
 function loadLib(src){
   return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const e = document.createElement("script"); e.src = src; e.onload = ok; e.onerror = () => no(new Error("couldn't load " + src)); document.head.appendChild(e); });
 }
-const REP_HEAD = ["Peer group", "Rank in group (L→App)", "Counselor", "UID", "Team leader", "Coordinator", "Leads", "Applications", "L→App %", "Group L→App %", "Admissions", "L→Adm %", "Group L→Adm %", "Approved claims", "Claims rank in group", "Flag"];
+const REP_HEAD = ["Peer group", "Rank in group (L→App)", "Counselor", "UID", "Coordinator / Team leader", "Leads", "Applications (paid)", "L→App %", "Group L→App %", "Admissions", "L→Adm %", "Group L→Adm %", "Approved claims", "Claims rank in group", "Flag"];
 const repCells = (x, txt) => {
   const pc = v => v === null ? (txt ? "–" : "") : (txt ? v.toFixed(1) + "%" : v / 100);
-  return [x.grp, x.k ? (txt ? x.k.r + " of " + x.k.n : x.k.r) : (x.s.l ? "Under " + MIN_LEADS + " leads" : "No leads"), x.p.name, x.p.uid, x.tl, x.coord,
+  return [x.grp, x.k ? (txt ? x.k.r + " of " + x.k.n : x.k.r) : (x.s.l ? "Under " + MIN_LEADS + " leads" : "No leads"), x.p.name, x.p.uid, (x.coord || "–") + " / " + (x.tl || "–"),
     x.s.l, x.s.c, pc(x.appP), pc(x.gApp), x.s.a, pc(x.admP), pc(x.gAdm), x.claims, x.cRank, x.flag];
 };
 async function repDownload(kind){
@@ -1552,7 +1561,7 @@ async function repDownload(kind){
   try{
     if (kind === "xls"){
       await loadLib("https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js");     // SheetJS + cell colours
-      const aoa = [["Counselor report: " + rep.per + " · ranked inside each peer group on Lead → Application %, then Lead → Admission %. Under " + MIN_LEADS + " leads: not ranked."],
+      const aoa = [["Counselor report: " + rep.per + " · ranked inside each peer group on Lead → Application %, then Lead → Admission %. Under " + MIN_LEADS + " leads: not ranked. Leads / Applications (LPUNEST payment approved) / Admissions come from Meritto, for leads the counselor owns now; Approved claims come from the claims sheet."],
                    ["Red row = low performer (bottom 25% of the group on L→App, or below the group on both L→App and L→Adm). Red cell = below the group average. Low performers: " + rep.nLow + " of " + rep.rows.length + "."], REP_HEAD].concat(rep.rows.map(x => repCells(x, false)));
       const ws = XLSX.utils.aoa_to_sheet(aoa);
       const rng = XLSX.utils.decode_range(ws["!ref"]), H0 = 2, NC = REP_HEAD.length;
@@ -1563,15 +1572,15 @@ async function repDownload(kind){
       rep.rows.forEach((x, i) => {
         const r = H0 + 1 + i, red = {fgColor: {rgb: "F8D7D5"}}, soft = {fgColor: {rgb: "FDF0EF"}};
         for (let c = 0; c < NC; c++){
-          const o = cell(r, c); o.s = {border, alignment: {horizontal: c < 6 && c !== 1 || c === 15 ? "left" : "center"}};
-          if ([8, 9, 11, 12].includes(c) && o.t === "n") o.z = "0.0%";
+          const o = cell(r, c); o.s = {border, alignment: {horizontal: c < 5 && c !== 1 || c === 14 ? "left" : "center"}};
+          if ([7, 8, 10, 11].includes(c) && o.t === "n") o.z = "0.0%";
           if (x.low) o.s.fill = soft;
         }
         const bad = (c, on) => { if (on){ const o = cell(r, c); o.s.fill = red; o.s.font = {bold: true, color: {rgb: "B42318"}}; } };
-        bad(8, x.lowApp); bad(11, x.lowAdm); bad(13, x.lowClaims); bad(14, x.lowClaims); bad(1, x.bottom);
-        if (x.low){ cell(r, 2).s.font = {bold: true, color: {rgb: "B42318"}}; cell(r, 15).s.font = {bold: true, color: {rgb: "B42318"}}; }
+        bad(7, x.lowApp); bad(10, x.lowAdm); bad(12, x.lowClaims); bad(13, x.lowClaims); bad(1, x.bottom);
+        if (x.low){ cell(r, 2).s.font = {bold: true, color: {rgb: "B42318"}}; cell(r, 14).s.font = {bold: true, color: {rgb: "B42318"}}; }
       });
-      ws["!cols"] = [26, 12, 26, 9, 22, 22, 8, 11, 9, 11, 10, 9, 11, 10, 14, 46].map(w => ({wch: w}));
+      ws["!cols"] = [26, 12, 26, 9, 40, 8, 11, 9, 11, 10, 9, 11, 10, 14, 46].map(w => ({wch: w}));
       ws["!rows"] = [{hpt: 18}, {hpt: 16}, {hpt: 32}];
       ws["!merges"] = [{s: {r: 0, c: 0}, e: {r: 0, c: NC - 1}}, {s: {r: 1, c: 0}, e: {r: 1, c: NC - 1}}];
       ws["!autofilter"] = {ref: XLSX.utils.encode_range({s: {r: H0, c: 0}, e: {r: rng.e.r, c: NC - 1}})};
@@ -1585,7 +1594,7 @@ async function repDownload(kind){
       const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4", orientation: "landscape"}), W0 = doc.internal.pageSize.getWidth();
       doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text("Counselor report: " + rep.per, W0 / 2, 28, {align: "center"});
       doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
-      doc.text(A("Ranked inside each peer group on Lead → Application %, then Lead → Admission %. Under " + MIN_LEADS + " leads: not ranked."), W0 / 2, 41, {align: "center"});
+      doc.text(A("Ranked inside each peer group on Lead → Application %, then Lead → Admission %. Under " + MIN_LEADS + " leads: not ranked. Leads / Applications / Admissions: Meritto, leads the counselor owns now. Approved claims: the claims sheet."), W0 / 2, 41, {align: "center"});
       doc.setTextColor(180, 35, 24);
       doc.text(A("Red row = low performer (bottom 25% of the group on L→App, or below the group on both L→App and L→Adm) · red figure = below the group average · Low performers: " + rep.nLow + " of " + rep.rows.length), W0 / 2, 52, {align: "center"});
       doc.setTextColor(0, 0, 0);
@@ -1593,16 +1602,16 @@ async function repDownload(kind){
       for (const x of rep.rows){
         if (x.grp !== g){ g = x.grp; const gx = rep.rows.find(y => y.grp === g);
           body.push([{content: A(g + (gx.gApp !== null ? "   ·   group L→App " + gx.gApp.toFixed(1) + "%" + (gx.gAdm !== null ? ", L→Adm " + gx.gAdm.toFixed(1) + "%" : "") : "")), colSpan: head.length, styles: {fillColor: [226, 232, 240], fontStyle: "bold", halign: "left"}}]); }
-        const c = repCells(x, true).slice(1, -1); c.splice(8, 1); c.splice(10, 1); c._x = x; body.push(c);    // group % shown once in the group row; flag = colour
+        const c = repCells(x, true).slice(1, -1); c.splice(7, 1); c.splice(9, 1); c._x = x; body.push(c);    // group % shown once in the group row; flag = colour
       }
-      const H = head.slice(0, -1).filter((h, i) => i !== 8 && i !== 11).map(A);
+      const H = head.slice(0, -1).filter((h, i) => i !== 7 && i !== 10).map(A);
       doc.autoTable({startY: 60, head: [H], body,
         didParseCell: h => { if (h.section !== "body") return; const x = h.row.raw && h.row.raw._x; if (!x) return;
           const i = h.column.index, redTxt = () => { h.cell.styles.textColor = [180, 35, 24]; h.cell.styles.fontStyle = "bold"; };
           if (x.low) h.cell.styles.fillColor = [253, 232, 230];
-          if ((i === 7 && x.lowApp) || (i === 9 && x.lowAdm) || ((i === 10 || i === 11) && x.lowClaims) || (i === 0 && x.bottom) || (i === 1 && x.low)) redTxt(); }, theme: "grid", margin: {left: 20, right: 20},
+          if ((i === 6 && x.lowApp) || (i === 8 && x.lowAdm) || ((i === 9 || i === 10) && x.lowClaims) || (i === 0 && x.bottom) || (i === 1 && x.low)) redTxt(); }, theme: "grid", margin: {left: 20, right: 20},
         styles: {fontSize: 7.5, textColor: 0, lineColor: 170, lineWidth: 0.3, halign: "center", valign: "middle", cellPadding: 3},
-        columnStyles: {1: {halign: "left", cellWidth: 110}, 3: {halign: "left"}, 4: {halign: "left"}},
+        columnStyles: {1: {halign: "left", cellWidth: 110}, 3: {halign: "left", cellWidth: 150}},
         headStyles: {fillColor: [30, 41, 59], textColor: 255, fontStyle: "bold", fontSize: 7.5},
         didDrawPage: () => { doc.setFontSize(7); doc.text("Page " + doc.internal.getNumberOfPages(), W0 - 24, doc.internal.pageSize.getHeight() - 10, {align: "right"}); }});
       doc.save(name + ".pdf");
@@ -2018,7 +2027,7 @@ function render(){
         td("Rank", rankWithMove(p._rank, p.score, movement(prevPeople, p.uid, p._rank, p.score))) +
         td("Counselor", '<span class="who"><b>' + esc(p.name) + (lw ? '<span class="lowtag" title="' + esc(lw.flag.replace(/^LOW PERFORMER: /, "")) + '">Low performer</span>' : '') + (idle ? '<span class="idle" title="No claims in the last 7 days">Idle 7d</span>' : '') + '</b>' +
           '<small>' + skillShort(p.skill) + ' ' + tag + '</small>' +
-          '<small>UID ' + esc(p.uid) + ' · TL: ' + esc(t && !t.other ? t.name : "–") + '</small>' +
+          '<small>UID ' + esc(p.uid) + ' · TL: ' + esc(whoOf(p, d).tl || "–") + '</small>' +
           '<small>Coordinator: ' + esc((d.coords.get(p.coordKey) || {}).name || "–") + '</small></span>') +
         td("Approved claims", claimsCell(p, pos === null && !(p.zero && !p.noHits) ? "" : (pos || ""))) +
         td("Lead → Application", convCell(pLead(p), pPeer(p), "c", "peers")) +
