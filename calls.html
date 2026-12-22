@@ -1578,7 +1578,6 @@ const COLS = [
   {k: "people",      g: "base", t: "People"},
   {k: "total",       g: "call", t: "Assigned to counselor", gs: 1},
   {k: "connected",   g: "call", t: "Connected",            p: ["connected", "total"],   pt: "of assigned"},
-  {k: "cpd",         g: "call", t: "Connected / person / day"},
   {k: "wrap", pctSort: 1,        g: "wrap", t: "Wrap timeout",         p: ["wrap", "connected"],    pt: "of connected", lim: [5, 10], gs: 1},
   {k: "ring5", pctSort: 1,       g: "ring", t: "Ringing > 5 sec",      p: ["ring5", "total"],       pt: "of assigned",  lim: [10, 20], gs: 1},
   {k: "agentHangup", pctSort: 1, g: "cut",  t: "Cut by counselor",     p: ["agentHangup", "connected"], pt: "of connected", lim: [20, 30], gs: 1},
