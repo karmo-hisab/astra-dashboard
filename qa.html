@@ -1376,8 +1376,9 @@ function csBuild(){
   const ticked = [...document.querySelectorAll("#csAct input:checked")].map(x => Number(x.value)), acts = ticked.length ? ticked : null;
   const people = new Map();
   const fch = $("csCh").value, fpub = $("csPub").value, chOpts = new Map(), pubOpts = new Map();
-  for (const [k, l] of Object.entries(AU.leads)){
-    const [fb, team, on, , , , uid, reg] = l;
+  // Every audit row counts (a lead audited twice counts twice). AU.all = [leadKey, fb, team, on, uid, reg] per audit; older servers: latest per lead.
+  const SRC = Array.isArray(AU.all) ? AU.all : Object.entries(AU.leads).map(([k, l]) => [k, l[0], l[1], l[2], l[6], l[7]]);
+  for (const [k, fb, team, on, uid, reg] of SRC){
     const src = HIMAP ? (HIMAP.get(k) || {ch: "(Not found)", pub: "(Not found)"}) : null;
     if (fb < 0) continue;
     if (f.team !== "" && String(team) !== f.team) continue;
@@ -1430,7 +1431,7 @@ function csRender(){
   let h = '<thead><tr><th class="cn">Counsellor name</th><th>Coordinator</th><th>Action taken</th><th>Count of action taken</th></tr></thead><tbody>';
   if (!CS.grand) h += '<tr><td colspan="4">No audits for these dates.</td></tr>';
   for (const c of CS.list){
-    h += '<tr class="coord"><th colspan="4">' + esc(c.name) + ' · ' + fmt(c.people.length) + ' counselor' + (c.people.length === 1 ? "" : "s") + ' · ' + fmt(c.tot) + ' lead' + (c.tot === 1 ? "" : "s") + ' audited' + (CS.acts ? ' · ' + fmt(c.hit) + ' with the ticked actions (' + pct(c.hit, c.tot) + ')' : '') + '</th></tr>';
+    h += '<tr class="coord"><th colspan="4">' + esc(c.name) + ' · ' + fmt(c.people.length) + ' counselor' + (c.people.length === 1 ? "" : "s") + ' · ' + fmt(c.tot) + (Array.isArray(AU.all) ? ' audit' + (c.tot === 1 ? "" : "s") : ' lead' + (c.tot === 1 ? "" : "s") + ' audited') + (CS.acts ? ' · ' + fmt(c.hit) + ' with the ticked actions (' + pct(c.hit, c.tot) + ')' : '') + '</th></tr>';
     for (const p of c.people){
       const acts = ACT.filter(a => p.n.get(a.fb));
       acts.forEach((a, i) => {
