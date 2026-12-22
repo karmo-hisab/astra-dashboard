@@ -1435,7 +1435,7 @@ function sopOf(x, r, F, un){
   if (W1 < cov){ o.sop = FU_ST.before; return o; }
   // Each check gets its own result; the LATEST finished check is the status, the one before it is shown in small text.
   const res = [];
-  let conn = false, callEver = false, k = 0;
+  let conn = false, callEver = false, k = 0, noAns = 0;                // noAns: later checks in a row with calls, none answered
   for (let st = -PRE, en = W1; ; st = en + 1, en += REP, k++){
     const f = k === 0 ? or(-PRE, W1) : or(st, en);
     if (en >= L){                                                     // this check is still running
@@ -1448,10 +1448,15 @@ function sopOf(x, r, F, un){
     else if (st < cov) continue;
     else r1 = (f & 1) ? FU_ST.done : (f & 4) ? (callEver ? FU_ST.proc : FU_ST.inc) : FU_ST.pend;
     if (f & 1) callEver = true;
+    noAns = k > 0 && (f & 1) && !(f & 2) ? noAns + 1 : 0;
     // Non Responsive: never connected, and the calls in check NRC (check 2) were not answered either. Final.
-    if (k + 1 >= NRC && !conn && (f & 1)) r1 = FU_ST.nr;
+    let fin = false;
+    if (k + 1 >= NRC && !conn && (f & 1)){ r1 = FU_ST.nr; fin = true; }
+    // Stopped answering: answered before, but the calls in the last NRC later checks in a row were not answered.
+    // Not final: a later check with an answered call shows Follow Up Done again.
+    else if (conn && noAns >= NRC) r1 = FU_ST.nr;
     res.push(r1); o.checks = res.length;
-    if (r1 === FU_ST.nr || (paid !== null && paid <= en)) break;      // final: Non Responsive / applied
+    if (fin || (paid !== null && paid <= en)) break;                 // final: Non Responsive (never answered) / applied
   }
   if (res.length){ o.sop = res[res.length - 1]; o.prev = res.length > 1 ? res[res.length - 2] : ""; }
   return o;
@@ -1487,7 +1492,9 @@ function fuRulesHtml(){
     '<tr><td>' + tag("pend") + '</td><td><b>Nothing</b> in a check: no call, no note, no WhatsApp.' +
       '<br><small>Example: assigned Monday, nothing by Monday night → Pending on Tuesday. Or Done in check 1, then nothing on day ' + s2 + '–' + e2 + ' → Pending.</small></td></tr>' +
     '<tr><td>' + tag("nr") + '</td><td>Calls were made in <b>check ' + NRC + '</b> (day ' + s2 + '–' + e2 + '), and <b>no call was ever answered</b> from the day before assignment until the end of that check. It does not matter what happened in check 1. Final: no more checks.' +
-      '<br><small>Example: assigned Monday; calls on Tuesday and Wednesday not answered, no call answered at any time up to Thursday night → Non Responsive from Friday morning.</small></td></tr>' +
+      '<br><small>Example: assigned Monday; calls on Tuesday and Wednesday not answered, no call answered at any time up to Thursday night → Non Responsive from Friday morning.</small>' +
+      '<br><b>Also Non Responsive (stopped answering):</b> the student <b>answered earlier</b>, but in the <b>last ' + NRC + ' checks in a row</b> (after check 1) the counselor called and <b>no call was answered</b>. This one is not final: if a call is answered in a later check, it becomes Follow Up Done again. A check with no call at all is Pending (the counselor did not try), not Non Responsive.' +
+      '<br><small>Example: assigned 14 Dec, call answered on 14 Dec; calls on 16 Dec (check 2) and 19 Dec (check 3) not answered → Non Responsive from 21 Dec morning.</small></td></tr>' +
     '<tr><td>' + tag("nreq") + '</td><td>Lead stage (or sub stage) is <b>Not Interested</b>, <b>Not a Lead</b> or <b>Non Admission Query</b>, <b>and</b> there was at least <b>one connected call</b>. Final: no more checks. Without a connected call, the normal rules apply.</td></tr>' +
     '<tr><td>' + tag("proc") + '</td><td>In a later check there were <b>notes or WhatsApp but no call</b>, and an earlier check had a call (a call is not needed in every check).' +
       '<br><small>Example: connected call Monday, WhatsApp on Wednesday, no call → Follow Up In Progress.</small></td></tr>' +
@@ -1497,7 +1504,7 @@ function fuRulesHtml(){
     '<p class="frl">This is the follow-up status, not Meritto’s lead stage (the Lead stage column). If more than one applies: Not Required, Pending, Incomplete, Non Responsive, Follow Up In Progress, Done.</p>' +
     (!FU_EDIT ? '' : '<div class="fuedit" id="fuEdit"><b>Change the days and minutes</b> <small>(admins; applies to all leads, past ones too, within a few minutes)</small>' +
     '<div class="fuform">' + [["preDays", "Days before assignment counted", PRE], ["fuWin1", "Check 1: extra days after the assignment day", W1], ["fuRepeat", "Later checks every … days", REP],
-      ["nrChecks", "Non Responsive decided at check … (calls not answered, never connected)", NRC], ["waMin", "WhatsApp / note within … min of a not-connected call", WAM], ["recallMin", "Second call at least … min later", RCM]]
+      ["nrChecks", "Non Responsive: decided at check … if never answered; or after … checks in a row with unanswered calls", NRC], ["waMin", "WhatsApp / note within … min of a not-connected call", WAM], ["recallMin", "Second call at least … min later", RCM]]
       .map(([k, t, v]) => '<label>' + t + '<input type="number" min="0" step="1" name="' + k + '" value="' + v + '"></label>').join("") +
     '</div><button type="button" class="csvbtn" id="fuSave">Save</button> <span id="fuMsg" class="fumsg"></span></div>');
 }
