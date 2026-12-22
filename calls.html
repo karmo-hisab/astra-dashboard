@@ -1691,12 +1691,12 @@ function renderCampRep(){
   const someFilter = ["fCoord", "fTeam", "fPerson"].some(k => msVals(k).length) || !!$("fSim").value;
   for (const r of ADH.callCamp){
     if (!inP(r) || !msHas("fCamp", r[2])) continue;
-    const x = M.get(r[2]) || (M.set(r[2], {name: r[2], dial: 0, tried: 0, con: 0, talk: 0, u: new Set()}), M.get(r[2]));
+    const x = M.get(r[2]) || (M.set(r[2], {name: r[2] === "(none)" ? "(No campaign in file)" : r[2], dial: 0, tried: 0, con: 0, talk: 0, u: new Set()}), M.get(r[2]));
     x.dial += r[3];                           // every call dialled in the campaign (given to a counselor or not)
     if (!keep(String(r[1]))) continue;
     x.tried += r[3]; x.con += r[4]; x.talk += r[8] || 0; x.u.add(String(r[1])); all.add(String(r[1])); if (r[8]) hasTalk = true;
   }
-  const L = [...M.values()].filter(x => x.u.size).sort((a, b) => a.name.localeCompare(b.name));
+  const L = [...M.values()].filter(x => x.u.size || (!someFilter && x.dial)).sort((a, b) => a.name.localeCompare(b.name));
   if (!L.length){ CAMPREP = null; $("campPdf").hidden = true; $("campRep").innerHTML = '<p class="tip" style="margin:4px 0">' + (ADH.callCamp.length ? "No campaign calls for this period and these filters." : "The campaign report appears after a Call details file is uploaded here (⬆ Upload Call details).") + '</p>'; return; }
   const hh = s => { s = Math.round(s); return String(Math.floor(s / 3600)).padStart(2, "0") + ":" + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
   const T = L.reduce((a, x) => (a.dial += x.dial, a.tried += x.tried, a.con += x.con, a.talk += x.talk, a), {dial: 0, tried: 0, con: 0, talk: 0}), nT = all.size;
