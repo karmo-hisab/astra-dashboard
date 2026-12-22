@@ -287,7 +287,7 @@ document.addEventListener("click", function(e){ if (e.target.closest && e.target
 /* Calls Handling menu item: only the people in PREVIEW see it until it is approved for everyone (then set SHOW_ALL = true).
    The page itself also checks this on the data service, so hiding the link is only for tidiness. */
 (function(){
-  var SHOW_ALL = false, PREVIEW = ["rahul.22280@lpu.co.in"];
+  var SHOW_ALL = true, PREVIEW = ["rahul.22280@lpu.co.in"];
   var a = document.querySelector('#sidenav a[data-page="calls"]'); if (!a) return;
   a.hidden = !SHOW_ALL;
   if (SHOW_ALL) return;
