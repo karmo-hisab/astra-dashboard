@@ -1055,6 +1055,7 @@ table.qat td.col{font-weight:600;white-space:nowrap}
             <label><input type="checkbox" value="4"> Follow up Pending</label>
             <label><input type="checkbox" value="2"> Incomplete Follow up</label>
             <label><input type="checkbox" value="3"> Non Responsive Lead</label>
+            <label><input type="checkbox" value="5"> Language Query Not Forwarded</label>
             <label><input type="checkbox" value="0"> Follow Up Done</label>
             <label><input type="checkbox" value="1"> Follow Up Not Required</label>
             <button type="button" class="csvbtn" id="csActClear">Clear</button>
@@ -1360,7 +1361,8 @@ const ACT = [  // order and colours as in the auditors' report
   {fb: 1, label: "Follow Up Not Required", c: "g", def: "No follow-up needed.", ex: "No follow-up required as the applicant was either not interested, not eligible, or the concern was already resolved."},
   {fb: 4, label: "Follow up Pending", c: "r", def: "Required follow-up not conducted after discussion with applicant.", ex: "No follow-up activity was conducted after a meaningful discussion with the applicant."},
   {fb: 2, label: "Incomplete Follow up", c: "r", def: "Follow-up conducted but SOP guidelines were not fully followed.", ex: "Required attempts were not made, or multiple callbacks within a short interval (2-15 minutes) instead of following the prescribed follow-up schedule."},
-  {fb: 3, label: "Non Responsive Lead", c: "y", def: "Applicant did not respond despite policy-compliant outreach.", ex: "High intent lead outreach was completed as per SOP, but the applicant did not respond."}];
+  {fb: 3, label: "Non Responsive Lead", c: "y", def: "Applicant did not respond despite policy-compliant outreach.", ex: "High intent lead outreach was completed as per SOP, but the applicant did not respond."},
+  {fb: 5, label: "Language Query Not Forwarded", c: "r", def: "Applicant asked for another language, but the query was not forwarded to the language team.", ex: "Applicant wanted to talk in a regional language and the language form was not filled / the lead was not forwarded."}];
 const dayMs = v => v ? new Date(v + "T00:00:00").getTime() : null;
 const dTxt = ms => { const d = new Date(ms); return d.getDate() + " " + d.toLocaleString("en-GB", {month: "short"}); };
 let CS = null;
