@@ -996,6 +996,7 @@ table.lltab thead th{position:sticky;top:0;background:var(--line-2,#eef2f7);font
 table.lltab td.lid{font-family:ui-monospace,Consolas,monospace;font-size:12px;user-select:all;min-width:300px}
 table.lltab tr.nc td{background:rgba(220,38,38,.06)} .llcard .bad{color:#b91c1c;font-weight:700} .llcard .okc{color:#047857;font-weight:600}
 tr.noact td{color:#b91c1c}.noacttag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;color:#b91c1c;background:rgba(220,38,38,.1);vertical-align:middle}
+.pdsync{margin:-4px 0 10px;font-size:13px;color:var(--muted)}.pdsync b{color:var(--ink,inherit)}
 .pdoutbox{margin-top:14px;max-width:760px}
 table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:left}
 .pdtools{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;margin:4px 0 10px}
@@ -1134,6 +1135,7 @@ table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:lef
       <span class="cvctl"><button type="button" class="csvbtn" id="pdPdf">⬇ PDF</button><button type="button" class="csvbtn" id="pdXls">⬇ Excel</button></span>
     </div>
     <p class="cstitle" id="pdHead"></p>
+    <p class="pdsync" id="pdSync"></p>
     <div class="pdtools">
       <span class="tip" style="margin:0">Each column shows the <b>Total</b>. Click a column name (▸) to open it into <b>Own leads</b> and <b>Other leads</b>.</span>
       <span><button type="button" class="linkbtn" id="splitAll">Show Own / Other leads for all</button> · <button type="button" class="linkbtn" id="pdExpand">Expand all</button> · <button type="button" class="linkbtn" id="pdCollapse">Collapse all</button></span>
@@ -1363,6 +1365,15 @@ const saveOpen = () => { try { localStorage.setItem("hk_prod_open", JSON.stringi
 const openC = new Set(), openT = new Set();
 let SORT = {k: "name", dir: 1};
 
+/* our sync times (IST): every 2 hours at :15 from 6:15 AM to 10:15 PM, and 2:45 AM */
+function nextSync(){
+  const now = new Date(), cand = [[2, 45]].concat([6, 8, 10, 12, 14, 16, 18, 20, 22].map(h => [h, 15]));
+  for (let add = 0; add < 2; add++) for (const [h, m] of cand){
+    const d = new Date(now); d.setDate(d.getDate() + add); d.setHours(h, m, 0, 0);
+    if (d > now) return d.toLocaleString("en-GB", {day: add ? "numeric" : undefined, month: add ? "short" : undefined, hour: "numeric", minute: "2-digit", hour12: true}).replace(",", "");
+  }
+  return "–";
+}
 function period(){
   const p = $("fPeriod").value || "yday", now = new Date(), today = isoDay(now), y = isoDay(new Date(now - 864e5));
   if (p === "custom") return [$("pFrom").value || FIRST_DAY, $("pTo").value || $("pFrom").value || today];
@@ -1395,6 +1406,8 @@ async function load(isBackground){
     showNotice("", ""); $("accessNote").innerHTML = ""; $("pdMain").hidden = false;
     render();
     setUpdated("Activity synced up to " + (j.upto || "–"), false);
+    $("pdSync").innerHTML = '<b>Call log synced from Meritto (API):</b> ' + dLbl(j.first || FIRST_DAY) + ' → ' + esc(j.upto || "–") +
+      ' · next sync about ' + nextSync() + ' · each finished day is read again in full at night, so yesterday\'s numbers can rise slightly by the next morning.';
   }catch(e){
     setUpdated("Not updated", false);
     if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
