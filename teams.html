@@ -1508,8 +1508,12 @@ function counselorReport(){
   const R = REPORT; if (!R) return null;
   const rc = s => s && s.l ? s.c / s.l : 0, ra = s => s && s.l ? s.a / s.l : 0;
   const cmp = (a, b) => rc(b.s) - rc(a.s) || ra(b.s) - ra(a.s) || b.s.l - a.s.l;
+  const gk = x => x.isTL ? "TL|" + (x.skill || "") : R.pGroupKey(x);
+  const tlPeer = new Map();                                   // team leaders' peer group = team leaders of the same skill
+  for (const x of R.all) if (x.isTL){ const s = R.pLead(x); if (!s) continue; const g = tlPeer.get(gk(x)) || {l: 0, c: 0, a: 0, n: 0}; g.l += s.l; g.c += s.c; g.a += s.a; g.n++; tlPeer.set(gk(x), g); }
+  const peer = x => x.isTL ? tlPeer.get(gk(x)) || null : R.pPeer(x);
   const groups = new Map();
-  for (const x of R.all){ const s = R.pLead(x); if (!s || s.l < MIN_LEADS) continue; const k = R.pGroupKey(x); (groups.get(k) || (groups.set(k, []), groups.get(k))).push({uid: x.uid, s}); }
+  for (const x of R.all){ const s = R.pLead(x); if (!s || s.l < MIN_LEADS) continue; const k = gk(x); (groups.get(k) || (groups.set(k, []), groups.get(k))).push({uid: x.uid, s}); }
   const rank = new Map();
   for (const L of groups.values()){
     L.sort(cmp); let prev = null, pr = 0;
@@ -1517,15 +1521,15 @@ function counselorReport(){
   }
   const pct = (a, b) => b ? Math.round(1000 * a / b) / 10 : null;
   const rows = R.people.map(p => {
-    const s = R.pLead(p) || {l: 0, c: 0, a: 0}, g = R.pPeer(p), w = whoOf(p, R.d), k = rank.get(p.uid);
-    const typ = p.post ? "Post-adm" : p.sim ? "SIM" : "Normal";
+    const s = R.pLead(p) || {l: 0, c: 0, a: 0}, g = peer(p), w = p.isTL ? {tl: p.name, coord: whoOf(p, R.d).coord} : whoOf(p, R.d), k = rank.get(p.uid);
+    const typ = p.isTL ? "Team leaders" : p.post ? "Post-adm" : p.sim ? "SIM" : "Normal";
     return {p, s, k, grp: (p.skill || "Other") + " · " + typ, skill: p.skill || "Other", typ,
       tl: w.tl, coord: w.coord,
       appP: pct(s.c, s.l), admP: pct(s.a, s.l), gApp: g ? pct(g.c, g.l) : null, gAdm: g ? pct(g.a, g.l) : null,
       claims: p.h.app + p.h.adm + p.h.post, cRank: p.score === null || p.score === undefined ? "" : ord(p.groupRank) + " of " + p.groupSize};
   });
   // Below the peer group (same rule as the dashboard's red ▼): 20+ leads, and short of the group % by at least 10% of it (min 0.05 pts)
-  const below = (x, f) => { const g = R.pPeer(x.p), t = x.s; if (!g || g.n < 2 || !g.l || t.l < MIN_LEADS || (f === "a" && !(g.a > 0))) return false;
+  const below = (x, f) => { const g = peer(x.p), t = x.s; if (!g || g.n < 2 || !g.l || t.l < MIN_LEADS || (f === "a" && !(g.a > 0))) return false;
     const mine = t[f] / t.l * 100, grp = g[f] / g.l * 100; return grp - mine >= Math.max(0.05, 0.1 * grp); };
   rows.forEach(x => {
     x.lowApp = below(x, "c"); x.lowAdm = below(x, "a");
@@ -2015,7 +2019,10 @@ function render(){
     rows = L.people.filter(p => (!q || (p.name + " " + p.uid).toLowerCase().includes(q)) && bandOk(p.score) && actOk(isIdle(p) ? 1 : 0));
     baseN = rows.length;
     rows = rows.filter(p => showOk(p, pLead(p), pPeer(p), true, isIdle(p)));
-    REPORT = {people: rows.slice(), all: [...d.people.values()].filter(x => !x.isTL && x.active !== false), pLead, pPeer, pGroupKey, d, hasLeads: !!LT};
+    // team leaders are in the report too (ranked among team leaders of the same skill), in the same coordinator / TL scope
+    const tlRep = [...d.people.values()].filter(x => x.isTL && x.active !== false && (!scs.length || scs.includes(x.coordKey)) &&
+      (!sts.length || sts.includes(String(x.uid))) && (!sps.length || sps.includes(x.uid)) && (!q || (x.name + " " + x.uid).toLowerCase().includes(q)));
+    REPORT = {people: rows.concat(tlRep), all: [...d.people.values()].filter(x => x.active !== false), pLead, pPeer, pGroupKey, d, hasLeads: !!LT};
     const LOW = new Map(LT ? counselorReport().rows.filter(x => x.low).map(x => [x.p.uid, x]) : []);   // same rule as the report
     sortVals = {name: p => p.name, hits: p => p.h.app + p.h.adm + p.h.post, conv: p => leadRate(pLead(p)), adm: p => { const t = pLead(p); return t && t.l ? t.a / t.l : -1; }};
     toRow = p => {
