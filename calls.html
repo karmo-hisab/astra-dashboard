@@ -1700,9 +1700,9 @@ function renderCampRep(){
   const hh = s => { s = Math.round(s); return String(Math.floor(s / 3600)).padStart(2, "0") + ":" + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
   const T = L.reduce((a, x) => (a.dial += x.dial, a.tried += x.tried, a.con += x.con, a.talk += x.talk, a), {dial: 0, tried: 0, con: 0, talk: 0}), nT = all.size;
   const tt = x => hasTalk ? hh(x.talk) : "–", tc = x => hasTalk ? hh(x.con ? x.talk / x.con : 0) : "–", tpc = (x, n) => hasTalk ? hh(x.talk / (n || 1)) : "–";
-  const cells = (name, x, n) => [name, fmt(x.dial), fmt(x.tried), fmt(x.con), tt(x), tc(x), fmt(n), fmt(Math.round(x.tried / (n || 1))), fmt(Math.round(x.con / (n || 1))), tpc(x, n)];
-  const HEAD = ["Campaign Name", "Total Dialled", "Assigned to Counselor", "Connected", "Talktime", "Average Talktime Per Call", "No of Counselors", "Assigned Calls Per Counselor", "Connected Calls Per Counselor", "Average Talktime Per Counselor"];
-  const TIPS = {1: "Every call the dialler made in this campaign, whether or not it reached a counselor (whole campaign, not split by team)", 2: "Calls the dialler gave to a counselor (the applicant answered)", 6: "Talktime ÷ Connected calls"};
+  const cells = (name, x, n) => [name, fmt(x.dial), fmt(x.tried), fmt(x.con), x.dial ? (Math.round(1000 * x.con / x.dial) / 10).toFixed(1) + "%" : "–", tt(x), tc(x), fmt(n), fmt(Math.round(x.tried / (n || 1))), fmt(Math.round(x.con / (n || 1))), tpc(x, n)];
+  const HEAD = ["Campaign Name", "Total Dialled", "Assigned to Counselor", "Connected", "Connected %", "Talktime", "Average Talktime Per Call", "No of Counselors", "Assigned Calls Per Counselor", "Connected Calls Per Counselor", "Average Talktime Per Counselor"];
+  const TIPS = {1: "Every call the dialler made in this campaign, whether or not it reached a counselor (whole campaign, not split by team)", 2: "Calls the dialler gave to a counselor (the applicant answered)", 4: "Connected ÷ Total Dialled", 6: "Talktime ÷ Connected calls"};
   CAMPREP = {head: HEAD, rows: L.map(x => cells(x.name, x, x.u.size)), total: cells("Total", T, nT), period: [f, t]};
   const tr = c => '<tr><td class="nm">' + esc(c[0]) + '</td>' + c.slice(1).map(v => '<td>' + v + '</td>').join("") + '</tr>';
   $("campRep").innerHTML = '<table class="cst"><thead><tr>' + HEAD.map((h, i) => '<th' + (i ? '' : ' class="nm"') + (TIPS[i] ? ' title="' + TIPS[i] + '"' : '') + '>' + h + '</th>').join("") + '</tr></thead><tbody>' +
