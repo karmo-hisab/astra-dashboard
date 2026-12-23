@@ -985,6 +985,16 @@ table.pdt thead tr.sub th{font-size:10.5px}
 .pdhelp dl{display:grid;grid-template-columns:minmax(170px,230px) 1fr;gap:6px 16px;margin:10px 0 0;font-size:13px}
 .pdhelp dt{font-weight:700}.pdhelp dd{margin:0;color:var(--muted)}
 @media (max-width:720px){.pdhelp dl{grid-template-columns:1fr}.pdhelp dd{margin-bottom:6px}}
+table.pdt button.lk{font:inherit;font-weight:700;color:var(--accent,#2563eb);background:none;border:0;border-bottom:1px dashed currentColor;padding:0;cursor:pointer}
+.llbox{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:200;display:flex;align-items:flex-start;justify-content:center;padding:5vh 12px}
+.llbox[hidden]{display:none}
+.llcard{background:var(--card,#fff);color:var(--ink,inherit);border-radius:12px;max-width:1000px;width:100%;max-height:88vh;display:flex;flex-direction:column;padding:14px 16px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.llhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}.llhead h3{margin:0;font-size:16px}.llhead span{display:flex;gap:6px}
+.llwrap{overflow:auto;border:1px solid var(--line);border-radius:8px}
+table.lltab{border-collapse:collapse;width:100%;font-size:13px}table.lltab th,table.lltab td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+table.lltab thead th{position:sticky;top:0;background:var(--line-2,#eef2f7);font-weight:700}
+table.lltab td.lid{font-family:ui-monospace,Consolas,monospace;font-size:12px;user-select:all;min-width:300px}
+table.lltab tr.nc td{background:rgba(220,38,38,.06)} .llcard .bad{color:#b91c1c;font-weight:700} .llcard .okc{color:#047857;font-weight:600}
 .pdtools{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;margin:4px 0 10px}
 </style>
 </head>
@@ -1140,16 +1150,22 @@ table.pdt thead tr.sub th{font-size:10.5px}
         <dt>Follow-ups scheduled</dt><dd>Follow-ups the counselor created in Meritto.</dd>
         <dt>WhatsApp replies (own)</dt><dd>Replies from students on WhatsApp. A reply names no counselor, so it counts for the lead's current owner only. Loaded from 5 Dec onwards.</dd>
         <dt>Inbound missed (own)</dt><dd>Inbound calls that nobody picked up. Meritto doesn't record who missed them, so they count for the lead's current owner only.</dd>
+        <dt>Clicking a missed / reply number</dt><dd>Lists those leads: Lead ID, when the call was missed or the reply came, the owner, and the first call on that lead afterwards (by anyone; connected or not). Leads not called yet are shown in red first to act on. Excel download for calling.</dd>
         <dt>Team leader and coordinator rows</dt><dd>Add up their people. A lead worked on by two people counts once for each of them.</dd>
       </dl>
-      <p class="tip" style="margin:6px 0 0">From the Meritto activity log (history from 5 Dec 2026, synced every 2 hours). Only counts are shown; no lead or student details.</p>
+      <p class="tip" style="margin:6px 0 0">From the Meritto activity log (history from 5 Dec 2026, synced every 2 hours). No student details are shown; Lead IDs appear only in the missed-call and reply lists, for call backs.</p>
     </details>
   </section>
   </div>
 
+  <div class="llbox" id="llBox" hidden><div class="llcard" role="dialog" aria-modal="true" aria-labelledby="llTitle">
+    <div class="llhead"><h3 id="llTitle"></h3><span><button type="button" class="csvbtn" id="llXls">⬇ Excel</button><button type="button" class="csvbtn" id="llClose">✕ Close</button></span></div>
+    <div id="llBody"></div>
+  </div></div>
+
   <footer>
     <span><b>For LPU internal use only.</b></span>
-    <span>Only counts are shown. No lead or student details.</span>
+    <span>Lead IDs are shown only in the missed-call / reply lists, for call backs. No student details.</span>
   </footer>
 
 </div>
@@ -1429,8 +1445,14 @@ function fillSelect(id, entries, allText){
 }
 const parts = m => m.own ? ["o"] : OPEN.has(m.k) ? ["t", "o", "x"] : ["t"];
 const PART_T = {t: "Total", o: "Own leads", x: "Other leads"};
-function cells(a){
-  return MET.map(m => parts(m).map(p => '<td class="pm' + (p === "t" || m.own ? "" : " sub") + (p === parts(m)[0] ? " gs" : "") + '">' + show(m, mv(a, m, p)) + '</td>').join("")).join("");
+let LREG = [];                                   // rows whose Inbound missed / WhatsApp replies can be opened: their counselors' UIDs
+function cells(a, uids, label){
+  let ix = -1;
+  return MET.map(m => parts(m).map(p => { const v = mv(a, m, p);
+    let inner = show(m, v);
+    if (m.own && v > 0 && uids && uids.length){ if (ix < 0){ ix = LREG.length; LREG.push({uids, label}); }
+      inner = '<button type="button" class="lk" data-lk="' + ix + '|' + m.k + '" title="See these leads">' + inner + '</button>'; }
+    return '<td class="pm' + (p === "t" || m.own ? "" : " sub") + (p === parts(m)[0] ? " gs" : "") + '">' + inner + '</td>'; }).join("")).join("");
 }
 function render(){
   if (!PD) return;
@@ -1450,23 +1472,27 @@ function render(){
       return '<th class="srt' + (p === parts(m)[0] ? " gs" : "") + '" data-sort="' + (m.own ? m.k + "_o" : p === "t" ? m.k : m.k + "_" + p) + '" title="Sort by this column">' + (m.own ? "Own" : PART_T[p]) + arrow(m.own ? m.k + "_o" : p === "t" ? m.k : m.k + "_" + p) + '</th>'; }).join("")).join("") + '</tr></thead><tbody>';
   const ncol = 1 + MET.reduce((s, m) => s + parts(m).length, 0);
   if (!T.n) h += '<tr><td colspan="' + ncol + '">No activity for these filters and dates.</td></tr>';
-  const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p) + '</tr>';
+  LREG = [];
+  const ppl = list => list.map(p => p.uid);
+  const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p, [p.uid], p.name) + '</tr>';
   for (const c of VIEWD.list){
     const co = openC.has(c.name);
-    h += '<tr class="lv0 clk' + (co ? " open" : "") + '" data-c="' + esc(c.name) + '"><th class="cn"><span class="tw">▶</span>' + esc(teamName(c.name)) + '<small>Team total · ' + c.n + ' people · ' + c.tlList.length + ' team leader' + (c.tlList.length === 1 ? "" : "s") + '</small></th>' + cells(c) + '</tr>';
+    h += '<tr class="lv0 clk' + (co ? " open" : "") + '" data-c="' + esc(c.name) + '"><th class="cn"><span class="tw">▶</span>' + esc(teamName(c.name)) + '<small>Team total · ' + c.n + ' people · ' + c.tlList.length + ' team leader' + (c.tlList.length === 1 ? "" : "s") + '</small></th>' + cells(c, ppl([].concat(...c.tlList.map(g => g.people))), teamName(c.name)) + '</tr>';
     if (!co) continue;
     for (const g of c.tlList){
       const key = c.name + "|" + g.key, to = openT.has(key);
-      h += '<tr class="lv1 clk' + (to ? " open" : "") + '" data-t="' + esc(key) + '"><th class="cn"><span class="tw">▶</span>' + esc(g.name) + '<small>' + [g.uid, "Team leader's team · " + g.people.length + " " + (g.people.length === 1 ? "person" : "people")].filter(Boolean).join(" · ") + '</small></th>' + cells(g) + '</tr>';
+      h += '<tr class="lv1 clk' + (to ? " open" : "") + '" data-t="' + esc(key) + '"><th class="cn"><span class="tw">▶</span>' + esc(g.name) + '<small>' + [g.uid, "Team leader's team · " + g.people.length + " " + (g.people.length === 1 ? "person" : "people")].filter(Boolean).join(" · ") + '</small></th>' + cells(g, ppl(g.people), g.name + "'s team") + '</tr>';
       if (to) for (const p of g.people) h += person(p, 2);
     }
   }
-  if (T.n) h += '<tr class="gt"><th class="cn">Grand Total</th>' + cells(T) + '</tr>';
+  if (T.n) h += '<tr class="gt"><th class="cn">Grand Total</th>' + cells(T, [...VIEWD.people.keys()], "Everyone shown") + '</tr>';
   $("pdTable").innerHTML = h + '</tbody>';
   const g = $("pdTable").querySelector("thead tr.grp"); if (g){ const hh = g.getBoundingClientRect().height; $("pdTable").querySelectorAll("thead tr.sub th").forEach(x => x.style.top = hh + "px"); }
   $("splitAll").textContent = MET.every(m => m.own || OPEN.has(m.k)) ? "Hide Own / Other leads" : "Show Own / Other leads for all";
 }
 $("pdTable").addEventListener("click", e => {
+  const lk = e.target.closest("button.lk");
+  if (lk){ const [ix, k] = lk.dataset.lk.split("|"); openLeads(LREG[+ix], k); return; }
   const tg = e.target.closest("th[data-tog]");
   if (tg){ const k = tg.dataset.tog; OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); saveOpen(); render(); return; }
   const s = e.target.closest("th[data-sort]");
@@ -1485,6 +1511,48 @@ $("fPeriod").addEventListener("change", () => { const c = $("fPeriod").value ===
 ["pFrom", "pTo"].forEach(id => { $(id).min = FIRST_DAY; $(id).max = isoDay(new Date()); });
 $("resetBtn").addEventListener("click", () => { ["fCoord", "fTeam", "fPerson"].forEach(id => msSet(id, [])); $("fSim").value = ""; render(); });
 ["fCoord", "fTeam", "fPerson"].forEach(msEnhance);
+
+/* ---------- Lead list behind Inbound missed / WhatsApp replies ---------- */
+let LL = null;
+const tLbl = ms => ms ? new Date(ms).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true}).replace(",", "") : "";
+async function openLeads(reg, k){
+  if (!reg) return;
+  const kind = k === "reply" ? "reply" : "miss", title = (kind === "reply" ? "WhatsApp replies" : "Inbound calls missed") + " · " + reg.label + " · " + VIEWD.head;
+  $("llTitle").textContent = title; $("llBody").innerHTML = '<p class="tip">Loading…</p>'; $("llBox").hidden = false; $("llXls").disabled = true;
+  try{
+    const j = await api({what: "prodLeads", kind, uids: reg.uids, from: PD.from, to: PD.to});
+    if (!j.ok) throw new Error(j.message || j.error || "service error");
+    j.rows.sort((a, b) => (a[3] ? 1 : 0) - (b[3] ? 1 : 0) || b[1] - a[1]);     // not called yet first, then newest
+    LL = {kind, title, rows: j.rows};
+    const nm = u => u ? (W.has(u) ? W.get(u).name : "UID " + u) : "";
+    const notCalled = j.rows.filter(r => !r[3]).length;
+    let h = '<p class="tip" style="margin:0 0 8px">' + fmt(j.rows.length) + (kind === "reply" ? " replies" : " missed calls") + ' · <b class="bad">' + fmt(notCalled) + ' not called after</b> (shown first, in red) · then newest first. "Called after" = the first call on that lead afterwards, by anyone.</p>' +
+      '<div class="llwrap"><table class="lltab"><thead><tr><th>Lead ID</th><th>' + (kind === "reply" ? "Replied at" : "Missed at") + '</th><th>Owner</th><th>Called after</th></tr></thead><tbody>';
+    for (const r of j.rows){
+      const nx = r[3] ? tLbl(r[3]) + " · " + esc(nm(r[4])) + " · " + (r[5] ? '<span class="okc">connected</span>' : "not connected") : '<span class="bad">Not called yet</span>';
+      h += '<tr' + (r[3] ? "" : ' class="nc"') + '><td class="lid">' + (r[0] ? esc(r[0]) : '<span class="tip">ID loads tonight</span>') + '</td><td>' + tLbl(r[1]) + '</td><td>' + esc(nm(r[2])) + '</td><td>' + nx + '</td></tr>';
+    }
+    if (!j.rows.length) h += '<tr><td colspan="4">None.</td></tr>';
+    $("llBody").innerHTML = h + '</tbody></table></div>'; $("llXls").disabled = !j.rows.length;
+  }catch(e){
+    if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
+    $("llBody").innerHTML = '<div class="notice err">Couldn\'t load the leads. (' + esc(e.message) + ')</div>';
+  }
+}
+$("llClose").addEventListener("click", () => { $("llBox").hidden = true; });
+$("llBox").addEventListener("click", e => { if (e.target === $("llBox")) $("llBox").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("llBox").hidden = true; });
+$("llXls").addEventListener("click", async () => {
+  if (!LL || !LL.rows.length) return;
+  try{
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+    const nm = u => u ? (W.has(u) ? W.get(u).name : "UID " + u) : "";
+    const aoa = [[LL.title], [], ["Lead ID", LL.kind === "reply" ? "Replied at" : "Missed at", "Owner", "Called after (time)", "Called by", "Connected"]]
+      .concat(LL.rows.map(r => [r[0], tLbl(r[1]), nm(r[2]), r[3] ? tLbl(r[3]) : "Not called yet", nm(r[4]), r[3] ? (r[5] ? "Yes" : "No") : ""]));
+    const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{wch: 36}, {wch: 16}, {wch: 24}, {wch: 18}, {wch: 24}, {wch: 10}];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Leads"); XLSX.writeFile(wb, LL.title.replace(/[\\/:*?"<>|·]/g, "-").replace(/\s+/g, " ") + ".xlsx");
+  }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
+});
 
 /* Downloads: every row of the current view (teams, team leaders, people), all three parts of every metric */
 function rowsFlat(){
