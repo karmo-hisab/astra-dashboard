@@ -298,10 +298,10 @@ document.addEventListener("click", function(e){ if (e.target.closest && e.target
   }catch(e){}
 })();
 
-/* Productivity menu item: only the owner sees it for now (set SHOW_ALL = true to open it for everyone).
+/* Productivity menu item: open to everyone (23 Dec 2026). Set SHOW_ALL = false to show it only to the owner again.
    The data service checks this too, so hiding the link is only for tidiness. */
 (function(){
-  var SHOW_ALL = false;
+  var SHOW_ALL = true;
   var a = document.querySelector('#sidenav a[data-page="productivity"]'); if (!a) return;
   a.hidden = !SHOW_ALL;
   if (SHOW_ALL) return;
