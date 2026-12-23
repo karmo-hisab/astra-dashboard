@@ -980,6 +980,11 @@ table.pdt thead th.mh small{display:block;font-weight:500;opacity:.8;text-transf
 table.pdt td.pm.sub{color:var(--muted);font-size:12.5px}
 table.pdt thead tr.sub th{font-size:10.5px}
 .stats.pd7{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))!important}
+.pdhelp{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--card,transparent)}
+.pdhelp summary{cursor:pointer;font-weight:700}
+.pdhelp dl{display:grid;grid-template-columns:minmax(170px,230px) 1fr;gap:6px 16px;margin:10px 0 0;font-size:13px}
+.pdhelp dt{font-weight:700}.pdhelp dd{margin:0;color:var(--muted)}
+@media (max-width:720px){.pdhelp dl{grid-template-columns:1fr}.pdhelp dd{margin-bottom:6px}}
 .pdtools{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;margin:4px 0 10px}
 </style>
 </head>
@@ -1121,7 +1126,24 @@ table.pdt thead tr.sub th{font-size:10.5px}
       <span><button type="button" class="linkbtn" id="splitAll">Show Own / Other leads for all</button> · <button type="button" class="linkbtn" id="pdExpand">Expand all</button> · <button type="button" class="linkbtn" id="pdCollapse">Collapse all</button></span>
     </div>
     <div class="cvwrap cswrap"><table class="cvt cqt pdt" id="pdTable"></table></div>
-    <p class="tip" style="margin-top:10px">From the Meritto activity log (history from 5 Dec 2026, synced every 2 hours). <b>Own leads</b> = leads the counselor owns now; <b>Other leads</b> = everyone else's. A team leader's and a coordinator's rows add up their people, so a lead worked on by two people counts for both. <b>Leads engaged</b> = different leads the counselor called, noted, messaged or scheduled a follow-up for · <b>Two-way</b> = a connected call, or a WhatsApp reply from the student · <b>WhatsApp replies</b> and <b>Inbound missed</b> name no counselor in Meritto, so they count for the lead's owner only · automatic system messages are not counted. Only counts leave the data store; no lead or student details.</p>
+    <details class="pdhelp" open><summary>What each column means</summary>
+      <dl>
+        <dt>Total · Own leads · Other leads</dt><dd><b>Total</b> = all leads the counselor worked on. <b>Own leads</b> = leads they own in Meritto now. <b>Other leads</b> = leads owned by someone else (or unassigned). Total = Own + Other. If a lead moved owners, it counts for the owner it has today.</dd>
+        <dt>Leads engaged</dt><dd>Different leads the counselor did anything on: a call (connected or not), a note, a WhatsApp or a follow-up. Each lead once, however many times it was worked on.</dd>
+        <dt>Leads engaged two-way</dt><dd>Different leads where the student responded: a connected call (outbound picked up or inbound received) or a WhatsApp reply from the student (own leads only). Always less than or equal to Leads engaged.</dd>
+        <dt>Outbound calls</dt><dd>Every outbound call the counselor made, connected or not (Meritto "Outbound Call Initiated" + "Missed Call - Outbound"), in-app calls included.</dd>
+        <dt>Inbound received</dt><dd>Inbound calls the counselor picked up (Meritto "Inbound Success").</dd>
+        <dt>Connected calls</dt><dd>Outbound calls picked up + inbound calls received.</dd>
+        <dt>Talk time</dt><dd>Total duration of the connected calls (outbound and inbound), as Meritto records it.</dd>
+        <dt>Notes added</dt><dd>Remarks / notes the counselor added. Meritto saves one for most calls, so this usually follows the number of calls.</dd>
+        <dt>WhatsApp sent</dt><dd>WhatsApp messages the counselor sent from Meritto. Automatic and promotional messages (System Automation) are not counted.</dd>
+        <dt>Follow-ups scheduled</dt><dd>Follow-ups the counselor created in Meritto.</dd>
+        <dt>WhatsApp replies (own)</dt><dd>Replies from students on WhatsApp. A reply names no counselor, so it counts for the lead's current owner only. Loaded from 5 Dec onwards.</dd>
+        <dt>Inbound missed (own)</dt><dd>Inbound calls that nobody picked up. Meritto doesn't record who missed them, so they count for the lead's current owner only.</dd>
+        <dt>Team leader and coordinator rows</dt><dd>Add up their people. A lead worked on by two people counts once for each of them.</dd>
+      </dl>
+      <p class="tip" style="margin:6px 0 0">From the Meritto activity log (history from 5 Dec 2026, synced every 2 hours). Only counts are shown; no lead or student details.</p>
+    </details>
   </section>
   </div>
 
