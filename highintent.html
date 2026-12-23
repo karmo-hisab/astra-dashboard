@@ -1365,6 +1365,11 @@ function skillOf(program, discipline){
 }
 // Not assigned yet and registered in the last 24 hours: sent apart by the server (usually assigned the next morning)
 function prepFresh(data){ return data.fresh && data.fresh.length ? prepare(Object.assign({}, data, {rows: data.fresh})) : []; }
+/* Publishers kept off the High Intent page (Owner, 23 Dec 2026). Matched ignoring case, spaces and punctuation. */
+const HIDE_PUBS = ["Academy of Fashion and Art", "Swabhumi Fashion", "Edinbox"];
+const pubKey = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const HIDE_KEYS = HIDE_PUBS.map(pubKey);
+const hiddenPub = p => { const k = pubKey(p); return !!k && HIDE_KEYS.some(h => k.includes(h)); };
 function prepare(data){
   const F = {}; data.fields.forEach((f, i) => F[f] = i);
   const R = {}; (data.rosterFields || []).forEach((f, i) => R[f] = i);
@@ -1374,7 +1379,7 @@ function prepare(data){
   const D = data.dict;
   HAS_PAY = F.payUid !== undefined;
   const nameOf = u => !u || u === "UNASSIGNED" ? "Unassigned" : (who.get(u) ? who.get(u).name : "UID " + u);
-  return data.rows.map(r => {
+  return data.rows.filter(r => !hiddenPub(D.publisher[r[F.publisher]])).map(r => {
     // owner shown: the current owner, or (toggle) the owner when the application was paid
     const cur = String(r[F.uid] || ""), pay = HAS_PAY ? String(r[F.payUid] || "") : "";
     const moved = !!pay && pay !== cur, uid = CREDIT === "pay" && pay ? pay : cur, other = moved ? (uid === pay ? cur : pay) : "";
