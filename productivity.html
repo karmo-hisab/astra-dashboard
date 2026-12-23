@@ -995,6 +995,8 @@ table.lltab{border-collapse:collapse;width:100%;font-size:13px}table.lltab th,ta
 table.lltab thead th{position:sticky;top:0;background:var(--line-2,#eef2f7);font-weight:700}
 table.lltab td.lid{font-family:ui-monospace,Consolas,monospace;font-size:12px;user-select:all;min-width:300px}
 table.lltab tr.nc td{background:rgba(220,38,38,.06)} .llcard .bad{color:#b91c1c;font-weight:700} .llcard .okc{color:#047857;font-weight:600}
+.pdoutbox{margin-top:14px;max-width:760px}
+table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:left}
 .pdtools{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;margin:4px 0 10px}
 </style>
 </head>
@@ -1136,6 +1138,7 @@ table.lltab tr.nc td{background:rgba(220,38,38,.06)} .llcard .bad{color:#b91c1c;
       <span><button type="button" class="linkbtn" id="splitAll">Show Own / Other leads for all</button> · <button type="button" class="linkbtn" id="pdExpand">Expand all</button> · <button type="button" class="linkbtn" id="pdCollapse">Collapse all</button></span>
     </div>
     <div class="cvwrap cswrap"><table class="cvt cqt pdt" id="pdTable"></table></div>
+    <div class="pdoutbox" id="pdOut"></div>
     <details class="pdhelp" open><summary>What each column means</summary>
       <dl>
         <dt>Total · Own leads · Other leads</dt><dd><b>Total</b> = all leads the counselor worked on. <b>Own leads</b> = leads they own in Meritto now. <b>Other leads</b> = leads owned by someone else (or unassigned). Total = Own + Other. If a lead moved owners, it counts for the owner it has today.</dd>
@@ -1151,6 +1154,7 @@ table.lltab tr.nc td{background:rgba(220,38,38,.06)} .llcard .bad{color:#b91c1c;
         <dt>WhatsApp replies (own)</dt><dd>Replies from students on WhatsApp. A reply names no counselor, so it counts for the lead's current owner only. Loaded from 5 Dec onwards.</dd>
         <dt>Inbound missed (own)</dt><dd>Inbound calls that nobody picked up. Meritto doesn't record who missed them, so they count for the lead's current owner only.</dd>
         <dt>Clicking a missed / reply number</dt><dd>Lists those leads: Lead ID, when the call was missed or the reply came, the owner, and the first call on that lead afterwards (by anyone; connected or not). Leads not called yet are shown in red first to act on. Excel download for calling.</dd>
+        <dt>Leads not owned by the telephonic team</dt><dd>WhatsApp replies and missed inbound calls on <b>unassigned</b> leads, or on leads owned by people <b>outside the telephonic team structure</b>. They belong to no counselor above, so they are shown apart (all teams, whatever the filters); click a number for the leads.</dd>
         <dt>Team leader and coordinator rows</dt><dd>Add up their people. A lead worked on by two people counts once for each of them.</dd>
       </dl>
       <p class="tip" style="margin:6px 0 0">From the Meritto activity log (history from 5 Dec 2026, synced every 2 hours). No student details are shown; Lead IDs appear only in the missed-call and reply lists, for call backs.</p>
@@ -1406,8 +1410,15 @@ const show = (m, v) => v === null || v === undefined ? "–" : m.time ? hm(v) : 
 function build(){
   const F = {}; PD.fields.forEach((f, i) => F[f] = i);
   const people = new Map(), opt = {c: new Map(), t: new Map(), p: new Map()};
+  const OUT = {un: {miss: 0, reply: 0, uids: ["UNASSIGNED"]}, oth: {miss: 0, reply: 0, uids: []}};
   for (const r of PD.rows){
-    const uid = String(r[0]); if (!W.has(uid)) continue;            // only people in the telephonic team structure
+    const uid = String(r[0]);
+    if (!W.has(uid)){                                                 // leads not owned by the telephonic team: replies / missed calls apart
+      const o = uid === "UNASSIGNED" ? OUT.un : OUT.oth;
+      o.miss += r[F.miss_o] || 0; o.reply += r[F.reply_o] || 0;
+      if (o === OUT.oth && /^\d+$/.test(uid) && ((r[F.miss_o] || 0) + (r[F.reply_o] || 0)) > 0) o.uids.push(uid);
+      continue;
+    }
     const w = who(uid), c = w.coord || "(Not in team structure)";
     const a = blank(); a.n = 1;
     for (const m of MET){
@@ -1437,7 +1448,7 @@ function build(){
   const list = [...cm.values()].sort(cmp);
   for (const c of list){ c.tlList = [...c.tl.values()].sort(cmp); for (const g of c.tlList) g.people.sort(cmp); }
   const [f, t] = [PD.from, PD.to];
-  return {T, list, opt, people, head: (f === t ? dLbl(f) : dLbl(f) + " to " + dLbl(t))};
+  return {T, list, opt, people, OUT, head: (f === t ? dLbl(f) : dLbl(f) + " to " + dLbl(t))};
 }
 function fillSelect(id, entries, allText){
   const s = $(id), keep = new Set(msVals(id));
@@ -1487,9 +1498,16 @@ function render(){
   }
   if (T.n) h += '<tr class="gt"><th class="cn">Grand Total</th>' + cells(T, [...VIEWD.people.keys()], "Everyone shown") + '</tr>';
   $("pdTable").innerHTML = h + '</tbody>';
+  // replies and missed calls on leads the telephonic team doesn't own (whatever the team filters)
+  const O = VIEWD.OUT, lk = (o, k, label) => { const v = o[k]; if (!v) return "0"; const ix = LREG.length; LREG.push({uids: o.uids, label});
+    return '<button type="button" class="lk" data-lk="' + ix + '|' + k + '" title="See these leads">' + fmt(v) + '</button>'; };
+  $("pdOut").innerHTML = '<table class="cvt pdt pdout"><thead><tr><th class="cn">Leads not owned by the telephonic team</th><th>WhatsApp replies</th><th>Inbound missed</th></tr></thead><tbody>' +
+    '<tr><th class="cn">Unassigned leads<small>no owner in Meritto (or a lead older than the session)</small></th><td>' + lk(O.un, "reply", "Unassigned leads") + '</td><td>' + lk(O.un, "miss", "Unassigned leads") + '</td></tr>' +
+    '<tr><th class="cn">Owned by others<small>' + fmt(O.oth.uids.length) + ' owners outside the telephonic team structure</small></th><td>' + lk(O.oth, "reply", "Leads owned outside the telephonic team") + '</td><td>' + lk(O.oth, "miss", "Leads owned outside the telephonic team") + '</td></tr></tbody></table>';
   const g = $("pdTable").querySelector("thead tr.grp"); if (g){ const hh = g.getBoundingClientRect().height; $("pdTable").querySelectorAll("thead tr.sub th").forEach(x => x.style.top = hh + "px"); }
   $("splitAll").textContent = MET.every(m => m.own || OPEN.has(m.k)) ? "Hide Own / Other leads" : "Show Own / Other leads for all";
 }
+$("pdOut").addEventListener("click", e => { const lk = e.target.closest("button.lk"); if (lk){ const [ix, k] = lk.dataset.lk.split("|"); openLeads(LREG[+ix], k); } });
 $("pdTable").addEventListener("click", e => {
   const lk = e.target.closest("button.lk");
   if (lk){ const [ix, k] = lk.dataset.lk.split("|"); openLeads(LREG[+ix], k); return; }
@@ -1524,7 +1542,7 @@ async function openLeads(reg, k){
     if (!j.ok) throw new Error(j.message || j.error || "service error");
     j.rows.sort((a, b) => (a[3] ? 1 : 0) - (b[3] ? 1 : 0) || b[1] - a[1]);     // not called yet first, then newest
     LL = {kind, title, rows: j.rows};
-    const nm = u => u ? (W.has(u) ? W.get(u).name : "UID " + u) : "";
+    const nm = u => u === "UNASSIGNED" ? "Unassigned" : u ? (W.has(u) ? W.get(u).name : "UID " + u) : "(no counselor named)";
     const notCalled = j.rows.filter(r => !r[3]).length;
     let h = '<p class="tip" style="margin:0 0 8px">' + fmt(j.rows.length) + (kind === "reply" ? " replies" : " missed calls") + ' · <b class="bad">' + fmt(notCalled) + ' not called after</b> (shown first, in red) · then newest first. "Called after" = the first call on that lead afterwards, by anyone.</p>' +
       '<div class="llwrap"><table class="lltab"><thead><tr><th>Lead ID</th><th>' + (kind === "reply" ? "Replied at" : "Missed at") + '</th><th>Owner</th><th>Called after</th></tr></thead><tbody>';
@@ -1546,7 +1564,7 @@ $("llXls").addEventListener("click", async () => {
   if (!LL || !LL.rows.length) return;
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
-    const nm = u => u ? (W.has(u) ? W.get(u).name : "UID " + u) : "";
+    const nm = u => u === "UNASSIGNED" ? "Unassigned" : u ? (W.has(u) ? W.get(u).name : "UID " + u) : "(no counselor named)";
     const aoa = [[LL.title], [], ["Lead ID", LL.kind === "reply" ? "Replied at" : "Missed at", "Owner", "Called after (time)", "Called by", "Connected"]]
       .concat(LL.rows.map(r => [r[0], tLbl(r[1]), nm(r[2]), r[3] ? tLbl(r[3]) : "Not called yet", nm(r[4]), r[3] ? (r[5] ? "Yes" : "No") : ""]));
     const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{wch: 36}, {wch: 16}, {wch: 24}, {wch: 18}, {wch: 24}, {wch: 10}];
