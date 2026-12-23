@@ -995,6 +995,7 @@ table.lltab{border-collapse:collapse;width:100%;font-size:13px}table.lltab th,ta
 table.lltab thead th{position:sticky;top:0;background:var(--line-2,#eef2f7);font-weight:700}
 table.lltab td.lid{font-family:ui-monospace,Consolas,monospace;font-size:12px;user-select:all;min-width:300px}
 table.lltab tr.nc td{background:rgba(220,38,38,.06)} .llcard .bad{color:#b91c1c;font-weight:700} .llcard .okc{color:#047857;font-weight:600}
+tr.noact td{color:#b91c1c}.noacttag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;color:#b91c1c;background:rgba(220,38,38,.1);vertical-align:middle}
 .pdoutbox{margin-top:14px;max-width:760px}
 table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:left}
 .pdtools{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;margin:4px 0 10px}
@@ -1155,6 +1156,7 @@ table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:lef
         <dt>Inbound missed (own)</dt><dd>Inbound calls that nobody picked up. Meritto doesn't record who missed them, so they count for the lead's current owner only.</dd>
         <dt>Clicking a missed / reply number</dt><dd>Lists those leads: Lead ID, when the call was missed or the reply came, the owner, and the first call on that lead afterwards (by anyone; connected or not). Leads not called yet are shown in red first to act on. Excel download for calling.</dd>
         <dt>Leads not owned by the telephonic team</dt><dd>WhatsApp replies and missed inbound calls on <b>unassigned</b> leads, or on leads owned by people <b>outside the telephonic team structure</b>. They belong to no counselor above, so they are shown apart (all teams, whatever the filters); click a number for the leads.</dd>
+        <dt>No activity</dt><dd>Everyone in the team structure is listed. A counselor with nothing in Meritto for these dates shows 0s and a red "No activity" tag (on leave, not logged in, or calling outside Meritto).</dd>
         <dt>Team leader and coordinator rows</dt><dd>Add up their people. A lead worked on by two people counts once for each of them.</dd>
       </dl>
       <p class="tip" style="margin:6px 0 0">From the Meritto activity log (history from 5 Dec 2026, synced every 2 hours). No student details are shown; Lead IDs appear only in the missed-call and reply lists, for call backs.</p>
@@ -1410,6 +1412,7 @@ const show = (m, v) => v === null || v === undefined ? "–" : m.time ? hm(v) : 
 function build(){
   const F = {}; PD.fields.forEach((f, i) => F[f] = i);
   const people = new Map(), opt = {c: new Map(), t: new Map(), p: new Map()};
+  const seen = new Set();
   const OUT = {un: {miss: 0, reply: 0, uids: ["UNASSIGNED"]}, oth: {miss: 0, reply: 0, uids: []}};
   for (const r of PD.rows){
     const uid = String(r[0]);
@@ -1419,19 +1422,25 @@ function build(){
       if (o === OUT.oth && /^\d+$/.test(uid) && ((r[F.miss_o] || 0) + (r[F.reply_o] || 0)) > 0) o.uids.push(uid);
       continue;
     }
-    const w = who(uid), c = w.coord || "(Not in team structure)";
     const a = blank(); a.n = 1;
     for (const m of MET){
       if (m.own){ a[m.k + "_o"] = r[F[m.k + "_o"]] || 0; a[m.k] = a[m.k + "_o"]; }
       else { a[m.k] = r[F[m.k]] || 0; a[m.k + "_o"] = r[F[m.k + "_o"]] || 0; }
     }
+    take(uid, a);
+  }
+  // everyone in the team structure (counselors and team leaders) is listed, with 0s when Meritto has no activity for them
+  for (const [uid, w] of W) if (!w.isCo && !seen.has(uid)){ const a = blank(); a.n = 1; a.none = true; take(uid, a); }
+  function take(uid, a){
+    seen.add(uid);
+    const w = who(uid), c = w.coord || "(Not in team structure)";
     opt.c.set(c, (opt.c.get(c) || 0) + 1);
-    if (!msHas("fCoord", c)) continue;
+    if (!msHas("fCoord", c)) return;
     opt.t.set(w.tl, (opt.t.get(w.tl) || 0) + 1);
-    if (!msHas("fTeam", w.tl)) continue;
-    const st = w.sim === null ? "" : w.sim ? "SIM" : "Normal"; if ($("fSim").value && st !== $("fSim").value) continue;
+    if (!msHas("fTeam", w.tl)) return;
+    const st = w.sim === null ? "" : w.sim ? "SIM" : "Normal"; if ($("fSim").value && st !== $("fSim").value) return;
     opt.p.set(uid, w.name + " (" + uid + ")");
-    if (!msHas("fPerson", uid)) continue;
+    if (!msHas("fPerson", uid)) return;
     people.set(uid, Object.assign(a, {uid, name: w.name, coord: c, w}));
   }
   const T = blank(), cm = new Map();
@@ -1485,7 +1494,7 @@ function render(){
   if (!T.n) h += '<tr><td colspan="' + ncol + '">No activity for these filters and dates.</td></tr>';
   LREG = [];
   const ppl = list => list.map(p => p.uid);
-  const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p, [p.uid], p.name) + '</tr>';
+  const person = (p, lv) => '<tr class="lv' + lv + (p.none ? " noact" : "") + '"><th class="cn">' + esc(p.name) + (p.none ? '<span class="noacttag">No activity</span>' : '') + '<small>' + [p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p, [p.uid], p.name) + '</tr>';
   for (const c of VIEWD.list){
     const co = openC.has(c.name);
     h += '<tr class="lv0 clk' + (co ? " open" : "") + '" data-c="' + esc(c.name) + '"><th class="cn"><span class="tw">▶</span>' + esc(teamName(c.name)) + '<small>Team total · ' + c.n + ' people · ' + c.tlList.length + ' team leader' + (c.tlList.length === 1 ? "" : "s") + '</small></th>' + cells(c, ppl([].concat(...c.tlList.map(g => g.people))), teamName(c.name)) + '</tr>';
