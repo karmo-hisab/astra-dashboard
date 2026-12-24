@@ -865,7 +865,7 @@ td{border-color:var(--line-2)}
       </ul>
       <p><b>Show → Below peers</b> keeps only people behind their own peer group on at least one of: hits rank below median (or no hits while peers have some), or L→App or L→Adm % below the peer average (more than 10% of the average below, with at least 20 leads). Coordinators are checked on conversion against the whole division. <b>Show → Idle 7 days</b> lists those with no claims in the last 7 days.</p>
       <p><b>Low performer</b> (red row and tag, also in the Counselor report): in the bottom 25% of their peer group on Lead → Application % (groups of 4 or more, 20+ leads), or below the group average on both Lead → Application and Lead → Admission. Counselors with fewer than 20 leads are never marked.</p>
-      <p><b>Lead → Application / Lead → Admission:</b> leads are credited to the <b>current lead owner</b>. A lead whose <b>application was paid while another counselor owned it</b> is left out of <b>both</b> the leads and the applications of the current owner. Example: 100 leads and 10 applications, 2 of them paid while the lead was still with someone else → 8 ÷ 98 = 8.2%. Outreach (N) applications are not counted.</p>
+      <p><b>Lead → Application / Lead → Admission:</b> a lead whose application is <b>paid</b> counts (lead and application) for the counselor who <b>owned it at the time of payment</b>, even if it was moved to someone else afterwards. Leads not yet paid count for their <b>current owner</b>. Example: Muskan converts a lead and the lead is then moved to another counselor → the application stays with Muskan. The owner at payment is known from 14 Nov 2026 (earlier payments: from the "Who is the Lead Owner?" answer in approved Arrow claims); otherwise the current owner. Outreach (N) applications are not counted. <b>Approved claims (hits)</b> are shown separately and don't change this.</p>
       <p>Colours show where someone stands in their peer group, by approved claims:</p>
       <p class="bands"><span class="bandtag ok">Top quarter</span><span class="bandtag okl">Above the middle</span><span class="bandtag wait">Below the middle</span><span class="bandtag bad">Needs attention (bottom quarter)</span></p>
     </div>
@@ -1565,7 +1565,7 @@ async function repDownload(kind){
   try{
     if (kind === "xls"){
       await loadLib("https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js");     // SheetJS + cell colours
-      const aoa = [["Counselor report: " + rep.per + " · ranked inside each peer group on Lead → Application %, then Lead → Admission %. Under " + MIN_LEADS + " leads: not ranked. Leads / Applications (LPUNEST payment approved) / Admissions come from Meritto, for leads the counselor owns now; Approved claims come from the claims sheet."],
+      const aoa = [["Counselor report: " + rep.per + " · ranked inside each peer group on Lead → Application %, then Lead → Admission %. Under " + MIN_LEADS + " leads: not ranked. Leads / Applications (LPUNEST payment approved) / Admissions come from Meritto: a paid lead counts for its owner at the time of payment, other leads for the current owner; Approved claims come from the claims sheet."],
                    ["Red row = low performer (bottom 25% of the group on L→App, or below the group on both L→App and L→Adm). Red cell = below the group average. Low performers: " + rep.nLow + " of " + rep.rows.length + "."], REP_HEAD].concat(rep.rows.map(x => repCells(x, false)));
       const ws = XLSX.utils.aoa_to_sheet(aoa);
       const rng = XLSX.utils.decode_range(ws["!ref"]), H0 = 2, NC = REP_HEAD.length;
@@ -1598,7 +1598,7 @@ async function repDownload(kind){
       const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4", orientation: "landscape"}), W0 = doc.internal.pageSize.getWidth();
       doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text("Counselor report: " + rep.per, W0 / 2, 28, {align: "center"});
       doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
-      doc.text(A("Ranked inside each peer group on Lead → Application %, then Lead → Admission %. Under " + MIN_LEADS + " leads: not ranked. Leads / Applications / Admissions: Meritto, leads the counselor owns now. Approved claims: the claims sheet."), W0 / 2, 41, {align: "center"});
+      doc.text(A("Ranked inside each peer group on Lead → Application %, then Lead → Admission %. Under " + MIN_LEADS + " leads: not ranked. Leads / Applications / Admissions: Meritto, a paid lead counts for its owner at payment, others for the current owner. Approved claims: the claims sheet."), W0 / 2, 41, {align: "center"});
       doc.setTextColor(180, 35, 24);
       doc.text(A("Red row = low performer (bottom 25% of the group on L→App, or below the group on both L→App and L→Adm) · red figure = below the group average · Low performers: " + rep.nLow + " of " + rep.rows.length), W0 / 2, 52, {align: "center"});
       doc.setTextColor(0, 0, 0);
@@ -1645,7 +1645,7 @@ function periodText(){
   return ({week: "this week", month: "this month", "30d": "last 30 days"})[v] || "session 2027";
 }
 /* Credit applications to: "cur" = current lead owner, "pay" = owner before the LPUNEST payment */
-let CREDIT = "cur";   // always the current owner (19 Dec 2026); leads paid under another owner are left out of the current owner's counts (server)
+let CREDIT = "pay";   // owner at payment (24 Dec 2026): a paid lead (and its application) counts for whoever owned it when it was paid; other leads: current owner
 const hasPayBasis = () => !!(LEADS && LEADS.some(r => r.b === 1));
 function leadTotals(from, to){
   const m = new Map();
