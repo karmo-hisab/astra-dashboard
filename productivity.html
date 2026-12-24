@@ -1156,7 +1156,7 @@ table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:lef
         <dt>Follow-ups scheduled</dt><dd>Follow-ups the counselor created in Meritto.</dd>
         <dt>WhatsApp replies (own)</dt><dd>Replies from students on WhatsApp. A reply names no counselor, so it counts for the lead's current owner only. Loaded from 5 Dec onwards.</dd>
         <dt>Inbound missed (own)</dt><dd>Inbound calls that nobody picked up. Meritto doesn't record who missed them, so they count for the lead's current owner only.</dd>
-        <dt>Clicking a missed / reply number</dt><dd>Lists those leads: Lead ID, when the call was missed or the reply came, the owner, and the first call on that lead afterwards (by anyone; connected or not). Leads not called yet are shown in red first to act on. Excel download for calling.</dd>
+        <dt>Clicking a missed / reply number</dt><dd>Lists those leads: Lead ID, when the call was missed or the reply came, the owner, and the first follow-up on that lead afterwards, by anyone: a call (connected or not), a WhatsApp message or a note by a counselor. Messages sent by system automation don't count. Leads not followed up yet are shown in red first to act on. Excel download for calling.</dd>
         <dt>Leads not owned by the telephonic team</dt><dd>WhatsApp replies and missed inbound calls on <b>unassigned</b> leads, or on leads owned by people <b>outside the telephonic team structure</b>. They belong to no counselor above, so they are shown apart (all teams, whatever the filters); click a number for the leads.</dd>
         <dt>No activity</dt><dd>Everyone in the team structure is listed. A counselor with nothing in Meritto for these dates shows 0s and a red "No activity" tag (on leave, not logged in, or calling outside Meritto).</dd>
         <dt>Team leader and coordinator rows</dt><dd>Add up their people. A lead worked on by two people counts once for each of them.</dd>
@@ -1554,6 +1554,8 @@ $("resetBtn").addEventListener("click", () => { ["fCoord", "fTeam", "fPerson"].f
 
 /* ---------- Lead list behind Inbound missed / WhatsApp replies ---------- */
 let LL = null;
+const FU_TXT = r => ({con: "Call - connected", call: "Call - not connected", wa: "WhatsApp", note: "Note"})[r[6] || (r[5] ? "con" : "call")];
+const FU_HTML = r => { const t = r[6] || (r[5] ? "con" : "call"); return t === "con" ? '<span class="okc">call · connected</span>' : t === "call" ? "call · not connected" : t === "wa" ? '<span class="okc">WhatsApp</span>' : '<span class="okc">note</span>'; };
 const tLbl = ms => ms ? new Date(ms).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true}).replace(",", "") : "";
 async function openLeads(reg, k){
   if (!reg) return;
@@ -1562,14 +1564,14 @@ async function openLeads(reg, k){
   try{
     const j = await api({what: "prodLeads", kind, uids: reg.uids, from: PD.from, to: PD.to});
     if (!j.ok) throw new Error(j.message || j.error || "service error");
-    j.rows.sort((a, b) => (a[3] ? 1 : 0) - (b[3] ? 1 : 0) || b[1] - a[1]);     // not called yet first, then newest
+    j.rows.sort((a, b) => (a[3] ? 1 : 0) - (b[3] ? 1 : 0) || b[1] - a[1]);     // not followed up yet first, then newest
     LL = {kind, title, rows: j.rows};
     const nm = u => u === "UNASSIGNED" ? "Unassigned" : u ? (W.has(u) ? W.get(u).name : "UID " + u) : "(no counselor named)";
     const notCalled = j.rows.filter(r => !r[3]).length;
-    let h = '<p class="tip" style="margin:0 0 8px">' + fmt(j.rows.length) + (kind === "reply" ? " replies" : " missed calls") + ' · <b class="bad">' + fmt(notCalled) + ' not called after</b> (shown first, in red) · then newest first. "Called after" = the first call on that lead afterwards, by anyone.</p>' +
-      '<div class="llwrap"><table class="lltab"><thead><tr><th>Lead ID</th><th>' + (kind === "reply" ? "Replied at" : "Missed at") + '</th><th>Owner</th><th>Called after</th></tr></thead><tbody>';
+    let h = '<p class="tip" style="margin:0 0 8px">' + fmt(j.rows.length) + (kind === "reply" ? " replies" : " missed calls") + ' · <b class="bad">' + fmt(notCalled) + ' not followed up</b> (shown first, in red) · then newest first. "Followed up after" = the first call, WhatsApp message or note on that lead afterwards, by any counselor (system automation is not counted).</p>' +
+      '<div class="llwrap"><table class="lltab"><thead><tr><th>Lead ID</th><th>' + (kind === "reply" ? "Replied at" : "Missed at") + '</th><th>Owner</th><th>Followed up after</th></tr></thead><tbody>';
     for (const r of j.rows){
-      const nx = r[3] ? tLbl(r[3]) + " · " + esc(nm(r[4])) + " · " + (r[5] ? '<span class="okc">connected</span>' : "not connected") : '<span class="bad">Not called yet</span>';
+      const nx = r[3] ? tLbl(r[3]) + " · " + esc(nm(r[4])) + " · " + FU_HTML(r) : '<span class="bad">Not followed up yet</span>';
       h += '<tr' + (r[3] ? "" : ' class="nc"') + '><td class="lid">' + (r[0] ? esc(r[0]) : '<span class="tip">ID loads tonight</span>') + '</td><td>' + tLbl(r[1]) + '</td><td>' + esc(nm(r[2])) + '</td><td>' + nx + '</td></tr>';
     }
     if (!j.rows.length) h += '<tr><td colspan="4">None.</td></tr>';
@@ -1587,8 +1589,8 @@ $("llXls").addEventListener("click", async () => {
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
     const nm = u => u === "UNASSIGNED" ? "Unassigned" : u ? (W.has(u) ? W.get(u).name : "UID " + u) : "(no counselor named)";
-    const aoa = [[LL.title], [], ["Lead ID", LL.kind === "reply" ? "Replied at" : "Missed at", "Owner", "Called after (time)", "Called by", "Connected"]]
-      .concat(LL.rows.map(r => [r[0], tLbl(r[1]), nm(r[2]), r[3] ? tLbl(r[3]) : "Not called yet", nm(r[4]), r[3] ? (r[5] ? "Yes" : "No") : ""]));
+    const aoa = [[LL.title], [], ["Lead ID", LL.kind === "reply" ? "Replied at" : "Missed at", "Owner", "Followed up (time)", "Followed up by", "How"]]
+      .concat(LL.rows.map(r => [r[0], tLbl(r[1]), nm(r[2]), r[3] ? tLbl(r[3]) : "Not followed up yet", nm(r[4]), r[3] ? FU_TXT(r) : ""]));
     const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{wch: 36}, {wch: 16}, {wch: 24}, {wch: 18}, {wch: 24}, {wch: 10}];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Leads"); XLSX.writeFile(wb, LL.title.replace(/[\\/:*?"<>|·]/g, "-").replace(/\s+/g, " ") + ".xlsx");
   }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
