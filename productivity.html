@@ -1145,8 +1145,8 @@ table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:lef
     <details class="pdhelp" open><summary>What each column means (in simple words)</summary>
       <dl>
         <dt>Total, Own leads, Other leads</dt><dd>Every number is first shown as a <b>Total</b>. Click a column name (▸) to split it:
-          <b>Own leads</b> = students assigned to this counselor in Meritto today. <b>Other leads</b> = students assigned to someone else, or to nobody.
-          Own + Other = Total. If a student was moved to another counselor, the student counts for the counselor they have today.</dd>
+          <b>Own leads</b> = students assigned to this counselor in Meritto. <b>Other leads</b> = students assigned to someone else, or to nobody.
+          Own + Other = Total. If a student was moved to another counselor, the student counts for their current counselor.</dd>
         <dt>Leads engaged</dt><dd>How many <b>different students</b> the counselor worked on: called (picked up or not), wrote a note, sent an Echo message or set a follow-up.
           A student worked on 5 times still counts as 1.</dd>
         <dt>Leads engaged two-way</dt><dd>How many different students actually <b>talked back</b>: the student picked up the counselor's call, the counselor picked up the student's call,
@@ -1154,25 +1154,29 @@ table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:lef
         <dt>Outbound calls</dt><dd>Every call the <b>counselor made</b> to a student, whether the student picked up or not.</dd>
         <dt>Inbound received</dt><dd>Calls a <b>student made</b> to us that this counselor picked up.</dd>
         <dt>Connected calls</dt><dd>Calls where a conversation happened: the student picked up the counselor's call, plus the student calls the counselor picked up.</dd>
-        <dt>Talk time</dt><dd>Total time spent talking on those connected calls (as Meritto records it).</dd>
-        <dt>Notes added</dt><dd>Remarks the counselor wrote on students. Meritto asks for one after most calls, so this is usually close to the number of calls.</dd>
+        <dt>Talk time</dt><dd>Total time spent talking on connected calls: In-App Calls time (Synced) + Ameyo Calls time.</dd>
+        <dt>Notes added</dt><dd>Remarks the counselor wrote on students.</dd>
         <dt>Echo sent</dt><dd>Echo (WhatsApp) messages the counselor sent to students from Meritto. Automatic messages sent by the system are <b>not</b> counted.</dd>
         <dt>Follow-ups scheduled</dt><dd>Reminders the counselor set in Meritto to contact a student again later.</dd>
-        <dt>Echo replies (own)</dt><dd>Messages <b>students sent back on Echo</b>. The reply doesn't say which counselor it was for, so it is counted for the counselor the student is assigned to today.
+        <dt>Echo replies (own)</dt><dd>Messages <b>students sent back on Echo</b>. The reply doesn't say which counselor it was for, so it is counted for the counselor the student is assigned to.
           Available from 5 Dec onwards.</dd>
-        <dt>Inbound missed (own)</dt><dd>Calls students made to us that <b>nobody picked up</b>. Meritto doesn't record who missed them, so they are counted for the counselor the student is assigned to today.</dd>
-        <dt>Clicking a red Echo replies / Inbound missed number</dt><dd>Opens the list of those students so they can be contacted back: the Lead ID (paste it in Meritto to open the student),
-          when they replied or called, their counselor, and <b>"Followed up after"</b> = the first time anyone called them, sent them an Echo message or wrote a note after that.
-          <b class="bad">"Not followed up yet"</b> (red, shown first) = nobody has contacted them since. Automatic system messages don't count as a follow-up.
-          Use <b>Excel</b> to download the list for calling.</dd>
+        <dt>Inbound missed (own)</dt><dd>Calls students made to us that <b>nobody picked up</b>. Meritto doesn't record who missed them, so they are counted for the counselor the student is assigned to.</dd>
         <dt>Leads not owned by the telephonic team</dt><dd>Echo replies and missed calls from students who are assigned to <b>nobody</b>, or to someone <b>outside the telephonic team</b>.
           They are not counted under any counselor above, so they are shown separately here (for all teams). Click a number to see those students.</dd>
         <dt>No activity</dt><dd>Every counselor in the team structure is listed. Someone with nothing in Meritto on these dates shows 0 everywhere and a red <b>"No activity"</b> tag
           (for example on leave, not logged in, or calling outside Meritto).</dd>
         <dt>Team leader and coordinator rows</dt><dd>The total of all their counselors. If two counselors worked on the same student, that student counts once for each of them.</dd>
       </dl>
+      <h4 style="margin:14px 0 6px;font-size:14px">How to call back students who replied or whose call was missed</h4>
+      <ol style="margin:0 0 6px 18px;padding:0;font-size:13.5px;line-height:1.6">
+        <li>Click a <b class="bad">red</b> number in the <b>Echo replies</b> or <b>Inbound missed</b> column (or in the box below the table).</li>
+        <li>A list opens with each student's <b>Lead ID</b>, when they replied or called, and their counselor.</li>
+        <li>Students shown <b class="bad">"Not followed up yet"</b> (red, at the top) have not been contacted since: no call, Echo message or note by anyone. Call them first.</li>
+        <li>"Followed up after" shows the first contact after the reply or missed call, who made it and how. Automatic system messages don't count.</li>
+        <li>Copy a Lead ID and paste it in Meritto to open the student, or click <b>Excel</b> to download the whole list for calling.</li>
+      </ol>
       <p class="tip" style="margin:6px 0 0">Numbers come from Meritto's activity log, history from 5 Dec 2026, updated several times a day (see the "synced" line at the top).
-        Today's numbers keep growing until the evening's last update, and each finished day is checked again at night, so yesterday's numbers can rise slightly by the next morning.
+        Each finished day is checked again at night, so a day's numbers can rise slightly by the next morning.
         No student names or phone numbers are shown; Lead IDs appear only in the missed-call and reply lists, for calling back.</p>
     </details>
   </section>
@@ -1366,11 +1370,11 @@ const MET = [
   {k: "out",   t: "Outbound calls",         tip: "Outbound calls made (connected and not connected, in-app calls included)", split: 1},
   {k: "inb",   t: "Inbound received",       tip: "Inbound calls the counselor received", split: 1},
   {k: "con",   t: "Connected calls",        tip: "Connected outbound calls + inbound calls received", split: 1},
-  {k: "talk",  t: "Talk time",              tip: "Total duration of connected calls", split: 1, time: 1},
+  {k: "talk",  t: "Talk time",              tip: "Time spent talking on connected calls: In-App Calls time (Synced) + Ameyo Calls time", split: 1, time: 1},
   {k: "notes", t: "Notes added",            tip: "Remarks / notes added by the counselor", split: 1},
   {k: "wa",    t: "Echo sent",              tip: "Echo (WhatsApp) messages sent by the counselor (automatic system messages not counted)", split: 1},
   {k: "fu",    t: "Follow-ups scheduled",   tip: "Follow-ups created by the counselor in Meritto", split: 1},
-  {k: "reply", t: "Echo replies",           tip: "Replies from students on Echo, on the counselor's own students (counted for the student's counselor today)", own: 1},
+  {k: "reply", t: "Echo replies",           tip: "Replies from students on Echo, on the counselor's own students (counted for the student's counselor)", own: 1},
   {k: "miss",  t: "Inbound missed",         tip: "Inbound calls missed on the counselor's own leads (Meritto does not record who missed them)", own: 1}];
 let OPEN = (() => { try { return new Set(JSON.parse(localStorage.getItem("hk_prod_open") || "[]")); } catch (_) { return new Set(); } })();
 const saveOpen = () => { try { localStorage.setItem("hk_prod_open", JSON.stringify([...OPEN])); } catch (_) {} };
