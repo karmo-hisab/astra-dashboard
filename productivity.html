@@ -1126,7 +1126,7 @@ table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:lef
     <div class="stat k-call"><h2><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg>Connected calls</h2><div class="big" id="kCon">–</div><div class="sub" id="kConS">&nbsp;</div></div>
     <div class="stat k-wrap"><h2><svg class="ic" aria-hidden="true"><use href="#i-pending"/></svg>Talk time</h2><div class="big" id="kTalk">–</div><div class="sub" id="kTalkS">&nbsp;</div></div>
     <div class="stat k-ring"><h2><svg class="ic" aria-hidden="true"><use href="#i-app"/></svg>Notes added</h2><div class="big" id="kNotes">–</div><div class="sub" id="kNotesS">&nbsp;</div></div>
-    <div class="stat k-cut"><h2><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg>WhatsApp sent</h2><div class="big" id="kWa">–</div><div class="sub" id="kWaS">&nbsp;</div></div>
+    <div class="stat k-cut"><h2><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg>Echo sent</h2><div class="big" id="kWa">–</div><div class="sub" id="kWaS">&nbsp;</div></div>
   </section>
 
   <section class="panel cvpanel" aria-labelledby="pdTitle">
@@ -1142,26 +1142,38 @@ table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:lef
     </div>
     <div class="cvwrap cswrap"><table class="cvt cqt pdt" id="pdTable"></table></div>
     <div class="pdoutbox" id="pdOut"></div>
-    <details class="pdhelp" open><summary>What each column means</summary>
+    <details class="pdhelp" open><summary>What each column means (in simple words)</summary>
       <dl>
-        <dt>Total · Own leads · Other leads</dt><dd><b>Total</b> = all leads the counselor worked on. <b>Own leads</b> = leads they own in Meritto now. <b>Other leads</b> = leads owned by someone else (or unassigned). Total = Own + Other. If a lead moved owners, it counts for the owner it has today.</dd>
-        <dt>Leads engaged</dt><dd>Different leads the counselor did anything on: a call (connected or not), a note, a WhatsApp or a follow-up. Each lead once, however many times it was worked on.</dd>
-        <dt>Leads engaged two-way</dt><dd>Different leads where the student responded: a connected call (outbound picked up or inbound received) or a WhatsApp reply from the student (own leads only). Always less than or equal to Leads engaged.</dd>
-        <dt>Outbound calls</dt><dd>Every outbound call the counselor made, connected or not (Meritto "Outbound Call Initiated" + "Missed Call - Outbound"), in-app calls included.</dd>
-        <dt>Inbound received</dt><dd>Inbound calls the counselor picked up (Meritto "Inbound Success").</dd>
-        <dt>Connected calls</dt><dd>Outbound calls picked up + inbound calls received.</dd>
-        <dt>Talk time</dt><dd>Total duration of the connected calls (outbound and inbound), as Meritto records it.</dd>
-        <dt>Notes added</dt><dd>Remarks / notes the counselor added. Meritto saves one for most calls, so this usually follows the number of calls.</dd>
-        <dt>WhatsApp sent</dt><dd>WhatsApp messages the counselor sent from Meritto. Automatic and promotional messages (System Automation) are not counted.</dd>
-        <dt>Follow-ups scheduled</dt><dd>Follow-ups the counselor created in Meritto.</dd>
-        <dt>WhatsApp replies (own)</dt><dd>Replies from students on WhatsApp. A reply names no counselor, so it counts for the lead's current owner only. Loaded from 5 Dec onwards.</dd>
-        <dt>Inbound missed (own)</dt><dd>Inbound calls that nobody picked up. Meritto doesn't record who missed them, so they count for the lead's current owner only.</dd>
-        <dt>Clicking a missed / reply number</dt><dd>Lists those leads: Lead ID, when the call was missed or the reply came, the owner, and the first follow-up on that lead afterwards, by anyone: a call (connected or not), a WhatsApp message or a note by a counselor. Messages sent by system automation don't count. Leads not followed up yet are shown in red first to act on. Excel download for calling.</dd>
-        <dt>Leads not owned by the telephonic team</dt><dd>WhatsApp replies and missed inbound calls on <b>unassigned</b> leads, or on leads owned by people <b>outside the telephonic team structure</b>. They belong to no counselor above, so they are shown apart (all teams, whatever the filters); click a number for the leads.</dd>
-        <dt>No activity</dt><dd>Everyone in the team structure is listed. A counselor with nothing in Meritto for these dates shows 0s and a red "No activity" tag (on leave, not logged in, or calling outside Meritto).</dd>
-        <dt>Team leader and coordinator rows</dt><dd>Add up their people. A lead worked on by two people counts once for each of them.</dd>
+        <dt>Total, Own leads, Other leads</dt><dd>Every number is first shown as a <b>Total</b>. Click a column name (▸) to split it:
+          <b>Own leads</b> = students assigned to this counselor in Meritto today. <b>Other leads</b> = students assigned to someone else, or to nobody.
+          Own + Other = Total. If a student was moved to another counselor, the student counts for the counselor they have today.</dd>
+        <dt>Leads engaged</dt><dd>How many <b>different students</b> the counselor worked on: called (picked up or not), wrote a note, sent an Echo message or set a follow-up.
+          A student worked on 5 times still counts as 1.</dd>
+        <dt>Leads engaged two-way</dt><dd>How many different students actually <b>talked back</b>: the student picked up the counselor's call, the counselor picked up the student's call,
+          or the student replied on Echo (own students only). This is always the same as or less than Leads engaged.</dd>
+        <dt>Outbound calls</dt><dd>Every call the <b>counselor made</b> to a student, whether the student picked up or not.</dd>
+        <dt>Inbound received</dt><dd>Calls a <b>student made</b> to us that this counselor picked up.</dd>
+        <dt>Connected calls</dt><dd>Calls where a conversation happened: the student picked up the counselor's call, plus the student calls the counselor picked up.</dd>
+        <dt>Talk time</dt><dd>Total time spent talking on those connected calls (as Meritto records it).</dd>
+        <dt>Notes added</dt><dd>Remarks the counselor wrote on students. Meritto asks for one after most calls, so this is usually close to the number of calls.</dd>
+        <dt>Echo sent</dt><dd>Echo (WhatsApp) messages the counselor sent to students from Meritto. Automatic messages sent by the system are <b>not</b> counted.</dd>
+        <dt>Follow-ups scheduled</dt><dd>Reminders the counselor set in Meritto to contact a student again later.</dd>
+        <dt>Echo replies (own)</dt><dd>Messages <b>students sent back on Echo</b>. The reply doesn't say which counselor it was for, so it is counted for the counselor the student is assigned to today.
+          Available from 5 Dec onwards.</dd>
+        <dt>Inbound missed (own)</dt><dd>Calls students made to us that <b>nobody picked up</b>. Meritto doesn't record who missed them, so they are counted for the counselor the student is assigned to today.</dd>
+        <dt>Clicking a red Echo replies / Inbound missed number</dt><dd>Opens the list of those students so they can be contacted back: the Lead ID (paste it in Meritto to open the student),
+          when they replied or called, their counselor, and <b>"Followed up after"</b> = the first time anyone called them, sent them an Echo message or wrote a note after that.
+          <b class="bad">"Not followed up yet"</b> (red, shown first) = nobody has contacted them since. Automatic system messages don't count as a follow-up.
+          Use <b>Excel</b> to download the list for calling.</dd>
+        <dt>Leads not owned by the telephonic team</dt><dd>Echo replies and missed calls from students who are assigned to <b>nobody</b>, or to someone <b>outside the telephonic team</b>.
+          They are not counted under any counselor above, so they are shown separately here (for all teams). Click a number to see those students.</dd>
+        <dt>No activity</dt><dd>Every counselor in the team structure is listed. Someone with nothing in Meritto on these dates shows 0 everywhere and a red <b>"No activity"</b> tag
+          (for example on leave, not logged in, or calling outside Meritto).</dd>
+        <dt>Team leader and coordinator rows</dt><dd>The total of all their counselors. If two counselors worked on the same student, that student counts once for each of them.</dd>
       </dl>
-      <p class="tip" style="margin:6px 0 0">From the Meritto activity log (history from 5 Dec 2026, synced every 2 hours). No student details are shown; Lead IDs appear only in the missed-call and reply lists, for call backs.</p>
+      <p class="tip" style="margin:6px 0 0">Numbers come from Meritto's activity log, history from 5 Dec 2026, updated several times a day (see the "synced" line at the top).
+        Today's numbers keep growing until the evening's last update, and each finished day is checked again at night, so yesterday's numbers can rise slightly by the next morning.
+        No student names or phone numbers are shown; Lead IDs appear only in the missed-call and reply lists, for calling back.</p>
     </details>
   </section>
   </div>
@@ -1349,26 +1361,29 @@ const hm = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Ma
 const FIRST_DAY = "2026-12-05";
 /* Metrics: k = field in the data; split = has Own / Other leads; own = only own leads exist (Meritto gives no counselor) */
 const MET = [
-  {k: "eng",   t: "Leads engaged",          tip: "Different leads the counselor called, noted, messaged on WhatsApp or scheduled a follow-up for", split: 1},
-  {k: "eng2",  t: "Leads engaged two-way",  tip: "Different leads with a connected call by the counselor, or a WhatsApp reply from the student (own leads)", split: 1},
+  {k: "eng",   t: "Leads engaged",          tip: "Different students the counselor called, wrote a note on, sent an Echo message or set a follow-up for", split: 1},
+  {k: "eng2",  t: "Leads engaged two-way",  tip: "Different students who talked back: a connected call, or an Echo reply from the student (own students)", split: 1},
   {k: "out",   t: "Outbound calls",         tip: "Outbound calls made (connected and not connected, in-app calls included)", split: 1},
   {k: "inb",   t: "Inbound received",       tip: "Inbound calls the counselor received", split: 1},
   {k: "con",   t: "Connected calls",        tip: "Connected outbound calls + inbound calls received", split: 1},
   {k: "talk",  t: "Talk time",              tip: "Total duration of connected calls", split: 1, time: 1},
   {k: "notes", t: "Notes added",            tip: "Remarks / notes added by the counselor", split: 1},
-  {k: "wa",    t: "WhatsApp sent",          tip: "WhatsApp messages sent by the counselor (automatic system messages not counted)", split: 1},
+  {k: "wa",    t: "Echo sent",              tip: "Echo (WhatsApp) messages sent by the counselor (automatic system messages not counted)", split: 1},
   {k: "fu",    t: "Follow-ups scheduled",   tip: "Follow-ups created by the counselor in Meritto", split: 1},
-  {k: "reply", t: "WhatsApp replies",       tip: "Replies from students on WhatsApp, on the counselor's own leads (a reply names no counselor)", own: 1},
+  {k: "reply", t: "Echo replies",           tip: "Replies from students on Echo, on the counselor's own students (counted for the student's counselor today)", own: 1},
   {k: "miss",  t: "Inbound missed",         tip: "Inbound calls missed on the counselor's own leads (Meritto does not record who missed them)", own: 1}];
 let OPEN = (() => { try { return new Set(JSON.parse(localStorage.getItem("hk_prod_open") || "[]")); } catch (_) { return new Set(); } })();
 const saveOpen = () => { try { localStorage.setItem("hk_prod_open", JSON.stringify([...OPEN])); } catch (_) {} };
 const openC = new Set(), openT = new Set();
 let SORT = {k: "name", dir: 1};
 
-/* our sync times (IST): every 2 hours at :15 from 6:15 AM to 10:15 PM, and 2:45 AM */
-function nextSync(){
-  const now = new Date(), cand = [[2, 45]].concat([6, 8, 10, 12, 14, 16, 18, 20, 22].map(h => [h, 15]));
-  for (let add = 0; add < 2; add++) for (const [h, m] of cand){
+/* our sync times (IST): the times saved on the Jobs page (sent by the server), else the old defaults */
+function nextSync(sc){
+  sc = sc || {};
+  const mn = +(sc.sync_minute || 15), nt = String(sc.night_time || "02:45").split(":").map(Number);
+  const cand = [[nt[0] || 2, nt[1] || 0]].concat(String(sc.sync_hours || "6,8,10,12,14,16,18,20,22").split(",").filter(Boolean).map(h => [+h, mn]));
+  const now = new Date();
+  for (let add = 0; add < 2; add++) for (const [h, m] of cand.sort((a, b) => a[0] * 60 + a[1] - b[0] * 60 - b[1])){
     const d = new Date(now); d.setDate(d.getDate() + add); d.setHours(h, m, 0, 0);
     if (d > now) return d.toLocaleString("en-GB", {day: add ? "numeric" : undefined, month: add ? "short" : undefined, hour: "numeric", minute: "2-digit", hour12: true}).replace(",", "");
   }
@@ -1407,7 +1422,7 @@ async function load(isBackground){
     render();
     setUpdated("Activity synced up to " + (j.upto || "–"), false);
     $("pdSync").innerHTML = '<b>Call log synced from Meritto (API):</b> ' + dLbl(j.first || FIRST_DAY) + ' → ' + esc(j.upto || "–") +
-      ' · next sync about ' + nextSync() + ' · each finished day is read again in full at night, so yesterday\'s numbers can rise slightly by the next morning.';
+      ' · next sync about ' + nextSync(j.sched) + ' · each finished day is read again in full at night, so yesterday\'s numbers can rise slightly by the next morning.';
   }catch(e){
     setUpdated("Not updated", false);
     if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
@@ -1478,7 +1493,7 @@ function fillSelect(id, entries, allText){
 }
 const parts = m => m.own ? ["o"] : OPEN.has(m.k) ? ["t", "o", "x"] : ["t"];
 const PART_T = {t: "Total", o: "Own leads", x: "Other leads"};
-let LREG = [];                                   // rows whose Inbound missed / WhatsApp replies can be opened: their counselors' UIDs
+let LREG = [];                                   // rows whose Inbound missed / Echo replies can be opened: their counselors' UIDs
 function cells(a, uids, label){
   let ix = -1;
   return MET.map(m => parts(m).map(p => { const v = mv(a, m, p);
@@ -1523,7 +1538,7 @@ function render(){
   // replies and missed calls on leads the telephonic team doesn't own (whatever the team filters)
   const O = VIEWD.OUT, lk = (o, k, label) => { const v = o[k]; if (!v) return "0"; const ix = LREG.length; LREG.push({uids: o.uids, label});
     return '<button type="button" class="lk" data-lk="' + ix + '|' + k + '" title="See these leads">' + fmt(v) + '</button>'; };
-  $("pdOut").innerHTML = '<table class="cvt pdt pdout"><thead><tr><th class="cn">Leads not owned by the telephonic team</th><th>WhatsApp replies</th><th>Inbound missed</th></tr></thead><tbody>' +
+  $("pdOut").innerHTML = '<table class="cvt pdt pdout"><thead><tr><th class="cn">Leads not owned by the telephonic team</th><th>Echo replies</th><th>Inbound missed</th></tr></thead><tbody>' +
     '<tr><th class="cn">Unassigned leads<small>no owner in Meritto (or a lead older than the session)</small></th><td>' + lk(O.un, "reply", "Unassigned leads") + '</td><td>' + lk(O.un, "miss", "Unassigned leads") + '</td></tr>' +
     '<tr><th class="cn">Owned by others<small>' + fmt(O.oth.uids.length) + ' owners outside the telephonic team structure</small></th><td>' + lk(O.oth, "reply", "Leads owned outside the telephonic team") + '</td><td>' + lk(O.oth, "miss", "Leads owned outside the telephonic team") + '</td></tr></tbody></table>';
   const g = $("pdTable").querySelector("thead tr.grp"); if (g){ const hh = g.getBoundingClientRect().height; $("pdTable").querySelectorAll("thead tr.sub th").forEach(x => x.style.top = hh + "px"); }
@@ -1552,14 +1567,14 @@ $("fPeriod").addEventListener("change", () => { const c = $("fPeriod").value ===
 $("resetBtn").addEventListener("click", () => { ["fCoord", "fTeam", "fPerson"].forEach(id => msSet(id, [])); $("fSim").value = ""; render(); });
 ["fCoord", "fTeam", "fPerson"].forEach(msEnhance);
 
-/* ---------- Lead list behind Inbound missed / WhatsApp replies ---------- */
+/* ---------- Lead list behind Inbound missed / Echo replies ---------- */
 let LL = null;
-const FU_TXT = r => ({con: "Call - connected", call: "Call - not connected", wa: "WhatsApp", note: "Note"})[r[6] || (r[5] ? "con" : "call")];
-const FU_HTML = r => { const t = r[6] || (r[5] ? "con" : "call"); return t === "con" ? '<span class="okc">call · connected</span>' : t === "call" ? "call · not connected" : t === "wa" ? '<span class="okc">WhatsApp</span>' : '<span class="okc">note</span>'; };
+const FU_TXT = r => ({con: "Call - connected", call: "Call - not connected", wa: "Echo message", note: "Note"})[r[6] || (r[5] ? "con" : "call")];
+const FU_HTML = r => { const t = r[6] || (r[5] ? "con" : "call"); return t === "con" ? '<span class="okc">call · connected</span>' : t === "call" ? "call · not connected" : t === "wa" ? '<span class="okc">Echo message</span>' : '<span class="okc">note</span>'; };
 const tLbl = ms => ms ? new Date(ms).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true}).replace(",", "") : "";
 async function openLeads(reg, k){
   if (!reg) return;
-  const kind = k === "reply" ? "reply" : "miss", title = (kind === "reply" ? "WhatsApp replies" : "Inbound calls missed") + " · " + reg.label + " · " + VIEWD.head;
+  const kind = k === "reply" ? "reply" : "miss", title = (kind === "reply" ? "Echo replies" : "Inbound calls missed") + " · " + reg.label + " · " + VIEWD.head;
   $("llTitle").textContent = title; $("llBody").innerHTML = '<p class="tip">Loading…</p>'; $("llBox").hidden = false; $("llXls").disabled = true;
   try{
     const j = await api({what: "prodLeads", kind, uids: reg.uids, from: PD.from, to: PD.to});
@@ -1568,7 +1583,7 @@ async function openLeads(reg, k){
     LL = {kind, title, rows: j.rows};
     const nm = u => u === "UNASSIGNED" ? "Unassigned" : u ? (W.has(u) ? W.get(u).name : "UID " + u) : "(no counselor named)";
     const notCalled = j.rows.filter(r => !r[3]).length;
-    let h = '<p class="tip" style="margin:0 0 8px">' + fmt(j.rows.length) + (kind === "reply" ? " replies" : " missed calls") + ' · <b class="bad">' + fmt(notCalled) + ' not followed up</b> (shown first, in red) · then newest first. "Followed up after" = the first call, WhatsApp message or note on that lead afterwards, by any counselor (system automation is not counted).</p>' +
+    let h = '<p class="tip" style="margin:0 0 8px">' + fmt(j.rows.length) + (kind === "reply" ? " replies" : " missed calls") + ' · <b class="bad">' + fmt(notCalled) + ' not followed up</b> (shown first, in red) · then newest first. "Followed up after" = the first call, Echo message or note on that student afterwards, by any counselor (automatic system messages are not counted).</p>' +
       '<div class="llwrap"><table class="lltab"><thead><tr><th>Lead ID</th><th>' + (kind === "reply" ? "Replied at" : "Missed at") + '</th><th>Owner</th><th>Followed up after</th></tr></thead><tbody>';
     for (const r of j.rows){
       const nx = r[3] ? tLbl(r[3]) + " · " + esc(nm(r[4])) + " · " + FU_HTML(r) : '<span class="bad">Not followed up yet</span>';
