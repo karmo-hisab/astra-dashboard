@@ -1108,7 +1108,8 @@ async function fetchClaims(useShared){
     fired: D.fired[r[F.fired]], sarathi: D.sarathi[r[F.sarathi]], month: D.month[r[F.month]],
     rebuttal: F.rebuttal !== undefined && D.rebuttal ? String(D.rebuttal[r[F.rebuttal]] || "").trim() : "",
     s1d: F.s1date !== undefined ? r[F.s1date] || 0 : 0, s2d: F.s2date !== undefined ? r[F.s2date] || 0 : 0,
-    mode: F.mode !== undefined && D.mode ? String(D.mode[r[F.mode]] || "").trim() : ""
+    mode: F.mode !== undefined && D.mode ? String(D.mode[r[F.mode]] || "").trim() : "",
+    lowner: F.lowner !== undefined ? String(r[F.lowner] || "").trim() : ""          // Lead Owner UID written on the claim
   }));
   const RF = {}; (data.rosterFields || []).forEach((f, i) => RF[f] = i);
   setCoaches(data.coaches);
@@ -1202,10 +1203,13 @@ function buildOptions(){
   fill("fSkill", ROSTER.filter(p => p.active).map(p => p.skill));
 }
 
-const blank = () => ({claims:0, ok:0, bad:0, wait:0, h:{app:0, adm:0, post:0, hostel:0, mess:0}});
+const blank = () => ({claims:0, ok:0, bad:0, wait:0, okRows:[], h:{app:0, adm:0, post:0, hostel:0, mess:0, other:0}});
+/* Claim check: an approved claim whose "Lead Owner UID" (as written on the claim) is not the claimant */
+const onOtherLead = r => !!(r.lowner && /^\d{5}$/.test(r.lowner) && r.lowner !== String(r.uid).trim());
 function add(s, r){
   s.claims++;
-  if (r._res === "ok"){ s.ok++; const c = catOf(r.claim); if (c) s.h[c]++; if (c === "post") s.h[/naga/i.test(r.claim || "") ? "hostel" : "mess"]++; }
+  if (r._res === "ok"){ s.ok++; s.okRows.push(r); if (onOtherLead(r)) s.h.other++;
+    const c = catOf(r.claim); if (c) s.h[c]++; if (c === "post") s.h[/naga/i.test(r.claim || "") ? "hostel" : "mess"]++; }
   else if (r._res === "bad") s.bad++; else s.wait++;
 }
 function pctl(v, arr){ let below = 0, eq = 0; for (const x of arr){ if (x < v) below++; else if (x === v) eq++; } return Math.round((below + eq / 2) * 100 / arr.length); }
@@ -1422,7 +1426,9 @@ function claimsCell(x, posTxt, peerLine){
     else peer = '<span class="vsl eq">Not compared yet</span>';
   }
   return '<div class="clm"><div><b class="clmn">' + fmt(tot) + '</b> approved' + (posTxt ? ' <small class="faint">· ' + esc(posTxt) + '</small>' : "") + '</div>' + peer +
-    '<div class="clmb">Applications <b>' + fmt(h.app) + '</b> · Admissions <b>' + fmt(h.adm) + '</b> · Hostel <b>' + fmt(h.hostel || 0) + '</b> · Mess <b>' + fmt(h.mess || 0) + '</b></div></div>';
+    '<div class="clmb">Applications <b>' + fmt(h.app) + '</b> · Admissions <b>' + fmt(h.adm) + '</b> · Hostel <b>' + fmt(h.hostel || 0) + '</b> · Mess <b>' + fmt(h.mess || 0) + '</b></div>' +
+    (h.other ? '<div class="clmb" title="Approved claims where the Lead Owner UID written on the claim is someone else. See the Claim check sheet in the Counselor report (Excel).">' +
+      '<b class="bad">' + fmt(h.other) + '</b> of these on another counselor\'s lead</div>' : "") + '</div>';
 }
 
 /* Lead → Application / Lead → Admission: one bordered box each, with one plain line versus peers (or the division) */
@@ -1557,6 +1563,35 @@ const repCells = (x, txt) => {
   return [x.grp, x.k ? (txt ? x.k.r + " of " + x.k.n : x.k.r) : (x.s.l ? "Under " + MIN_LEADS + " leads" : "No leads"), x.p.name, x.p.uid, (x.coord || "–") + " / " + (x.tl || "–"),
     x.s.l, x.s.c, pc(x.appP), pc(x.gApp), x.s.a, pc(x.admP), pc(x.gAdm), x.claims, x.cRank, x.flag];
 };
+/* Claim check sheet: every approved claim of the people in the report, with the lead owner written on the claim */
+function claimCheckSheet(rep){
+  const byUid = new Map(ROSTER.map(x => [String(x.uid).trim(), x.name]));
+  const CH = ["Peer group", "Counselor", "UID", "Claim", "Application No.", "Payment date", "Lead owner UID (on the claim)", "Lead owner name", "Check"];
+  const list = [];
+  for (const x of rep.rows) for (const r of (x.p.okRows || [])){
+    const lo = r.lowner || "", chk = !lo ? "Lead owner not given" : onOtherLead(r) ? "Another counselor's lead" : "Own lead";
+    list.push({x, r, lo, chk});
+  }
+  list.sort((a, b) => (a.chk === "Another counselor's lead" ? 0 : 1) - (b.chk === "Another counselor's lead" ? 0 : 1) ||
+    a.x.grp.localeCompare(b.x.grp) || String(a.x.p.name).localeCompare(String(b.x.p.name)));
+  const nOther = list.filter(o => o.chk === "Another counselor's lead").length;
+  const aoa = [["Claim check: " + rep.per + " · every approved claim of the people in this report. \"Lead owner\" is the Lead Owner UID written on the claim (checked by the approvers at Step 1 / Step 2), not yet matched with Meritto."],
+               ["Claims on another counselor's lead: " + nOther + " of " + list.length + " (shown first, in red). These count as the claimant's hits, but the application counts in Lead → Application for the lead's owner at payment."], CH]
+    .concat(list.map(o => [o.x.grp, o.x.p.name, o.x.p.uid, o.r.claim || "", o.r.app || "", o.r.paid || "", o.lo, o.lo ? (byUid.get(o.lo) || "(not on the team list)") : "", o.chk]));
+  const ws = XLSX.utils.aoa_to_sheet(aoa), NC = CH.length, H0 = 2;
+  const bd = {style: "thin", color: {rgb: "BFC5CE"}}, border = {top: bd, bottom: bd, left: bd, right: bd};
+  const cell = (r, c) => { const k = XLSX.utils.encode_cell({r, c}); return ws[k] || (ws[k] = {t: "s", v: ""}); };
+  cell(0, 0).s = {font: {bold: true, sz: 12}}; cell(1, 0).s = {font: {italic: true, color: {rgb: "B42318"}}};
+  for (let c = 0; c < NC; c++) cell(H0, c).s = {font: {bold: true, color: {rgb: "FFFFFF"}}, fill: {fgColor: {rgb: "1E293B"}}, alignment: {wrapText: true, vertical: "center", horizontal: "center"}, border};
+  list.forEach((o, i) => { const r = H0 + 1 + i, other = o.chk === "Another counselor's lead";
+    for (let c = 0; c < NC; c++){ const x = cell(r, c); x.s = {border, alignment: {horizontal: "left"}}; if (other) x.s.fill = {fgColor: {rgb: "FDF0EF"}}; }
+    if (other) cell(r, NC - 1).s.font = {bold: true, color: {rgb: "B42318"}}; });
+  ws["!cols"] = [26, 26, 9, 30, 16, 14, 14, 26, 24].map(w => ({wch: w}));
+  ws["!rows"] = [{hpt: 18}, {hpt: 16}, {hpt: 32}];
+  ws["!merges"] = [{s: {r: 0, c: 0}, e: {r: 0, c: NC - 1}}, {s: {r: 1, c: 0}, e: {r: 1, c: NC - 1}}];
+  if (list.length) ws["!autofilter"] = {ref: XLSX.utils.encode_range({s: {r: H0, c: 0}, e: {r: H0 + list.length, c: NC - 1}})};
+  return ws;
+}
 async function repDownload(kind){
   const btn = $(kind === "xls" ? "repXls" : "repPdf"), was = btn.textContent;
   const rep = counselorReport(); if (!rep || !rep.rows.length){ alert("No counselors in this view."); return; }
@@ -1590,6 +1625,7 @@ async function repDownload(kind){
       ws["!autofilter"] = {ref: XLSX.utils.encode_range({s: {r: H0, c: 0}, e: {r: rng.e.r, c: NC - 1}})};
       ws["!freeze"] = {xSplit: 3, ySplit: H0 + 1};
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Counselors");
+      XLSX.utils.book_append_sheet(wb, claimCheckSheet(rep), "Claim check");
       XLSX.writeFile(wb, name + ".xlsx");
     } else {
       await loadLib("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
