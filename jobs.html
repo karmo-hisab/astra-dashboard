@@ -996,6 +996,17 @@ table.jbt td.rem{max-width:420px;white-space:normal}
 .tog{display:inline-flex;gap:16px;flex-wrap:wrap}.tog label{display:inline-flex;gap:6px;align-items:center}
 .jsave{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}
 @media (max-width:720px){.jform{grid-template-columns:1fr}}
+.jcard{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.jcard.varun{background:rgba(245,158,11,.08)}
+.jtop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.jtop h3{margin:0;font-size:15px}.jtop .now{margin-top:4px;font-size:13.5px}.jtop .now b{font-weight:700}
+.jbody{margin-top:12px;border-top:1px dashed var(--line);padding-top:12px;font-size:13.5px}
+.jgrp{margin-bottom:10px}.jgrp .gl{font-size:12px;color:var(--muted);font-weight:700;margin-bottom:5px;text-transform:uppercase;letter-spacing:.04em}
+.jrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.jrow input[type=time],.jrow select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card,#fff);color:inherit}
+.jprev{background:rgba(27,42,74,.06);border-radius:8px;padding:8px 10px;margin:10px 0}
+.jsw{display:inline-flex;gap:8px;align-items:center;font-weight:600;white-space:nowrap}.jsw input{width:18px;height:18px;flex:none;margin:0}
+table.jbt td.rem{min-width:220px;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -1107,21 +1118,8 @@ table.jbt td.rem{max-width:420px;white-space:normal}
 
   <section class="panel" aria-labelledby="jsTitle">
     <h2 class="section-title" id="jsTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-filter"/></svg>Change the times</h2>
-    <div class="jform">
-      <div class="lbl">Activity sync<small>tick the hours; all at the same minute</small></div>
-      <div><div class="hours" id="fHours"></div>
-        <div style="margin-top:8px">at minute <select id="fMin"><option value="0">:00</option><option value="5">:05</option><option value="10">:10</option><option value="15">:15</option><option value="20">:20</option><option value="25">:25</option><option value="30">:30</option><option value="35">:35</option><option value="40">:40</option><option value="45">:45</option><option value="50">:50</option><option value="55">:55</option></select> past the hour</div></div>
-      <div class="lbl">Night run<small>catch-up, re-read yesterday, repair; runs until the first morning sync</small></div>
-      <div><input type="time" id="fNight"></div>
-      <div class="lbl">New leads<small>once a night, after midnight</small></div>
-      <div><input type="time" id="fLeads"></div>
-      <div class="lbl">Kept free for Dr. Varun<small>nothing of ours runs in this window</small></div>
-      <div><input type="time" id="fVf"> to <input type="time" id="fVt"></div>
-      <div class="lbl">On / off</div>
-      <div class="tog"><label><input type="checkbox" id="onSync"> Activity sync</label><label><input type="checkbox" id="onNight"> Night run</label><label><input type="checkbox" id="onLeads"> New leads</label></div>
-    </div>
-    <div class="jsave"><button type="button" class="csvbtn" id="saveBtn">Save</button><button type="button" class="linkbtn" id="resetForm">Undo changes</button><span id="saveMsg"></span></div>
-    <p class="tip" style="margin-top:10px">Saving changes Google Cloud's schedule straight away, and the jobs read the same times, so their stop times always match. Times inside Dr. Varun's window can't be picked. Keep at least 30 minutes between the night run and a sync.</p>
+    <p class="tip" style="margin:0 0 12px">Click <b>Change</b> on the job you want, pick the new time, then <b>Save</b>. Only that job changes.</p>
+    <div id="jEdit"></div>
   </section>
 
   <section class="panel" aria-labelledby="jrTitle">
@@ -1315,8 +1313,8 @@ async function load(isBackground){
       if (j.error === "noaccess"){ $("jbMain").hidden = true; $("accessNote").innerHTML = '<div class="accnote">🔒 ' + esc(j.message) + '</div>'; setUpdated("–", false); return; }
       throw new Error(j.message || "service error");
     }
-    JD = j; showNotice("", ""); $("accessNote").innerHTML = ""; $("jbMain").hidden = false;
-    fillForm(); render();
+    JD = j; if (!isBackground) showNotice("", ""); $("accessNote").innerHTML = ""; $("jbMain").hidden = false;
+    JD.saved = Object.assign({}, JD.settings); if (!OPEN) fillForm(); render();
     setUpdated("Checked " + new Date().toLocaleTimeString("en-GB", {hour: "numeric", minute: "2-digit", hour12: true}), false);
   }catch(e){
     setUpdated("Not updated", false);
@@ -1350,6 +1348,8 @@ function nextOf(list){
   for (const t of list){ const d = (t - now + 1440) % 1440 || 1440; if (best === null || d < best.d) best = {t, d}; }
   return best ? hmTxt(best.t) + (best.t < now ? " (tomorrow)" : "") : "–";
 }
+function shortRem(t){ t = String(t || ""); const i = t.search(/\s*[—-]\s*Traceback|Traceback \(most/); return i > 0 ? t.slice(0, i) : t; }
+function remHtml(cls, t){ return '<span class="' + cls + '" title="' + esc(t) + '">' + esc(shortRem(t)) + '</span>'; }
 function render(){
   const s = JD.settings, T = times(s), runs = allRuns();
   const last = k => runs.find(r => r.kind === k || (k === "sync" && r.kind === "runnow"));
@@ -1361,7 +1361,7 @@ function render(){
       '<td>' + timesTxt + '</td><td><span class="pill ' + (on ? "on" : "off") + '">' + (on ? "On" : job.state === "PAUSED" ? "Off" : esc(job.state)) + '</span></td>' +
       '<td>' + (r ? st[0] + ' <b>' + st[1] + '</b><small>' + tFmt(r.start) + (r.end ? " · " + durTxt(r.start, r.end) : "") + '</small>' : "–") + '</td>' +
       '<td>' + (on ? nextTxt : "–") + '</td>' +
-      '<td class="rem">' + (r && r.status === "failed" ? '<span class="bad">' + esc(r.remark || "Failed") + '</span>' : f ? '<span class="mid">Earlier failure (' + tFmt(f.start) + '): ' + esc(f.remark || "Failed") + '</span>' : (r ? '<span class="okc">No errors in the last runs</span>' : "")) + (extra || "") + '</td></tr>';
+      '<td class="rem">' + (r && r.status === "failed" ? remHtml("bad", r.remark || "Failed") : f ? remHtml("mid", "Earlier failure (" + tFmt(f.start) + "): " + (f.remark || "Failed")) : (r ? '<span class="okc">No errors in the last runs</span>' : "")) + (extra || "") + '</td></tr>';
   };
   const J = id => JD.jobs.find(x => x.id === id) || {id, label: id, desc: "", state: "MISSING"};
   const lock = runLock(T, runs);
@@ -1374,7 +1374,7 @@ function render(){
   $("runNow") && $("runNow").addEventListener("click", runNow);
   $("jbRuns").innerHTML = '<thead><tr><th>Started</th><th>Job</th><th>Took</th><th>Result</th><th>Remarks</th></tr></thead><tbody>' +
     runs.slice(0, 20).map(r => { const st = ST[r.status] || ["", r.status, ""];
-      return '<tr class="' + (r.status === "failed" ? "jbad" : "") + '"><td>' + tFmt(r.start) + '</td><td>' + esc(KIND_T[r.kind] || r.kind) + '</td><td>' + (durTxt(r.start, r.end) || (r.status === "running" ? "…" : "")) + '</td><td>' + st[0] + ' ' + st[1] + '</td><td class="rem">' + (r.remark ? '<span class="bad">' + esc(r.remark) + '</span>' : "") + '</td></tr>'; }).join("") +
+      return '<tr class="' + (r.status === "failed" ? "jbad" : "") + '"><td>' + tFmt(r.start) + '</td><td>' + esc(KIND_T[r.kind] || r.kind) + '</td><td>' + (durTxt(r.start, r.end) || (r.status === "running" ? "…" : "")) + '</td><td>' + st[0] + ' ' + st[1] + '</td><td class="rem">' + (r.remark ? remHtml("bad", r.remark) : "") + '</td></tr>'; }).join("") +
     (runs.length ? "" : '<tr><td colspan="5">No runs found.</td></tr>') + '</tbody>';
   const nf = runs.slice(0, 20).filter(r => r.status === "failed").length;
   $("jbSum").innerHTML = nf ? '<span class="bad">❌ ' + nf + ' of the last ' + Math.min(20, runs.length) + ' runs failed. See the remarks.</span>' : '<span class="okc">✅ No failures in the last ' + Math.min(20, runs.length) + ' runs.</span>';
@@ -1397,36 +1397,70 @@ async function runNow(){
   }catch(e){ showNotice("err", "Couldn't start it: " + esc(e.message)); b.disabled = false; b.textContent = "▶ Run now"; }
 }
 
-/* ---------- settings form ---------- */
-function fillForm(){
-  const s = JD.settings, T = times(s), hrs = new Set(String(s.sync_hours).split(",").filter(Boolean).map(Number));
-  $("fMin").value = String(+s.sync_minute);
-  $("fHours").innerHTML = Array.from({length: 24}, (_, h) => {
-    const t = h * 60 + +s.sync_minute, blocked = inWin(t, T.vf, T.vt);
-    return '<label class="hchip' + (blocked ? " blk" : "") + '" title="' + (blocked ? "Inside Dr. Varun's window" : hmTxt(t)) + '"><input type="checkbox" value="' + h + '"' + (hrs.has(h) ? " checked" : "") + (blocked ? " disabled" : "") + '><span>' + hmTxt(t).replace(":00", "").replace(" ", "") + '</span></label>';
-  }).join("");
-  $("fNight").value = pad(s.night_time); $("fLeads").value = pad(s.leads_time); $("fVf").value = pad(s.varun_from); $("fVt").value = pad(s.varun_to);
-  const st = id => (JD.jobs.find(x => x.id === id) || {}).state === "ENABLED";
-  $("onSync").checked = st("sync"); $("onNight").checked = st("night"); $("onLeads").checked = st("leads");
-}
+/* ---------- settings: one card per job ---------- */
+let OPEN = null;
 const pad = v => { const m = toMin(v); return m === null ? "" : String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
-$("fMin").addEventListener("change", () => { if (JD){ JD.settings = Object.assign({}, JD.settings, {sync_minute: $("fMin").value, sync_hours: [...$("fHours").querySelectorAll("input:checked")].map(i => i.value).join(",")}); fillForm(); } });
-["fVf", "fVt"].forEach(id => $(id).addEventListener("change", () => { if (JD){ JD.settings = Object.assign({}, JD.settings, {varun_from: $("fVf").value, varun_to: $("fVt").value, sync_hours: [...$("fHours").querySelectorAll("input:checked")].map(i => i.value).join(",")}); fillForm(); } }));
-$("saveBtn").addEventListener("click", async () => {
-  const settings = {sync_hours: [...$("fHours").querySelectorAll("input:checked")].map(i => i.value).join(","), sync_minute: $("fMin").value,
-    night_time: $("fNight").value, leads_time: $("fLeads").value, varun_from: $("fVf").value, varun_to: $("fVt").value,
-    on: {sync: $("onSync").checked, night: $("onNight").checked, leads: $("onLeads").checked}};
-  if (!confirm("Save these times? Google Cloud's schedule is changed straight away.")) return;
-  const b = $("saveBtn"); b.disabled = true; b.textContent = "Saving…";
+const isOn = id => (JD.jobs.find(x => x.id === id) || {}).state === "ENABLED";
+const offTxt = id => isOn(id) ? "" : ' <span class="pill off">Off</span>';
+function fillForm(){
+  const s = JD.settings, T = times(s), hrs = String(s.sync_hours).split(",").filter(Boolean).map(Number).sort((a, b) => a - b);
+  const card = (id, title, nowHtml, body, cls) => '<div class="jcard ' + (cls || "") + '"><div class="jtop"><div><h3>' + title + (id !== "varun" ? offTxt(id) : "") + '</h3><div class="now">' + nowHtml + '</div></div>' +
+    (OPEN === id ? "" : '<button type="button" class="csvbtn" data-open="' + id + '">Change</button>') + '</div>' + (OPEN === id ? '<div class="jbody">' + body + '</div>' : "") + '</div>';
+  const btns = id => '<div class="jrow"><button type="button" class="csvbtn" data-save="' + id + '">Save</button><button type="button" class="linkbtn" data-cancel="1">Cancel</button><span id="saveMsg"></span></div>';
+  const sw = id => '<label class="jsw"><input type="checkbox" id="eOn"' + (isOn(id) ? " checked" : "") + '> Job is on</label>';
+  // Activity sync
+  const groups = [["Morning", [5,6,7,8,9,10,11]], ["Afternoon", [12,13,14,15,16]], ["Evening", [17,18,19,20,21,22,23]], ["Late night", [0,1,2,3,4]]];
+  const chip = h => { const t = h * 60 + +s.sync_minute, blk = inWin(t, T.vf, T.vt);
+    return '<label class="hchip' + (blk ? " blk" : "") + '" title="' + (blk ? "Kept free for Dr. Varun" : "") + '"><input type="checkbox" value="' + h + '"' + (hrs.includes(h) && !blk ? " checked" : "") + (blk ? " disabled" : "") + '><span>' + hmTxt(t).replace(" ", "") + '</span></label>'; };
+  const syncBody = '<div>Tick the times you want it to run:</div><div id="eHours" style="margin-top:8px">' +
+      groups.map(g => '<div class="jgrp"><div class="gl">' + g[0] + '</div><div class="hours">' + g[1].map(chip).join("") + '</div></div>').join("") + '</div>' +
+      '<details style="margin:6px 0"><summary class="tip" style="cursor:pointer">Minutes past the hour (now :' + String(+s.sync_minute).padStart(2, "0") + ')</summary><div class="jrow">All runs start at <select id="eMin">' +
+      [0,5,10,15,20,25,30,35,40,45].map(m => '<option value="' + m + '"' + (m === +s.sync_minute ? " selected" : "") + '>:' + String(m).padStart(2, "0") + '</option>').join("") + '</select> past the hour</div></details>' +
+      '<div class="jprev" id="ePrev"></div>' + sw("sync") + btns("sync");
+  const nightEnd = firstAfter(T.sync, T.night) - 5;
+  const html =
+    card("sync", "Activity sync", 'Runs <b>' + hrs.length + ' times a day</b>: ' + T.sync.map(hmTxt).join(", "), syncBody) +
+    card("night", "Night run", 'Starts at <b>' + hmTxt(T.night) + '</b> and works until ' + hmTxt(nightEnd) + ' (5 min before the first morning sync)',
+      '<div class="jrow">Start at <input type="time" id="eT" value="' + pad(s.night_time) + '"></div><div class="tip">Must be after Dr. Varun\'s window and at least 30 min before the first morning sync.</div><div class="jrow">' + sw("night") + '</div>' + btns("night")) +
+    card("leads", "New leads", 'Starts at <b>' + hmTxt(T.leads) + '</b> every night',
+      '<div class="jrow">Start at <input type="time" id="eT" value="' + pad(s.leads_time) + '"></div><div class="tip">Must be outside Dr. Varun\'s window.</div><div class="jrow">' + sw("leads") + '</div>' + btns("leads")) +
+    card("varun", "Kept free for Dr. Varun", 'From <b>' + hmTxt(T.vf) + '</b> to <b>' + hmTxt(T.vt) + '</b>, none of our jobs run',
+      '<div class="jrow">From <input type="time" id="eF" value="' + pad(s.varun_from) + '"> to <input type="time" id="eTo" value="' + pad(s.varun_to) + '"></div><div class="tip">Keep 10 minutes before his job starts. His job is 12:00 am – 2:00 am, so 11:50 pm – 2:00 am.</div>' + btns("varun"), "varun");
+  $("jEdit").innerHTML = html;
+  if (OPEN === "sync") prevSync();
+}
+function prevSync(){
+  const m = +($("eMin") ? $("eMin").value : JD.settings.sync_minute), hs = [...document.querySelectorAll("#eHours input:checked")].map(i => +i.value).sort((a, b) => a - b);
+  $("ePrev").innerHTML = hs.length ? 'It will run <b>' + hs.length + ' times a day</b>: ' + hs.map(h => hmTxt(h * 60 + m)).join(", ") : '<span class="bad">Tick at least one time.</span>';
+}
+$("jEdit").addEventListener("change", e => {
+  if (e.target.id === "eMin"){ JD.settings = Object.assign({}, JD.settings, {sync_minute: e.target.value, sync_hours: [...document.querySelectorAll("#eHours input:checked")].map(i => i.value).join(",")}); fillForm(); return; }
+  if (e.target.closest("#eHours")) prevSync();
+});
+$("jEdit").addEventListener("click", async e => {
+  const o = e.target.closest("[data-open]"), c = e.target.closest("[data-cancel]"), sv = e.target.closest("[data-save]");
+  if (o){ OPEN = o.dataset.open; fillForm(); return; }
+  if (c){ OPEN = null; JD.settings = Object.assign({}, JD.saved || JD.settings); fillForm(); return; }
+  if (!sv) return;
+  const id = sv.dataset.save, base = Object.assign({}, JD.saved || JD.settings);
+  const settings = {sync_hours: base.sync_hours, sync_minute: base.sync_minute, night_time: pad(base.night_time), leads_time: pad(base.leads_time),
+    varun_from: pad(base.varun_from), varun_to: pad(base.varun_to), on: {sync: isOn("sync"), night: isOn("night"), leads: isOn("leads")}};
+  let what = "";
+  if (id === "sync"){ const hs = [...document.querySelectorAll("#eHours input:checked")].map(i => i.value);
+    if (!hs.length){ $("saveMsg").innerHTML = '<span class="bad">Tick at least one time.</span>'; return; }
+    settings.sync_hours = hs.join(","); settings.sync_minute = $("eMin").value; settings.on.sync = $("eOn").checked; what = "Activity sync times"; }
+  if (id === "night"){ settings.night_time = $("eT").value; settings.on.night = $("eOn").checked; what = "Night run time"; }
+  if (id === "leads"){ settings.leads_time = $("eT").value; settings.on.leads = $("eOn").checked; what = "New leads time"; }
+  if (id === "varun"){ settings.varun_from = $("eF").value; settings.varun_to = $("eTo").value; what = "Dr. Varun's free window"; }
+  if (!confirm("Save the new " + what + "? Google Cloud's schedule changes straight away.")) return;
+  sv.disabled = true; sv.textContent = "Saving…";
   try{
     const j = await api({what: "jobsSave", settings});
     if (!j.ok) throw new Error(j.message || "not saved");
-    $("saveMsg").innerHTML = '<span class="okc">Saved.' + (j.changed && j.changed.length ? " " + esc(j.changed.join(" · ")) : " Nothing needed changing in Google Cloud.") + '</span>';
+    OPEN = null; showNotice("ok", "Saved: " + esc(what) + "." + (j.changed && j.changed.length ? " " + esc(j.changed.join(" · ")) : ""));
     load(true);
-  }catch(e){ $("saveMsg").innerHTML = '<span class="bad">' + esc(e.message) + '</span>'; }
-  finally{ b.disabled = false; b.textContent = "Save"; }
+  }catch(err){ $("saveMsg").innerHTML = '<span class="bad">' + esc(err.message) + '</span>'; sv.disabled = false; sv.textContent = "Save"; }
 });
-$("resetForm").addEventListener("click", () => { if (JD){ fillForm(); $("saveMsg").innerHTML = ""; } });
 
 /* Filters: Hide / Show (remembered per page) */
 (function(){
