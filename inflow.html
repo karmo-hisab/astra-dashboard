@@ -808,6 +808,15 @@ table.lft tr.tot th.cn{z-index:3}
 .lfstats .stat.sel{outline:2px solid var(--accent);outline-offset:-2px}
 .lfstats .stat[data-type]{cursor:pointer}
 table.lft tr.grp th,table.lft tr.grp td{background:var(--line-2);font-weight:700;color:var(--ink);border-top:2px solid var(--line)}
+.lfview{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px}
+.lfview .lbl{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.lfvb{font:inherit;font-size:13px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+.lfvb:hover{border-color:var(--accent)}
+.lfsk{position:relative}.lfsk summary{list-style:none;cursor:pointer;font-size:13px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.lfsk summary::-webkit-details-marker{display:none}.lfsk summary::after{content:" ▾"}
+.lfskbox{position:absolute;z-index:30;top:calc(100% + 4px);left:0;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px 10px;display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));gap:2px 14px;max-height:360px;overflow:auto;min-width:480px}
+.lfskbox label{display:flex;gap:6px;align-items:center;font-size:13px;padding:3px 0;cursor:pointer;white-space:nowrap}
+table.lft tbody tr[hidden]{display:none!important}table.lft tr.grp{cursor:pointer}table.lft tr.grp .car{display:inline-block;width:14px;color:var(--accent)}
 table.lft tr.grp th small{display:inline;font-weight:500;color:var(--faint);margin-left:4px}
 table.lft th.cn.pub{padding-left:22px;font-weight:500}
 /* Heat cells: 4 clear steps, readable in light and dark */
@@ -955,6 +964,12 @@ table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not
     <div class="cvhead">
       <h2 class="section-title" id="lfTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-table"/></svg><span id="lfTitleTxt">All leads: publisher × skill</span></h2>
       <span class="tip" id="lfTip"></span>
+    </div>
+    <div class="lfview" role="group" aria-label="Show or hide rows and columns">
+      <span class="lbl">Channels</span><button type="button" class="lfvb" data-v="open">▾ Expand all</button><button type="button" class="lfvb" data-v="close">▸ Collapse all</button>
+      <span class="lbl" style="margin-left:14px">Skills</span><button type="button" class="lfvb" data-v="skon">Show all</button><button type="button" class="lfvb" data-v="skoff">Hide all</button>
+      <details class="lfsk" id="lfSk"><summary>Choose skills <span id="lfSkN"></span></summary><div class="lfskbox" id="lfSkBox"></div></details>
+      <span class="tip">Click a channel row to open or close it.</span>
     </div>
     <div class="cvwrap lfwrap"><table class="cvt lft" id="lfTable"></table></div>
     <p class="cvnote" id="lfNote"></p>
@@ -1308,18 +1323,24 @@ function grouped(m){
     const sub = new Map(); list.forEach(x => x.row.forEach((v, k) => sub.set(k, (sub.get(k) || 0) + v)));
     return {g, list, sub, n: list.reduce((s, x) => s + x.n, 0)}; }).filter(G => G.n);
 }
+/* View: which channels are closed and which skills are hidden (remembered in this browser) */
+const LFV = (() => { try{ const v = JSON.parse(localStorage.getItem("hk_inflow_view") || "{}"); return {closed: new Set(v.closed || []), hide: new Set(v.hide || [])}; }catch(e){ return {closed: new Set(), hide: new Set()}; } })();
+function lfvSave(){ try{ localStorage.setItem("hk_inflow_view", JSON.stringify({closed: [...LFV.closed], hide: [...LFV.hide]})); }catch(e){} }
+let LFCOLS = [], LFGROUPS = [];
 function table(id, m){
   const G = grouped(m), pubs = G.flatMap(x => x.list);
   const col = new Map(); pubs.forEach(x => x.row.forEach((v, k) => col.set(k, (col.get(k) || 0) + v)));
   const known = SKILLS.map(s => s[0]), extra = [...col.keys()].filter(k => !known.includes(k)).sort();
-  const cols = known.filter(k => col.get(k)).concat(extra);       // skills with leads in this table only
+  const allCols = known.filter(k => col.get(k)).concat(extra);    // skills with leads in this table only
+  const cols = allCols.filter(k => !LFV.hide.has(k));
+  LFCOLS = allCols; LFGROUPS = G.map(x => x.g); lfSkList();
   const N = pubs.reduce((s, x) => s + x.n, 0);
   if (!N){ $(id).innerHTML = '<tbody><tr><td class="cvempty">No leads for these dates.</td></tr></tbody>'; return 0; }
   const head = '<thead><tr><th class="cn">Channel / publisher</th>' + cols.map(k => '<th title="' + esc(k) + '">' + esc(SHORT.get(k) || k) + '</th>').join("") + '<th class="gt">Grand total</th></tr></thead>';
   const max = Math.max(...pubs.flatMap(x => cols.map(k => x.row.get(k) || 0)));
   const cell = v => { if (!v) return '<td class="z" aria-label="0">0</td>'; const f = v / max, h = f >= .5 ? 4 : f >= .2 ? 3 : f >= .06 ? 2 : 1; return '<td class="h' + h + '"><b>' + fmt(v) + '</b></td>'; };
-  const body = G.map(gr => '<tr class="grp"><th class="cn" scope="row">' + esc(gr.g) + ' <small>' + pctS(gr.n, N) + ' of leads</small></th>' + cols.map(k => '<td>' + fmt(gr.sub.get(k) || 0) + '</td>').join("") + '<td class="gt">' + fmt(gr.n) + '</td></tr>' +
-    gr.list.map(x => '<tr><th class="cn pub" scope="row">' + esc(x.p) + '</th>' + cols.map(k => cell(x.row.get(k) || 0)).join("") + '<td class="gt"><b>' + fmt(x.n) + '</b></td></tr>').join("")).join("");
+  const body = G.map(gr => { const shut = LFV.closed.has(gr.g); return '<tr class="grp" data-g="' + esc(gr.g) + '" tabindex="0" aria-expanded="' + !shut + '" title="Click to ' + (shut ? "show" : "hide") + ' its publishers"><th class="cn" scope="row"><span class="car">' + (shut ? "▸" : "▾") + '</span>' + esc(gr.g) + ' <small>' + pctS(gr.n, N) + ' of leads</small></th>' + cols.map(k => '<td>' + fmt(gr.sub.get(k) || 0) + '</td>').join("") + '<td class="gt">' + fmt(gr.n) + '</td></tr>' +
+    gr.list.map(x => '<tr' + (shut ? ' hidden' : '') + '><th class="cn pub" scope="row">' + esc(x.p) + '</th>' + cols.map(k => cell(x.row.get(k) || 0)).join("") + '<td class="gt"><b>' + fmt(x.n) + '</b></td></tr>').join(""); }).join("");
   const foot = '<tr class="tot"><th class="cn" scope="row">Grand total</th>' + cols.map(k => '<td>' + fmt(col.get(k)) + '</td>').join("") + '<td class="gt">' + fmt(N) + '</td></tr>';
   $(id).innerHTML = head + '<tbody>' + body + foot + '</tbody>';
   return N;
@@ -1348,8 +1369,30 @@ function render(){
   $("lfTitleTxt").textContent = TL[P.type] + ": publisher × skill"; $("lfTip").textContent = fmt(S) + " leads";
   document.querySelectorAll(".lfstats .stat").forEach(el => el.classList.remove("sel"));
   if (P.type !== "all") $(P.type === "hi" ? "kHi" : "kReg").closest(".stat").classList.add("sel");
-  $("lfNote").innerHTML = "Rows: channel (Paid Ads, Publisher, Internal) with its subtotal, then its publishers, most leads first. Columns: skills with leads in the dates shown (hover a heading for the full name). Darker cells = more leads; empty cells = 0. <b>NA</b> = no program or discipline that maps to a skill.";
+  $("lfNote").innerHTML = "Rows: channel (Paid Ads, Publisher, Internal) with its subtotal, then its publishers, most leads first. Columns: skills with leads in the dates shown (hover a heading for the full name). Darker cells = more leads; empty cells = 0. <b>NA</b> = no program or discipline that maps to a skill." +
+    (LFV.hide.size && LFCOLS.some(k => LFV.hide.has(k)) ? " <b>Some skills are hidden</b> (Choose skills); Grand total still counts all skills." : "") + " CSV and PDF always include every channel and skill.";
 }
+
+/* Skill chooser list */
+function lfSkList(){
+  const box = $("lfSkBox"); if (!box) return;
+  box.innerHTML = LFCOLS.map(k => '<label title="' + esc(k) + '"><input type="checkbox" value="' + esc(k) + '"' + (LFV.hide.has(k) ? "" : " checked") + '> ' + esc(SHORT.get(k) || k) + '</label>').join("");
+  const hid = LFCOLS.filter(k => LFV.hide.has(k)).length;
+  $("lfSkN").textContent = hid ? "(" + (LFCOLS.length - hid) + " of " + LFCOLS.length + ")" : "";
+}
+$("lfSkBox").addEventListener("change", e => { const c = e.target; if (c.type !== "checkbox") return;
+  if (c.checked) LFV.hide.delete(c.value); else LFV.hide.add(c.value); lfvSave(); render(); $("lfSk").open = true; });
+document.addEventListener("click", e => { const d = $("lfSk"); if (d.open && !d.contains(e.target)) d.open = false; });
+document.addEventListener("click", e => { const b = e.target.closest(".lfvb"); if (!b || !LF) return;
+  const v = b.dataset.v;
+  if (v === "open") LFV.closed.clear();
+  if (v === "close") LFGROUPS.forEach(g => LFV.closed.add(g));
+  if (v === "skon") LFV.hide.clear();
+  if (v === "skoff") LFCOLS.forEach(k => LFV.hide.add(k));
+  lfvSave(); render(); });
+function lfToggle(tr){ const g = tr.dataset.g; if (LFV.closed.has(g)) LFV.closed.delete(g); else LFV.closed.add(g); lfvSave(); render(); }
+$("lfTable").addEventListener("click", e => { const tr = e.target.closest("tr.grp"); if (tr) lfToggle(tr); });
+$("lfTable").addEventListener("keydown", e => { const tr = e.target.closest("tr.grp"); if (tr && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); lfToggle(tr); } });
 
 /* High Intent / Regular cards: click to filter the table (click again for all leads) */
 document.addEventListener("click", e => { const c = e.target.closest(".lfstats .stat[data-type]"); if (!c || !LF) return;
