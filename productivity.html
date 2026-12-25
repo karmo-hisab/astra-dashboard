@@ -1426,7 +1426,8 @@ async function load(isBackground){
     render();
     setUpdated("Activity synced up to " + (j.upto || "–"), false);
     $("pdSync").innerHTML = '<b>Call log synced from Meritto (API):</b> ' + dLbl(j.first || FIRST_DAY) + ' → ' + esc(j.upto || "–") +
-      ' · next sync about ' + nextSync(j.sched) + ' · each finished day is read again in full at night, so yesterday\'s numbers can rise slightly by the next morning.';
+      ' · next sync about ' + nextSync(j.sched) + (j.cbUpto ? ' · <b>missed calls and Echo replies:</b> up to ' + esc(j.cbUpto) + ' (checked every hour)' : '') +
+      ' · each finished day is read again in the evening, so yesterday\'s numbers can rise slightly.';
   }catch(e){
     setUpdated("Not updated", false);
     if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }

@@ -1326,6 +1326,7 @@ async function load(isBackground){
 /* which of our jobs a run belongs to */
 function kindOf(r, jobRun){
   if (jobRun === "leads-job") return "leads";
+  if (/--callbacks-now/.test(r.args)) return "cb";
   if (/--probe-uid/.test(r.args)) return "check";
   if (/--date/.test(r.args)) return "history";
   if (/--catchup-only/.test(r.args)) return "runnow";
@@ -1333,7 +1334,7 @@ function kindOf(r, jobRun){
   if (st !== null && Math.abs(st - n) <= 20) return "night";
   return "sync";
 }
-const KIND_T = {sync: "Activity sync", night: "Night run", leads: "New leads", runnow: "Run now (activity sync)", history: "History load (Cloud Shell)", check: "Check (Cloud Shell)"};
+const KIND_T = {cb: "Missed calls & Echo replies check", sync: "Activity sync", night: "Night run", leads: "New leads", runnow: "Run now (activity sync)", history: "History load (Cloud Shell)", check: "Check (Cloud Shell)"};
 function allRuns(){
   const out = [];
   for (const [job, list] of Object.entries(JD.runs || {})) for (const r of list) out.push(Object.assign({kind: kindOf(r, job)}, r));
@@ -1370,6 +1371,7 @@ function render(){
         '<div class="runnow"><button type="button" class="csvbtn" id="runNow"' + (lock ? " disabled" : "") + '>▶ Run now</button>' + (lock ? '<small>' + esc(lock) + '</small>' : '<small>New activity only; stops 5 min before the next scheduled run.</small>') + '</div>') +
     row(J("night"), hmTxt(T.night) + ' <small>until ' + hmTxt(firstAfter(T.sync, T.night) - 5) + '</small>', nextOf([T.night])) +
     row(J("leads"), hmTxt(T.leads), nextOf([T.leads])) +
+    (JD.jobs.some(x => x.id === "cb") ? row(J("cb"), 'Every hour, ' + hmTxt(CB_TIMES[0]) + ' – ' + hmTxt(CB_TIMES[CB_TIMES.length - 1]), nextOf(CB_TIMES)) : "") +
     '<tr class="varun"><th class="cn">Kept free for Dr. Varun<small>None of our jobs read Meritto in this window</small></th><td>' + hmTxt(T.vf) + ' – ' + hmTxt(T.vt) + '</td><td></td><td></td><td></td><td class="rem"><span class="tip">Our runs stop 5 minutes before it starts.</span></td></tr></tbody>';
   $("runNow") && $("runNow").addEventListener("click", runNow);
   $("jbRuns").innerHTML = '<thead><tr><th>Started</th><th>Job</th><th>Took</th><th>Result</th><th>Remarks</th></tr></thead><tbody>' +
@@ -1379,9 +1381,10 @@ function render(){
   const nf = runs.slice(0, 20).filter(r => r.status === "failed").length;
   $("jbSum").innerHTML = nf ? '<span class="bad">❌ ' + nf + ' of the last ' + Math.min(20, runs.length) + ' runs failed. See the remarks.</span>' : '<span class="okc">✅ No failures in the last ' + Math.min(20, runs.length) + ' runs.</span>';
 }
+const CB_TIMES = [8,9,10,11,12,13,14,15,16,17,18,19,20,21].map(h => h * 60 + 45);    // hourly check at :45
 function firstAfter(list, t){ let best = null; for (const x of list){ const d = (x - t + 1440) % 1440 || 1440; if (best === null || d < best) best = d; } return t + (best || 0); }
 function runLock(T, runs){
-  if (runs.some(r => r.status === "running" && r.kind !== "leads")) return "Already running; wait for it to finish.";
+  if (runs.some(r => r.status === "running" && r.kind !== "leads" && r.kind !== "cb")) return "Already running; wait for it to finish.";
   const now = istMin(new Date());
   if (inWin(now, (T.vf + 1440 - 20) % 1440, T.vt)) return "Dr. Varun's window is kept free.";
   for (const t of T.sync.concat([T.night])){ const d = (t - now + 1440) % 1440; if (d < 20) return "A scheduled run starts at " + hmTxt(t) + "; it will do this."; }
