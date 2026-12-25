@@ -1124,6 +1124,7 @@ table.jbt td.rem{min-width:220px;overflow-wrap:anywhere}
       and <b>skill name</b> columns are read; names and mobile numbers stay on this computer and are never sent. Calls are counted from each row's upload time.</p>
     <label class="ucpick"><input type="file" id="ucFile" accept=".xlsx,.xls,.csv"></label>
     <span id="ucFileName" class="tip" style="margin-left:8px"></span>
+    <button type="button" class="csvbtn" id="ucFmt" style="margin-left:12px" title="Blank file with the right columns and a How-to sheet">⬇ Download upload format</button>
     <div id="ucInfo" class="tip" style="margin-top:10px"></div>
   </section>
 
@@ -1439,6 +1440,32 @@ function ucDownload(mine){
   XLSX.utils.book_append_sheet(wb, ws, "Upload check");
   XLSX.writeFile(wb, UC.file.replace(/\.(xlsx|xls|csv)$/i, "") + (mine ? " - with results" : " - results") + ".xlsx");
 }
+/* Blank upload format (same columns as the Ameyo file) */
+$("ucFmt").addEventListener("click", function(){
+  var H = ["Registered Name", "Registered Mobile", "Alternate Mobile", "should dial", "skill name", "User Id", "custom remarks", "Lead ID", "date & Time"];
+  var ws = XLSX.utils.aoa_to_sheet([H, ["Example Student (delete this row)", "9XXXXXXXXX", "", "TRUE", "BTech Online Application", "12345678", "Daily Signup_25_26 Dec", "0a1b2c3d4e5f60718293a4b5c6d7e8f9", "26-12-2026 10:30:00 AM"]]);
+  ws["!cols"] = [{wch: 30}, {wch: 18}, {wch: 18}, {wch: 12}, {wch: 26}, {wch: 12}, {wch: 26}, {wch: 36}, {wch: 26}];
+  var how = XLSX.utils.aoa_to_sheet([
+    ["Upload check – file format"], [""],
+    ["Required columns (the page reads only these):"],
+    ["  • Lead ID – the 32-character Meritto Lead Id, e.g. 0a1b2c3d4e5f60718293a4b5c6d7e8f9 (not the 8-digit User Id)"],
+    ["  • date & Time – when the row was uploaded to Ameyo: dd-mm-yyyy hh:mm:ss AM/PM, e.g. 26-12-2026 10:30:00 AM"],
+    ["  • custom remarks – the list name, e.g. Daily Signup_25_26 Dec (results are grouped by this)"],
+    ["  • skill name – the Ameyo skill"], [""],
+    ["The other columns are the usual Ameyo columns. Keep them if you like: names and mobile numbers never leave your computer."], [""],
+    ["Rules"],
+    ["  1. Keep the heading row as it is (one heading row, data from the next row). Only the first sheet is read."],
+    ["  2. Delete the example row before uploading to Ameyo."],
+    ["  3. Use the same file you uploaded to Ameyo, with the real upload time. Calls are counted from that time."],
+    ["  4. Excel (.xlsx) or CSV."],
+    ["  5. Only uploads from 25 Dec 2026 onwards can be checked."],
+    ["  6. Rows without a valid Lead ID or date & Time are skipped and listed on the page."]]);
+  how["!cols"] = [{wch: 120}];
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Upload");
+  XLSX.utils.book_append_sheet(wb, how, "How to use");
+  XLSX.writeFile(wb, "Upload check format.xlsx");
+});
 $("ucXlsMine").addEventListener("click", () => ucDownload(true));
 $("ucXls").addEventListener("click", () => ucDownload(false));
 
