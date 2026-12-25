@@ -1514,7 +1514,7 @@ function ucMatch(){
     const cs = []; r.ph.forEach(p => (CALLS.byPh.get(p) || []).forEach(c => { if (c.ms >= r.ms) cs.push(c); else before++; used.add(c); }));
     cs.sort((x, y) => x.ms - y.ms);
     const outs = cs.filter(c => c.out), conn = cs.filter(c => c.con), real = cs.filter(c => !isSys(c)), lastD = real[real.length - 1] || cs[cs.length - 1];
-    r.am = {tried: outs.length, outCon: outs.filter(c => c.con).length, inb: cs.filter(c => !c.out && c.con).length, con: conn.length,
+    r.am = {tries: outs.map(c => c.ms), conns: conn.map(c => c.ms), tried: outs.length, outCon: outs.filter(c => c.con).length, inb: cs.filter(c => !c.out && c.con).length, con: conn.length,
       talk: cs.reduce((a, c) => a + c.talk, 0), firstTry: outs.length ? outs[0].ms : 0, lastCall: cs.length ? cs[cs.length - 1].ms : 0,
       lastBy: cs.length ? (conn.length ? conn[conn.length - 1].by : cs[cs.length - 1].by) : "", stage: lastD ? lastD.stage : "", sub: lastD ? lastD.sub : ""};
   }
@@ -1575,12 +1575,14 @@ function renderUC(){
 $("ucSearch").addEventListener("input", () => { ucPage = 0; renderUC(); });
 $("ucPager").addEventListener("click", e => { const b = e.target.closest("[data-pg]"); if (b){ ucPage += +b.dataset.pg; renderUC(); } });
 
-const resHead = () => CALLS
-  ? ["Tried (Ameyo, after upload)", "Connected (Ameyo)", "Attempts", "Talk time", "First tried", "Last call", "Last call by", "Stage (Disposition Class)", "Sub-stage (Disposition Code)", "Meritto stage", "Meritto sub-stage"]
-  : ["Tried (Meritto)", "Connected (Meritto)", "Attempts", "Outbound picked up", "Inbound received", "Echo replies", "First tried", "Last call", "Last call by", "Meritto stage", "Meritto sub-stage"];
-const resCells = r => { const x = A(r), m = r.res || R0;
-  return CALLS ? [x.tried, con(r), ATT_TXT(r), x.talk ? tDur(x.talk) : "", x.firstTry ? tFmt(x.firstTry) : "", x.lastCall ? tFmt(x.lastCall) : "", x.lastBy, x.stage, x.sub, m.stage, m.sub]
-               : [x.tried, con(r), ATT_TXT(r), x.outCon, x.inb, x.replies, x.firstTry ? tFmt(x.firstTry) : "", x.lastCall ? tFmt(x.lastCall) : "", x.lastBy, m.stage, m.sub]; };
+/* Report columns (as the backend team asked): Tried / Connected as 1 or 0, final stage and sub-stage from the Ameyo report, counts and the call times */
+const RES_HEAD = ["Tried", "Connected", "Final Stage", "Final Sub Stage", "Tried Count", "Tried Date & Time", "Connected Count", "Connected Date & Time"];
+const resHead = () => RES_HEAD;
+const xTime = ms => { const d = new Date(ms + 5.5 * 36e5), p = n => String(n).padStart(2, "0"), h = d.getUTCHours();
+  return p(d.getUTCDate()) + "-" + p(d.getUTCMonth() + 1) + "-" + d.getUTCFullYear() + " " + p(h % 12 || 12) + ":" + p(d.getUTCMinutes()) + " " + (h < 12 ? "AM" : "PM"); };
+const resCells = r => { const x = A(r), c = con(r), m = r.res || R0;
+  return CALLS ? [x.tried ? 1 : 0, c ? 1 : 0, x.stage, x.sub, x.tried, (x.tries || []).map(xTime).join(", "), c, (x.conns || []).map(xTime).join(", ")]
+               : [x.tried ? 1 : 0, c ? 1 : 0, m.stage, m.sub, x.tried, "", c, ""]; };
 function ucDownload(mine){
   if (!UC) return;
   const H = resHead(); let aoa;
