@@ -684,6 +684,10 @@ td{border-color:var(--line-2)}
 .cvctl .f.inline{min-width:150px}
 .cvwrap{overflow:auto;border:1px solid var(--line);border-radius:10px;max-width:100%}
 table.cvt{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums}
+table.sdt td,table.sdt th{text-align:right}table.sdt th.cn,table.sdt td.cn{text-align:left;min-width:280px}
+table.sdt tr.l0 td{background:var(--line-2);font-weight:700}table.sdt tr.l1 td.cn{padding-left:26px}table.sdt tr.l2 td.cn{padding-left:46px}table.sdt tr.l3 td.cn{padding-left:66px;font-size:13px}
+table.sdt tr.can{cursor:pointer}table.sdt .car{display:inline-block;width:14px;color:var(--accent)}table.sdt tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+table.sdt th small,table.sdt td small{font-size:11px}
 table.cvt th,table.cvt td{padding:8px 10px;border-bottom:1px solid var(--line-2);border-right:1px solid var(--line-2);text-align:center;white-space:nowrap;background:var(--card)}
 table.cvt thead th{position:sticky;top:0;z-index:2;background:var(--navy,#1B2A4A);color:#fff;font-size:11.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;line-height:1.2;vertical-align:bottom}
 table.cvt thead th small{display:block;font-size:10.5px;font-weight:500;opacity:.8;text-transform:none;letter-spacing:0}
@@ -975,6 +979,21 @@ table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not
     <p class="cvnote" id="lfNote"></p>
   </section>
 
+  <section class="panel cvpanel" aria-labelledby="sdTitle">
+    <div class="cvhead">
+      <h2 class="section-title" id="sdTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-chart"/></svg><span id="sdTitleTxt">Source drill-down: leads to applications</span></h2>
+      <span class="tip" id="sdTip"></span>
+      <div class="cvdl"><button type="button" class="csvbtn" id="sdCsv">⬇ Download CSV</button></div>
+    </div>
+    <div class="lfview" role="group" aria-label="Drill-down options">
+      <label class="f inline">Skill<select id="sdSkill"><option value="">All skills</option></select></label>
+      <button type="button" class="lfvb" data-sd="open">▾ Open all</button><button type="button" class="lfvb" data-sd="close">▸ Close all</button>
+      <span class="tip">Click a row with ▸ to see what is inside it.</span>
+    </div>
+    <div class="cvwrap"><table class="cvt sdt" id="sdTable"></table></div>
+    <p class="cvnote" id="sdNote"></p>
+  </section>
+
   <footer>
     <span><b>For LPU internal use only.</b> Heads and admins only. Counts only: no student data is shown or stored.</span>
     <span>Leads by registration date (IST, midnight to midnight). Channel as in the Source Mapping: an agency publisher (AGL, Adglobal, SRV) = Paid Ads; otherwise Meritto's traffic channel (Paid Ads; Publisher Campaign = Publisher; all others Internal). DOT is shown as Outreach. Skill = the course's skill from the Program Wise mapping; if the program is missing, NA or not in the list, the Discipline mapping; else NA. Dialable = Meritto country dial code +91.</span>
@@ -1259,7 +1278,7 @@ async function fetchLF(useShared){
   if (!tokenOk(idToken)){ const e = new Error("sign-in expired"); e.auth = true; throw e; }
   staleLF = false;
   let c = null;
-  if (useShared) try{ c = window.hkCache ? await hkCache.get("hk_lf", 30 * 60000) : null; staleLF = false; }catch(_){ c = null; }   // lead inflow changes once a day
+  if (useShared) try{ c = window.hkCache ? await hkCache.get("hk_lf2", 30 * 60000) : null; staleLF = false; }catch(_){ c = null; }   // lead inflow changes once a day
   if (!c){
     const res = await fetch(API_URL, {method:"POST", body: JSON.stringify({token: idToken, what: "inflow", fresh: forceFresh})});
     forceFresh = false;
@@ -1267,7 +1286,7 @@ async function fetchLF(useShared){
     const j = await res.json();
     if (!j.ok){ const e = new Error(j.message || "service error"); if (j.error === "auth") e.auth = true; throw e; }
     c = {at: Date.now(), gz: j.gz || "", access: j.access || null, denied: !!j.denied};
-    if (window.hkCache) hkCache.set("hk_lf", c);
+    if (window.hkCache) hkCache.set("hk_lf2", c);
   }
   ACCESS = c.access;
   if (c.denied) return {denied: true};
@@ -1371,7 +1390,86 @@ function render(){
   if (P.type !== "all") $(P.type === "hi" ? "kHi" : "kReg").closest(".stat").classList.add("sel");
   $("lfNote").innerHTML = "Rows: channel (Paid Ads, Publisher, Internal) with its subtotal, then its publishers, most leads first. Columns: skills with leads in the dates shown (hover a heading for the full name). Darker cells = more leads; empty cells = 0. <b>NA</b> = no program or discipline that maps to a skill." +
     (LFV.hide.size && LFCOLS.some(k => LFV.hide.has(k)) ? " <b>Some skills are hidden</b> (Choose skills); Grand total still counts all skills." : "") + " CSV and PDF always include every channel and skill.";
+  sdRender();
 }
+
+/* ---------- Source drill-down: channel > publisher > network > campaign, with applications and admissions ----------
+   Same dates, lead type and +91 filter as the table above. Leads with an outreach (N) application are left out here (lead funnel rule). */
+const NETS = {
+  google: {g: "Google Search", s: "Search partners", d: "Display", x: "Performance Max", ytv: "YouTube", yts: "YouTube search", ytis: "YouTube in-stream", ytif: "YouTube in-feed",
+           vp: "Video partners", gm: "Gmail", dsc: "Discover / Demand Gen", o: "Other Google network"},
+  bing: {o: "Bing & Microsoft sites", s: "Search partners", a: "Audience network"}
+};
+function netName(pub, code){
+  if (!code) return "No network tag";
+  const p = String(pub).toLowerCase(), M = /bing|microsoft/.test(p) ? NETS.bing : /google|adwords/.test(p) ? NETS.google : null;
+  if (M && M[code]) return M[code] + " (" + code + ")";
+  if (!M && NETS.google[code] && code.length <= 4) return NETS.google[code] + " (" + code + ")";
+  return code.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+}
+const SDOPEN = new Set();          // rows the user opened ("-" + channel = a channel the user closed)
+let SDKEYS = [];
+function sdPick(){
+  let a = $("lfFrom").value || LF.last, b = $("lfTo").value || a; if (a > b){ const t = a; a = b; b = t; }
+  const dial = $("lfDial").checked, type = $("lfType").value, sk = $("sdSkill").value, skills = new Map();
+  const T = new Map(), add = (k, r) => { const x = T.get(k) || {n: 0, a: 0, m: 0}; x.n += r[5] - (r[11] || 0); x.a += r[9] || 0; x.m += r[10] || 0; T.set(k, x); };
+  for (const r of LF.rows){
+    if (r[0] < a || r[0] > b || (dial && !r[4])) continue;
+    if (!(type === "all" || (type === "hi") === !!r[1])) continue;
+    skills.set(r[3], (skills.get(r[3]) || 0) + r[5]);
+    if (sk && r[3] !== sk) continue;
+    const g = r[6] || "Unmapped", p = r[2], n = r[7] || "", c = r[8] || "";
+    add("T", r); add(g, r); add(g + "\t" + p, r); add(g + "\t" + p + "\t" + n, r); add(g + "\t" + p + "\t" + n + "\t" + c, r);
+  }
+  return {a, b, T, skills};
+}
+const gOrder = g => { const i = GROUPS.indexOf(g); return i < 0 ? 99 : i; };
+function sdRender(){
+  if (!LF) return;
+  const P = sdPick(), sel = $("sdSkill").value;
+  const opts = [...P.skills.entries()].sort((x, y) => y[1] - x[1]).map(x => x[0]);
+  $("sdSkill").innerHTML = '<option value="">All skills</option>' + opts.map(k => '<option value="' + esc(k) + '"' + (k === sel ? " selected" : "") + '>' + esc(SHORT.get(k) || k) + '</option>').join("");
+  if (sel && !opts.includes(sel)) $("sdSkill").value = "";
+  const keys = [...P.T.keys()].filter(k => k !== "T"), kids = new Map();
+  for (const k of keys){ const i = k.lastIndexOf("\t"), par = i < 0 ? "" : k.slice(0, i); if (!kids.has(par)) kids.set(par, []); kids.get(par).push(k); }
+  const order = (list, lvl) => list.sort((x, y) => lvl === 0 ? gOrder(x) - gOrder(y) || x.localeCompare(y) : P.T.get(y).n - P.T.get(x).n || x.localeCompare(y));
+  const name = (k, lvl) => { const f = k.split("\t"); return lvl === 0 ? f[0] : lvl === 1 ? f[1] : lvl === 2 ? netName(f[1], f[2]) : (f[3] || "No campaign ID"); };
+  const realKids = k => { const ks = kids.get(k) || []; return ks.length === 1 && /\t$/.test(ks[0]) ? [] : ks; };   // only a blank network / campaign: nothing to open
+  const lines = [];
+  const walk = (k, lvl) => { const x = P.T.get(k), ks = realKids(k), open = lvl === 0 ? !SDOPEN.has("-" + k) : SDOPEN.has(k);
+    lines.push({k, lvl, x, label: name(k, lvl), can: ks.length > 0, open});
+    if (ks.length && open) order(ks.slice(), lvl + 1).forEach(c => walk(c, lvl + 1)); };
+  order((kids.get("") || []).slice(), 0).forEach(k => walk(k, 0));
+  SDKEYS = keys;
+  const cells = x => '<td>' + fmt(x.n) + '</td><td>' + fmt(x.a) + '</td><td><b>' + pctS(x.a, x.n) + '</b></td><td>' + fmt(x.m) + '</td><td>' + pctS(x.m, x.n) + '</td>';
+  const T = P.T.get("T") || {n: 0, a: 0, m: 0};
+  $("sdTable").innerHTML = '<thead><tr><th class="cn">Channel / publisher / network / campaign</th><th>Leads</th><th>Applications<small>Payment Approved</small></th><th>Conversion %</th><th>Admissions</th><th>Admission %</th></tr></thead><tbody>' +
+    lines.map(l => '<tr class="l' + l.lvl + (l.can ? " can" : "") + '" data-k="' + esc(l.k) + '"' + (l.can ? ' tabindex="0"' : '') + '><td class="cn"><span class="car">' + (l.can ? (l.open ? "▾" : "▸") : "") + '</span>' +
+      esc(l.label) + '</td>' + cells(l.x) + '</tr>').join("") + '<tr class="tot"><td class="cn">Grand total</td>' + cells(T) + '</tr></tbody>';
+  $("sdTip").textContent = fmt(T.n) + " leads · " + fmt(T.a) + " applications";
+  $("sdNote").innerHTML = "Leads registered in the dates above (same lead type and +91 filter)" + (sel ? ", skill <b>" + esc(SHORT.get(sel) || sel) + "</b>" : "") + ". <b>Applications</b> = these leads' online Payment Approved forms, whenever they paid; <b>Conversion %</b> = applications ÷ leads. " +
+    "Recent leads have had less time to apply, so their % rises over the coming weeks. Leads with an outreach (N) application are left out. Network = Meritto's UTM Network (e.g. Performance Max, Google Search, Instagram feed); campaign = UTM Campaign ID.";
+}
+function sdToggle(tr){ const k = tr.dataset.k, id = k.includes("\t") ? k : "-" + k;
+  if (SDOPEN.has(id)) SDOPEN.delete(id); else SDOPEN.add(id); sdRender(); }
+$("sdTable").addEventListener("click", e => { const tr = e.target.closest("tr.can"); if (tr) sdToggle(tr); });
+$("sdTable").addEventListener("keydown", e => { const tr = e.target.closest("tr.can"); if (tr && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); sdToggle(tr); } });
+$("sdSkill").addEventListener("change", sdRender);
+document.addEventListener("click", e => { const b = e.target.closest("[data-sd]"); if (!b || !LF) return;
+  SDOPEN.clear();
+  if (b.dataset.sd === "open") SDKEYS.filter(k => k.includes("\t")).forEach(k => SDOPEN.add(k)); else SDKEYS.filter(k => !k.includes("\t")).forEach(k => SDOPEN.add("-" + k));
+  sdRender(); });
+$("sdCsv").addEventListener("click", () => { if (!LF) return;
+  const P = sdPick(), out = [["Channel", "Publisher", "Network", "Campaign ID", "Leads", "Applications", "Conversion %", "Admissions", "Admission %"]];
+  const all = [...P.T.keys()].filter(k => k !== "T"), kidsN = new Map();
+  all.forEach(k => { const i = k.lastIndexOf("\t"); if (i > 0) kidsN.set(k.slice(0, i), (kidsN.get(k.slice(0, i)) || 0) + 1); });
+  const keys = all.filter(k => !(/\t$/.test(k) && kidsN.get(k.slice(0, -1)) === 1)).sort((x, y) => x.localeCompare(y));   // no repeat rows for "no network / no campaign"
+  for (const k of keys){ const f = k.split("\t"), x = P.T.get(k);
+    out.push([f[0], f[1] || "", f.length > 2 ? netName(f[1], f[2]) : "", f.length > 3 ? (f[3] || "No campaign ID") : "", x.n, x.a, pctS(x.a, x.n), x.m, pctS(x.m, x.n)]); }
+  const T = P.T.get("T") || {n: 0, a: 0, m: 0}; out.push(["Grand total", "", "", "", T.n, T.a, pctS(T.a, T.n), T.m, pctS(T.m, T.n)]);
+  const blob = new Blob(["\ufeff" + out.map(r => r.map(csvCell).join(",")).join("\n")], {type: "text/csv;charset=utf-8"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = "source-drilldown-" + P.a + (P.a === P.b ? "" : "_" + P.b) + ($("sdSkill").value ? "-" + $("sdSkill").value.replace(/\W+/g, "") : "") + ".csv"; a.click(); });
 
 /* Skill chooser list */
 function lfSkList(){
@@ -1580,7 +1678,7 @@ $("signOutBtn").addEventListener("click", () => {
   clearToken();
   try{ sessionStorage.removeItem("hk_data2"); sessionStorage.removeItem("hk_hi"); }catch(_){}
   LF = null;
-  try{ sessionStorage.removeItem("hk_lf"); sessionStorage.removeItem("hk_cv"); sessionStorage.removeItem("hk_hi"); sessionStorage.removeItem("hk_apps"); }catch(_){}
+  try{ sessionStorage.removeItem("hk_lf"); sessionStorage.removeItem("hk_lf2"); sessionStorage.removeItem("hk_cv"); sessionStorage.removeItem("hk_hi"); sessionStorage.removeItem("hk_apps"); }catch(_){}
   if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
   showGate("You have signed out.");
 });
