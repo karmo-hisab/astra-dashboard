@@ -1539,8 +1539,8 @@ const ATT_TXT = r => { const k = att(r), x = A(r); return k === "con" ? "Connect
 const tDur = s => !s ? "–" : s >= 3600 ? Math.floor(s / 3600) + "h " + Math.floor(s % 3600 / 60) + "m" : Math.floor(s / 60) + "m " + (s % 60) + "s";
 const FS = r => CALLS ? A(r).stage : (r.res || R0).stage;      // final stage
 const FSS = r => CALLS ? A(r).sub : (r.res || R0).sub;
-const POS = /^(interested|sale)$/i;       // positive Final Stages, counted together as "Interested"
-const isPos = r => POS.test(String(FS(r) || "").trim());
+const POS = /interested|sale|matured|admission|applied|application/i;   // positive Final Stages (Interested, Sale, Applications Matured, Admission…), counted together as "Interested"
+const isPos = r => { const t = String(FS(r) || "").trim(); return POS.test(t) && !/\bnot\b|\bno\b|un-?interested/i.test(t); };
 /* Summary by remarks (list): Leads, Tried, Connected, then leads by final stage */
 function ucSummary(){
   const by = new Map(); for (const r of UC.rows){ if (!by.has(r.list)) by.set(r.list, []); by.get(r.list).push(r); }
@@ -1555,7 +1555,7 @@ function renderUC(){
   $("ucSrc").innerHTML = CALLS
     ? "From the <b>Ameyo call report</b> (calls " + tFmt(CALLS.from) + " to " + tFmt(CALLS.to) + "), only calls after each lead's upload time."
     : "From <b>Meritto</b> only: auto-dial calls that did not connect are often missing, so <b>Tried can be too low</b>. Add the Ameyo call report (2) for full counts.";
-  $("ucLegend").innerHTML = "<b>Tried</b> = dialled at least once after upload. <b>Connected</b> = at least one connected call (incoming calls count too). <b>Interested</b> = leads whose <b>Final Stage</b> is positive (Interested or Sale" +
+  $("ucLegend").innerHTML = "<b>Tried</b> = dialled at least once after upload. <b>Connected</b> = at least one connected call (incoming calls count too). <b>Interested</b> = leads whose <b>Final Stage</b> is positive (Interested, Applications Matured, Sale, Admission" +
     (CALLS ? ", from the latest call in the Ameyo report" : ", from Meritto, as no call report was added") + "). Download the Excel for call dates and times.";
   const S = ucSummary();
   $("ucSum").innerHTML = '<thead><tr><th>Remarks</th><th>Leads</th><th>Tried</th><th>Connected</th>' + S.stages.map(st => '<th>' + esc(st) + '</th>').join("") + '</tr></thead><tbody>' +
