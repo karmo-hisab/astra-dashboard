@@ -966,6 +966,9 @@ table.cqt thead th.srt{cursor:pointer;user-select:none}
 table.cqt thead th.srt:hover{filter:brightness(1.12)}
 table.cqt td.g-base{color:var(--muted)}
 
+.ucwarn{margin-top:12px;border:1px solid #E8B4B4;border-left:5px solid var(--bad);background:var(--bad-bg);border-radius:8px;padding:10px 14px;font-size:13.5px}
+.ucwarn.amber{border-color:#EBCB8B;border-left-color:#C98A00;background:#FFF8E6}
+.ucwarn b.h{display:block;margin-bottom:4px}.ucwarn ul{margin:0;padding-left:18px}.ucwarn li{margin:3px 0}.ucwarn li.e{color:var(--bad)}.ucwarn li.w{color:#8A5A00}
 .ucpick{display:inline-flex;align-items:center;gap:8px;cursor:pointer}.ucpick input{font:inherit}
 .ucbtns{display:flex;flex-direction:row;gap:8px;flex-wrap:wrap;align-items:center;margin-left:auto}.ucbtns select,.ucbtns input{width:auto!important;min-width:150px;flex:0 0 auto;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card,#fff);color:inherit}
 table.uct{width:100%;border-collapse:collapse;font-size:13.5px}table.uct th,table.uct td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
@@ -1126,6 +1129,7 @@ table.jbt td.rem{min-width:220px;overflow-wrap:anywhere}
     <span id="ucFileName" class="tip" style="margin-left:8px"></span>
     <button type="button" class="csvbtn" id="ucFmt" style="margin-left:12px" title="Blank file with the right columns and a How-to sheet">⬇ Download upload format</button>
     <div id="ucInfo" class="tip" style="margin-top:10px"></div>
+    <div id="ucWarn" class="ucwarn" hidden></div>
   </section>
 
   <section class="panel" id="ucSumP" hidden aria-labelledby="ucSumT">
@@ -1337,12 +1341,24 @@ async function load(isBackground){
 }
 
 /* "25-12-2026 10:30:00 AM" (day first), "2026-12-25 10:30", "25/12/2026 10:30 PM" or an Excel serial -> ms (IST) */
+/* Problems found in the file, shown in a box under the file picker. e = rows left out / wrong, w = check this */
+function ucWarnShow(list){
+  const box = $("ucWarn");
+  if (!list.length){ box.hidden = true; box.innerHTML = ""; return; }
+  const err = list.some(x => x[0] === "e");
+  box.className = "ucwarn" + (err ? "" : " amber");
+  box.innerHTML = "<b class='h'>" + (err ? "⚠ Please check your file" : "⚠ Check before you rely on these numbers") + "</b><ul>" +
+    list.map(x => "<li class='" + x[0] + "'>" + x[1] + "</li>").join("") + "</ul>";
+  box.hidden = false;
+}
+const ucN = (n, w) => fmt(n) + " " + w + (n === 1 ? "" : "s");
+const ucRowsTxt = a => (a.length === 1 ? "row " : "rows ") + a.slice(0, 5).join(", ") + (a.length > 5 ? " and " + fmt(a.length - 5) + " more" : "");
 function ucTime(v){
   if (v === null || v === undefined || v === "") return 0;
   if (typeof v === "number" && v > 30000 && v < 80000){ return Math.round((v - 25569) * 864e5 - 5.5 * 36e5); }
   const s = String(v).trim();
   let m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})(?:[ T,]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?)?$/.exec(s), y, mo, d;
-  if (m){ d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000; }
+  if (m){ d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000; if (mo > 12 && d <= 12){ const x = d; d = mo; mo = x; } }   // 12-26-2026 (month first) is read too
   else if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?)?/.exec(s))){ y = +m[1]; mo = +m[2]; d = +m[3]; }
   else return 0;
   let h = +(m[4] || 0); const mi = +(m[5] || 0), se = +(m[6] || 0), ap = (m[7] || "").toLowerCase();
@@ -1364,28 +1380,57 @@ $("ucFile").addEventListener("change", async e => {
     if (hr < 0){ showNotice("bad", "No <b>Lead ID</b> column found in this file."); return; }
     const head = aoa[hr].map(c => String(c).trim()), find = re => head.findIndex(h => re.test(h));
     const cL = find(/lead\s*id/i), cT = find(/date|time/i), cR = find(/remark|list|campaign/i), cS = find(/skill/i);
-    const rows = [], bad = [];
+    const rows = [], bad = [], W = [], noLead = [], userId = [], badLead = [], noDate = [], badDate = [], seen = new Set(), dup = [];
+    ucWarnShow([]);
+    if (cT < 0){ ucWarnShow([["e", "No <b>date &amp; Time</b> column found. Add the upload time for each row (e.g. 25-12-2026 10:30:00 AM)."]]); showNotice("bad", "No <b>date &amp; Time</b> column found."); return; }
+    if (wb.SheetNames.length > 1) W.push(["w", "This file has " + wb.SheetNames.length + " sheets. Only the first one (<b>" + esc(wb.SheetNames[0]) + "</b>) is read."]);
+    if (cR < 0) W.push(["w", "No <b>custom remarks</b> column, so all leads are shown as one list."]);
+    if (cS < 0) W.push(["w", "No <b>skill name</b> column."]);
     for (let i = hr + 1; i < aoa.length; i++){
       const r = aoa[i]; if (!r || r.every(c => c === "")) continue;
-      const lead = String(r[cL] || "").trim(), ms = cT >= 0 ? ucTime(r[cT]) : 0;
-      if (!/^[0-9a-f]{32}$/i.test(lead) || !ms){ bad.push(i + 1); continue; }
+      const lead = String(r[cL] ?? "").trim(), ms = ucTime(r[cT]), rawT = String(r[cT] ?? "").trim();
+      let ok = true;
+      if (!lead){ noLead.push(i + 1); ok = false; }
+      else if (/^\d{6,10}$/.test(lead)){ userId.push(i + 1); ok = false; }
+      else if (!/^[0-9a-f]{32}$/i.test(lead)){ badLead.push(i + 1); ok = false; }
+      if (!rawT){ noDate.push(i + 1); ok = false; }
+      else if (!ms){ badDate.push([i + 1, rawT]); ok = false; }
+      if (!ok){ bad.push(i + 1); continue; }
+      const lk = lead.toLowerCase(); if (seen.has(lk)) dup.push(i + 1); else seen.add(lk);
       rows.push({line: i, lead, ms, list: cR >= 0 ? String(r[cR] || "").trim() || "(no list name)" : "(no list name)", skill: cS >= 0 ? String(r[cS] || "").trim() : "", res: null});
     }
-    if (!rows.length){ showNotice("bad", "No rows with a valid Lead ID and upload date &amp; time." + (cT < 0 ? " (No <b>date &amp; Time</b> column found.)" : "")); return; }
+    if (noLead.length) W.unshift(["e", "<b>Lead ID</b> empty, left out: " + ucRowsTxt(noLead) + "."]);
+    if (userId.length) W.unshift(["e", "<b>Lead ID</b> column has a <b>User Id</b> (8-digit number), left out: " + ucRowsTxt(userId) + ". Use the 32-character Lead Id from Meritto."]);
+    if (badLead.length) W.unshift(["e", "<b>Lead ID</b> not 32 characters of 0–9 / a–f, left out: " + ucRowsTxt(badLead) + "."]);
+    if (noDate.length) W.unshift(["e", "<b>date &amp; Time</b> empty, left out: " + ucRowsTxt(noDate) + "."]);
+    if (badDate.length) W.unshift(["e", "<b>date &amp; Time</b> not readable, left out: " + ucRowsTxt(badDate.map(x => x[0])) + " (e.g. \u201c" + esc(badDate[0][1].slice(0, 30)) + "\u201d). Use dd-mm-yyyy hh:mm:ss AM/PM, e.g. 25-12-2026 10:30:00 AM."]);
+    if (dup.length) W.push(["w", "Same <b>Lead ID</b> repeated: " + ucRowsTxt(dup) + ". Each row is shown, so totals count these more than once."]);
+    if (!rows.length){ ucWarnShow(W); showNotice("bad", "No rows with a valid Lead ID and upload date &amp; time. See the list under the file name."); return; }
+    const future = rows.filter(r => r.ms > Date.now() + 10 * 60e3).length;
     const from = Date.UTC(2026, 11, 25) - 5.5 * 36e5, early = rows.filter(r => r.ms < from).length;
+    if (future) W.unshift(["e", "Upload time <b>in the future</b>: " + ucN(future, "lead") + ". Check the date &amp; Time column: these show 0 until that time."]);
+    if (early) W.push(["w", "Uploaded before 25 Dec 2026: " + ucN(early, "lead") + ". Their counts can be incomplete."]);
+    const noAP = rows.filter(r => { const v = aoa[r.line][cT]; if (typeof v !== "string" || /[ap]m/i.test(v)) return false; const h = (v.match(/\s(\d{1,2}):\d{2}/) || [])[1]; return h !== undefined && +h >= 1 && +h <= 11; }).length;
+    if (noAP) W.push(["w", "Time without AM/PM: " + ucN(noAP, "lead") + ". Read as morning (24-hour clock: write 21:10 or 9:10 PM for evening)."]);
+    ucWarnShow(W);
     UC = {file: f.name, rows, aoa, hr, head};
-    $("ucInfo").innerHTML = fmt(rows.length) + " leads read" + (bad.length ? " · <span class='bad'>" + fmt(bad.length) + " rows skipped (no valid Lead ID or date &amp; time; e.g. row " + bad.slice(0, 3).join(", ") + ")</span>" : "") +
-      (early ? " · <span class='mid'>" + fmt(early) + " uploaded before 25 Dec: their counts can be incomplete</span>" : "") + ". Checking…";
+    $("ucInfo").innerHTML = fmt(rows.length) + " leads read" + (bad.length ? " · <span class='bad'>" + fmt(bad.length) + " rows left out (see below)</span>" : "") + ". Checking…";
     showNotice("load", "Checking " + fmt(rows.length) + " leads…<div class='bar'><i></i></div>");
     for (let s = 0; s < rows.length; s += 3000){
       const part = rows.slice(s, s + 3000);
       const j = await api({what: "uploadCheck", rows: part.map(r => [r.lead, r.ms])});
       if (!j.ok) throw new Error(j.message || "not checked");
       for (const x of j.res) part[x[0]].res = {tried: x[1], outCon: x[2], inb: x[3], replies: x[4], firstTry: x[5], lastCall: x[6], lastBy: x[7], stage: x[8], sub: x[9], known: x[10]};
-      if (j.upto) setUpdated("Calls synced up to " + j.upto, false);
+      if (j.upto){ setUpdated("Calls synced up to " + j.upto, false); UC.uptoTxt = j.upto;
+        UC.upto = ucTime(String(j.upto).replace(/^(\d{1,2}) (\w{3}) (\d{4}), /, (x, d, mo, y) => d + "-" + ("JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(mo) / 3 + 1) + "-" + y + " ")); }
     }
     showNotice("", "");
     $("ucInfo").innerHTML = $("ucInfo").innerHTML.replace(". Checking…", ".");
+    const unknown = rows.filter(r => r.res && !r.res.known).length;
+    if (unknown) W.push(["w", "Not found in our Meritto data yet: " + ucN(unknown, "lead") + " (no stage). New leads are added every night, or the Lead ID may be wrong."]);
+    if (UC.upto){ const late = rows.filter(r => r.ms > UC.upto).length;
+      if (late) W.push(["w", "Calls are synced up to <b>" + esc(UC.uptoTxt) + "</b>. " + ucN(late, "lead") + " uploaded after that: their calls are not counted yet. Check again after the next sync."]); }
+    ucWarnShow(W);
     const lists = [...new Set(rows.map(r => r.list))].sort();
     $("ucList").innerHTML = '<option value="">All lists</option>' + lists.map(l => '<option>' + esc(l) + '</option>').join("");
     ucPage = 0; renderUC();
