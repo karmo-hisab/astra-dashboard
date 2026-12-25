@@ -1299,10 +1299,12 @@ function compute(opts){
     return people.get(uid);
   };
 
+  const byOthers = new Map();                                  // lead owner UID -> approved claims made by OTHER people on their leads
   for (const r of ALL){
     if (!opts.ignoreMonth && f.months.length && !f.months.includes(r.month)) continue;
     if (opts.from !== null && opts.from !== undefined && r._ts < opts.from) continue;
     if (opts.to !== null && opts.to !== undefined && r._ts >= opts.to) continue;
+    if (r._res === "ok" && onOtherLead(r)){ const L = byOthers.get(r.lowner) || []; L.push(r); byOthers.set(r.lowner, L); }   // whatever the filters
     const p = byUid.get(String(r.uid));
     if ((f.skills.length || f.sim) && !personOk(p)) continue;
     const ck = coordOf(r.drona); add(getCoord(ck), r);
@@ -1325,6 +1327,7 @@ function compute(opts){
     if (tu) getTeam(tu, p.tlName, ck);
     getPerson(String(p.uid), p.name);
   }
+  for (const p of people.values()){ p.byOthersRows = byOthers.get(String(p.uid)) || []; p.byOthers = p.byOthersRows.length; }
   for (const c of coords.values()) c.name = coordName.get(c.key) || c.key;
   for (const t of teams.values()){ const c = coords.get(t.coordKey); t.coordName = c ? c.name : ""; }
 
@@ -1428,7 +1431,9 @@ function claimsCell(x, posTxt, peerLine){
   return '<div class="clm"><div><b class="clmn">' + fmt(tot) + '</b> approved' + (posTxt ? ' <small class="faint">· ' + esc(posTxt) + '</small>' : "") + '</div>' + peer +
     '<div class="clmb">Applications <b>' + fmt(h.app) + '</b> · Admissions <b>' + fmt(h.adm) + '</b> · Hostel <b>' + fmt(h.hostel || 0) + '</b> · Mess <b>' + fmt(h.mess || 0) + '</b></div>' +
     (h.other ? '<div class="clmb" title="Approved claims where the Lead Owner UID written on the claim is someone else. See the Claim check sheet in the Counselor report (Excel).">' +
-      '<b class="bad">' + fmt(h.other) + '</b> of these on another counselor\'s lead</div>' : "") + '</div>';
+      '<b class="bad">' + fmt(h.other) + '</b> of these on another counselor\'s lead</div>' : "") +
+    (x.byOthers ? '<div class="clmb" title="Approved claims made by other people where this person is written as the Lead Owner. See the Claim check sheet in the Counselor report (Excel).">' +
+      '<b class="bad">' + fmt(x.byOthers) + '</b> of their leads claimed by others</div>' : "") + '</div>';
 }
 
 /* Lead → Application / Lead → Admission: one bordered box each, with one plain line versus peers (or the division) */
@@ -1567,15 +1572,19 @@ const repCells = (x, txt) => {
 function claimCheckSheet(rep){
   const byUid = new Map(ROSTER.map(x => [String(x.uid).trim(), x.name]));
   const CH = ["Peer group", "Counselor", "UID", "Claim", "Application No.", "Payment date", "Lead owner UID (on the claim)", "Lead owner name", "Check"];
-  const list = [];
-  for (const x of rep.rows) for (const r of (x.p.okRows || [])){
+  const list = [], seen = new Set(), inRep = new Map(rep.rows.map(x => [String(x.p.uid), x]));
+  const push = (r, x) => { if (seen.has(r)) return; seen.add(r);
     const lo = r.lowner || "", chk = !lo ? "Lead owner not given" : onOtherLead(r) ? "Another counselor's lead" : "Own lead";
-    list.push({x, r, lo, chk});
+    list.push({x, r, lo, chk}); };
+  for (const x of rep.rows) for (const r of (x.p.okRows || [])) push(r, x);
+  for (const x of rep.rows) for (const r of (x.p.byOthersRows || [])){             // claims on these people's leads by someone outside the report
+    const cx = inRep.get(String(r.uid)) || {grp: "(claimant not in this report)", p: {name: r.name, uid: r.uid}};
+    push(r, cx);
   }
   list.sort((a, b) => (a.chk === "Another counselor's lead" ? 0 : 1) - (b.chk === "Another counselor's lead" ? 0 : 1) ||
     a.x.grp.localeCompare(b.x.grp) || String(a.x.p.name).localeCompare(String(b.x.p.name)));
   const nOther = list.filter(o => o.chk === "Another counselor's lead").length;
-  const aoa = [["Claim check: " + rep.per + " · every approved claim of the people in this report. \"Lead owner\" is the Lead Owner UID written on the claim (checked by the approvers at Step 1 / Step 2), not yet matched with Meritto."],
+  const aoa = [["Claim check: " + rep.per + " · every approved claim of the people in this report, and claims by others on their leads. \"Lead owner\" is the Lead Owner UID written on the claim (checked by the approvers at Step 1 / Step 2), not yet matched with Meritto."],
                ["Claims on another counselor's lead: " + nOther + " of " + list.length + " (shown first, in red). These count as the claimant's hits, but the application counts in Lead → Application for the lead's owner at payment."], CH]
     .concat(list.map(o => [o.x.grp, o.x.p.name, o.x.p.uid, o.r.claim || "", o.r.app || "", o.r.paid || "", o.lo, o.lo ? (byUid.get(o.lo) || "(not on the team list)") : "", o.chk]));
   const ws = XLSX.utils.aoa_to_sheet(aoa), NC = CH.length, H0 = 2;
