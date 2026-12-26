@@ -718,6 +718,8 @@ td{border-color:var(--line-2)}
         <label class="f">Payment month<select id="fMonth"></select></label>
         <label class="f">Claim date from<input id="dFrom" type="date"></label>
         <label class="f">Claim date to<input id="dTo" type="date"></label>
+        <label class="f" style="grid-column-start:1" title="Actual payment date (NPF). If NPF has no date yet, the payment date filled by the claimant is used.">Payment date from<input id="pFrom" type="date"></label>
+        <label class="f" title="Actual payment date (NPF). If NPF has no date yet, the payment date filled by the claimant is used.">Payment date to<input id="pTo" type="date"></label>
       </div>
     </div>
     <div class="activestrip" id="activeStrip" hidden></div>
@@ -1053,7 +1055,7 @@ const DROPDOWNS = [
   {id:"fCoun",    key:"_coun", labelKey:"_counLabel"},
   {id:"fMonth",   key:"month"},
 ];
-const FILTER_IDS = ["q","fDrona","fSarathi","fCoun","fResult","fType","fMode","fStage","fRebut","fMonth","dFrom","dTo"];
+const FILTER_IDS = ["q","fDrona","fSarathi","fCoun","fResult","fType","fMode","fStage","fRebut","fMonth","dFrom","dTo","pFrom","pTo"];
 
 /* Current filter choices */
 function readFilters(){
@@ -1067,9 +1069,13 @@ function readFilters(){
     /* Date range uses the claim submission date (Timestamp, column A) */
     from: $("dFrom").value ? new Date($("dFrom").value + "T00:00:00").getTime() : null,
     to:   $("dTo").value   ? new Date($("dTo").value + "T23:59:59").getTime() : null,
+    /* Payment date range uses the actual payment date (NPF), or the claimant's date while NPF has none; in IST */
+    pfrom: $("pFrom").value ? Date.parse($("pFrom").value + "T00:00:00+05:30") : null,
+    pto:   $("pTo").value   ? Date.parse($("pTo").value + "T23:59:59.999+05:30") : null,
     drop: Object.fromEntries(DROPDOWNS.map(d => [d.id, msVals(d.id)]))
   };
 }
+const payTs = r => r._paidTs || r._cdTs || 0;      // payment date for the filter: NPF first, else as filled by the claimant
 const resOf = r => r._res === "ok" ? "ok" : r._res === "bad" ? "bad" : "wait";
 /* Does a claim pass every filter except the ones named in "skip"? (used to build each dropdown's options) */
 function rowMatches(r, f, skipArg){
@@ -1077,6 +1083,8 @@ function rowMatches(r, f, skipArg){
   if (!has("q") && f.q && !r._search.includes(f.q)) return false;
   if (!has("date") && f.from !== null && r._ts < f.from) return false;
   if (!has("date") && f.to !== null && r._ts > f.to) return false;
+  if (!has("pdate") && f.pfrom !== null && !(payTs(r) >= f.pfrom)) return false;
+  if (!has("pdate") && f.pto !== null && !(payTs(r) && payTs(r) <= f.pto)) return false;
   if (!has("fResult") && f.res.length && !f.res.includes(resOf(r))) return false;
   if (!has("fType") && f.tys.length && !f.tys.some(t => t.match.test(r.claim || ""))) return false;
   if (!has("fRebut") && f.reb.length && !f.reb.some(x => x === "any" ? !!rebKind(r.rebuttal) : rebKind(r.rebuttal) === x)) return false;
@@ -1381,23 +1389,25 @@ function renderActive(){
     items.push({id, text: name + ": " + text}); };
   if ($("q").value.trim()) items.push({id:"q", text:'Search: "' + $("q").value.trim() + '"'});
   label("fDrona", "Coordinator"); label("fSarathi", "Team leader"); label("fCoun", "Counselor"); label("fType", "Type"); label("fResult", "Status"); label("fMode", "Mode"); label("fStage", "Stage"); label("fRebut", "Rebuttal"); label("fMonth", "Month");
-  if ($("dFrom").value || $("dTo").value) items.push({id:"dates", text:"Dates: " + ($("dFrom").value || "…") + " to " + ($("dTo").value || "…")});
+  if ($("dFrom").value || $("dTo").value) items.push({id:"dates", text:"Claim date: " + ($("dFrom").value || "…") + " to " + ($("dTo").value || "…")});
+  if ($("pFrom").value || $("pTo").value) items.push({id:"pdates", text:"Payment date: " + ($("pFrom").value || "…") + " to " + ($("pTo").value || "…")});
   $("activeStrip").hidden = !items.length;
   $("activeStrip").innerHTML = '<span class="aslabel">Showing</span>' + items.map(it =>
     '<span class="achip">' + esc(it.text) + '<button type="button" data-clear="' + it.id + '" aria-label="Remove ' + esc(it.text) + '">✕</button></span>').join("");
-  for (const id of ["fDrona","fSarathi","fCoun","fType","fResult","fMode","fStage","fRebut","fMonth","dFrom","dTo","q"]) $(id).classList.toggle("has-value", !!$(id).value.trim());
+  for (const id of ["fDrona","fSarathi","fCoun","fType","fResult","fMode","fStage","fRebut","fMonth","dFrom","dTo","pFrom","pTo","q"]) $(id).classList.toggle("has-value", !!$(id).value.trim());
 }
 $("activeStrip").addEventListener("click", e => {
   const b = e.target.closest("button[data-clear]"); if (!b) return;
   const id = b.dataset.clear;
   if (id === "dates"){ $("dFrom").value = ""; $("dTo").value = ""; apply(); return; }
+  if (id === "pdates"){ $("pFrom").value = ""; $("pTo").value = ""; apply(); return; }
   if (id === "q"){ $("q").value = ""; apply(); return; }
   setSel(id, "");
 });
 
 let t;
 $("q").addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 200); });
-["fCoun","fResult","fType","fMode","fStage","fRebut","fMonth","dFrom","dTo"].forEach(id => $(id).addEventListener("change", () => apply()));
+["fCoun","fResult","fType","fMode","fStage","fRebut","fMonth","dFrom","dTo","pFrom","pTo"].forEach(id => $(id).addEventListener("change", () => apply()));
 $("fSarathi").addEventListener("change", () => {
   // if the chosen counselor isn't in the new team leader's team, clear it
   const f = readFilters();
