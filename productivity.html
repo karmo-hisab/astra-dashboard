@@ -1384,8 +1384,9 @@ let SORT = {k: "name", dir: 1};
 /* our sync times (IST): the times saved on the Jobs page (sent by the server), else the old defaults */
 function nextSync(sc){
   sc = sc || {};
-  const mn = +(sc.sync_minute || 15), nt = String(sc.night_time || "02:45").split(":").map(Number);
-  const cand = [[nt[0] || 2, nt[1] || 0]].concat(String(sc.sync_hours || "6,8,10,12,14,16,18,20,22").split(",").filter(Boolean).map(h => [+h, mn]));
+  const mn = +(sc.sync_minute || 15), nt = String(sc.night_time || "03:45").split(":").map(Number);
+  const hrs = String(sc.sync_hours === undefined ? "6,8,10,12,14,16,18,20,22" : sc.sync_hours).split(",").map(v => parseInt(v, 10)).filter(n => n >= 0 && n < 24);
+  const cand = [[isNaN(nt[0]) ? 3 : nt[0], nt[1] || 0]].concat(hrs.map(h => [h, mn]));
   const now = new Date();
   for (let add = 0; add < 2; add++) for (const [h, m] of cand.sort((a, b) => a[0] * 60 + a[1] - b[0] * 60 - b[1])){
     const d = new Date(now); d.setDate(d.getDate() + add); d.setHours(h, m, 0, 0);
@@ -1426,8 +1427,8 @@ async function load(isBackground){
     render();
     setUpdated("Activity synced up to " + (j.upto || "–"), false);
     $("pdSync").innerHTML = '<b>Call log synced from Meritto (API):</b> ' + dLbl(j.first || FIRST_DAY) + ' → ' + esc(j.upto || "–") +
-      ' · next sync about ' + nextSync(j.sched) + (j.cbUpto ? ' · <b>missed calls and Echo replies:</b> up to ' + esc(j.cbUpto) + ' (checked every hour)' : '') +
-      ' · each finished day is read again in the evening, so yesterday\'s numbers can rise slightly.';
+      ' · next full read about ' + nextSync(j.sched) + (j.cbUpto ? ' · <b>calls, missed calls and Echo replies:</b> up to ' + esc(j.cbUpto) + ' (checked every hour, 8:45 am – 9:45 pm)' : '') +
+      ' · each day is read in full the next night, and its calls read once more the night after: <b>yesterday may still change; the day before is final</b>.';
   }catch(e){
     setUpdated("Not updated", false);
     if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
