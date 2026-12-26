@@ -1125,12 +1125,12 @@ table.jbt td.rem{min-width:220px;overflow-wrap:anywhere}
   <div id="ucMain" hidden>
   <section class="panel" aria-labelledby="ucTitle">
     <h2 class="section-title" id="ucTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-check"/></svg>Check an upload</h2>
-    <p class="tip" style="margin:0 0 10px">Pick the file you uploaded to Ameyo and, for full counts, the Ameyo call report. Both are read on this computer: only Lead IDs and upload times are sent (to look up the Meritto stage). Names and mobile numbers never leave this computer. Mobile numbers are matched on their last 10 digits, and only calls after each lead's upload time are counted.</p>
+    <p class="tip" style="margin:0 0 10px">Pick the file you uploaded to Ameyo and the Ameyo call report. Both are read on this computer only: nothing from them is sent anywhere. Leads are matched to calls by mobile number (last 10 digits), and only calls after each lead's upload time are counted.</p>
     <b>1. Upload file</b> <span class="tip">(the file you uploaded to Ameyo)</span><br>
     <label class="ucpick"><input type="file" id="ucFile" accept=".xlsx,.xls,.csv"></label>
     <span id="ucFileName" class="tip" style="margin-left:8px"></span>
     <button type="button" class="csvbtn" id="ucFmt" style="margin-left:12px" title="Blank file with the right columns and a How-to sheet">⬇ Download upload format</button>
-    <div class="ucstep2"><b>2. Ameyo call report</b> <span class="tip">(recommended: counts every dial, also auto-dial calls Meritto never gets)</span><br>
+    <div class="ucstep2"><b>2. Ameyo call report</b> <span class="tip">(needed: tried, connected and final stage come from here)</span><br>
     <label class="ucpick"><input type="file" id="ucCalls" accept=".xlsx,.xls,.csv"></label>
     <span id="ucCallsName" class="tip" style="margin-left:8px"></span></div>
     <div id="ucInfo" class="tip" style="margin-top:10px"></div>
@@ -1149,7 +1149,7 @@ table.jbt td.rem{min-width:220px;overflow-wrap:anywhere}
     <div class="cvhead"><h2 class="section-title" id="ucLeadsT"><svg class="ic lg" aria-hidden="true"><use href="#i-table"/></svg>Leads</h2>
       <div class="ucbtns"><select id="ucShow"><option value="all">All leads</option><option value="never">Not tried yet</option><option value="nocon">Tried, not connected</option><option value="con">Connected</option></select>
       <select id="ucList"><option value="">All lists</option></select>
-      <input id="ucSearch" type="search" placeholder="Find Lead ID" autocomplete="off"></div></div>
+      <input id="ucSearch" type="search" placeholder="Find mobile number" autocomplete="off"></div></div>
     <p class="tip" id="ucCount" style="margin:0 0 8px"></p>
     <div class="cvwrap"><table class="uct" id="ucTable"></table></div>
     <div class="ucpager" id="ucPager"></div>
@@ -1321,7 +1321,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") msClose(); }
 
 
 /* ---------- Upload check (backend team) ---------- */
-let JD = null, UC = null;            // UC = {file, rows:[{line, lead, ms, list, skill, res}], head, aoa, hdr}
+let JD = null, UC = null;            // UC = {file, rows:[{line, ph, ms, list, skill, am}], head, aoa, hr}
 const tFmt = ms => ms ? new Date(ms).toLocaleString("en-GB", {timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true}).replace(",", "") : "–";
 const UC_PAGE = 100;
 let ucPage = 0;
@@ -1338,7 +1338,7 @@ async function load(isBackground){
       setUpdated("No access", false); return;
     }
     JD = j; $("ucMain").hidden = false; $("accessNote").innerHTML = "";
-    setUpdated(j.upto ? "Calls synced up to " + j.upto : "Ready", false);
+    setUpdated("Ready", false);
   }catch(err){
     if (err.auth){ clearToken(); showGate("Please sign in again."); return; }
     showNotice("bad", "Couldn't open the page: " + esc(err.message)); setUpdated("Error", false);
@@ -1388,7 +1388,7 @@ async function ucSheet(f){
 const colLetter = L => L.split("").reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;   // "AB" -> 27
 let UCW = {up: [], calls: []};          // warnings from each file
 let CALLS = null;                       // {file, list:[{ms, ph, out, con, talk, by, sub, stage}], byPh: Map, from, to}
-function ucWarnAll(){ ucWarnShow(UCW.up.filter(w => !(CALLS && /Meritto/.test(w[1]))).concat(UCW.calls)); }   // with the call report, Meritto notes don't matter
+function ucWarnAll(){ ucWarnShow(UCW.up.concat(UCW.calls)); }
 
 /* Upload file */
 $("ucFile").addEventListener("change", async e => {
@@ -1398,14 +1398,14 @@ $("ucFile").addEventListener("change", async e => {
   if (!window.XLSX){ showNotice("bad", "The Excel reader didn't load. Check the internet connection and reload the page."); return; }
   try{
     const {wb, aoa} = await ucSheet(f);
-    const hr = aoa.findIndex(r => r.some(c => /lead\s*id/i.test(String(c))));
+    const hr = aoa.findIndex(r => r.some(c => /mobile|phone/i.test(String(c))));
     UCW.up = [];
-    if (hr < 0){ UCW.up = [["e", "No <b>Lead ID</b> column found in this file."]]; ucWarnAll(); showNotice("bad", "No <b>Lead ID</b> column found in this file."); return; }
+    if (hr < 0){ UC = null; UCW.up = [["e", "No <b>Registered Mobile</b> column found in this file."]]; ucWarnAll(); showNotice("bad", "No <b>Registered Mobile</b> column found in this file."); return; }
     const head = aoa[hr].map(c => String(c).trim()), find = re => head.findIndex(h => re.test(h));
-    const cL = find(/lead\s*id/i), cT = find(/date|time/i), cR = find(/remark|list|campaign/i), cS = find(/skill/i);
+    const cT = find(/date|time/i), cR = find(/remark|list|campaign/i), cS = find(/skill/i);
     const cP = head.findIndex(h => /mobile|phone/i.test(h) && !/alternate|other/i.test(h)), cA = find(/alternate/i);
-    const rows = [], bad = [], W = [], noLead = [], userId = [], badLead = [], noDate = [], badDate = [], seen = new Set(), dup = [];
-    if (cT < 0){ UCW.up = [["e", "No <b>date &amp; Time</b> column found. Add the upload time for each row (e.g. 25-12-2026 10:30:00 AM)."]]; ucWarnAll(); showNotice("bad", "No <b>date &amp; Time</b> column found."); return; }
+    const rows = [], bad = [], W = [], noPh = [], noDate = [], badDate = [], seen = new Set(), dup = [];
+    if (cT < 0){ UC = null; UCW.up = [["e", "No <b>date &amp; Time</b> column found. Add the upload time for each row (e.g. 25-12-2026 10:30:00 AM)."]]; ucWarnAll(); showNotice("bad", "No <b>date &amp; Time</b> column found."); return; }
     const ord = ucOrder(aoa.slice(hr + 1).map(r => r[cT]));
     if (wb.SheetNames.length > 1) W.push(["w", "This file has " + wb.SheetNames.length + " sheets. Only the first one (<b>" + esc(wb.SheetNames[0]) + "</b>) is read."]);
     if (cR < 0) W.push(["w", "No <b>custom remarks</b> column, so all leads are shown as one list."]);
@@ -1413,52 +1413,29 @@ $("ucFile").addEventListener("change", async e => {
     if (ord === "mdy") W.push(["w", "<b>date &amp; Time</b> is written month first (mm-dd-yyyy, e.g. 12-26-2026), so all dates in this file are read that way."]);
     for (let i = hr + 1; i < aoa.length; i++){
       const r = aoa[i]; if (!r || r.every(c => c === "")) continue;
-      const lead = String(r[cL] ?? "").trim(), ms = ucTime(r[cT], ord), rawT = String(r[cT] ?? "").trim();
+      const ph = [cP >= 0 ? last10(r[cP]) : "", cA >= 0 ? last10(r[cA]) : ""].filter((x, k, a) => x && a.indexOf(x) === k);
+      const ms = ucTime(r[cT], ord), rawT = String(r[cT] ?? "").trim();
       let ok = true;
-      if (!lead){ noLead.push(i + 1); ok = false; }
-      else if (/^\d{6,10}$/.test(lead)){ userId.push(i + 1); ok = false; }
-      else if (!/^[0-9a-f]{32}$/i.test(lead)){ badLead.push(i + 1); ok = false; }
+      if (!ph.length){ noPh.push(i + 1); ok = false; }
       if (!rawT){ noDate.push(i + 1); ok = false; }
       else if (!ms){ badDate.push([i + 1, rawT]); ok = false; }
       if (!ok){ bad.push(i + 1); continue; }
-      const lk = lead.toLowerCase(); if (seen.has(lk)) dup.push(i + 1); else seen.add(lk);
-      const ph = [cP >= 0 ? last10(r[cP]) : "", cA >= 0 ? last10(r[cA]) : ""].filter((x, k, a) => x && a.indexOf(x) === k);
-      rows.push({line: i, lead, ms, ph, list: cR >= 0 ? String(r[cR] || "").trim() || "(no list name)" : "(no list name)", skill: cS >= 0 ? String(r[cS] || "").trim() : "", res: null, am: null});
+      if (seen.has(ph[0])) dup.push(i + 1); else seen.add(ph[0]);
+      rows.push({line: i, ms, ph, list: cR >= 0 ? String(r[cR] || "").trim() || "(no list name)" : "(no list name)", skill: cS >= 0 ? String(r[cS] || "").trim() : "", am: null});
     }
-    if (noLead.length) W.unshift(["e", "<b>Lead ID</b> empty, left out: " + ucRowsTxt(noLead) + "."]);
-    if (userId.length) W.unshift(["e", "<b>Lead ID</b> column has a <b>User Id</b> (8-digit number), left out: " + ucRowsTxt(userId) + ". Use the 32-character Lead Id from Meritto."]);
-    if (badLead.length) W.unshift(["e", "<b>Lead ID</b> not 32 characters of 0–9 / a–f, left out: " + ucRowsTxt(badLead) + "."]);
+    if (noPh.length) W.unshift(["e", "No 10-digit <b>Registered Mobile</b> (or Alternate Mobile), left out: " + ucRowsTxt(noPh) + "."]);
     if (noDate.length) W.unshift(["e", "<b>date &amp; Time</b> empty, left out: " + ucRowsTxt(noDate) + "."]);
     if (badDate.length) W.unshift(["e", "<b>date &amp; Time</b> not readable, left out: " + ucRowsTxt(badDate.map(x => x[0])) + " (e.g. \u201c" + esc(badDate[0][1].slice(0, 30)) + "\u201d). Use dd-mm-yyyy hh:mm:ss AM/PM, e.g. 25-12-2026 10:30:00 AM."]);
-    if (dup.length) W.push(["w", "Same <b>Lead ID</b> repeated: " + ucRowsTxt(dup) + ". Each row is shown, so totals count these more than once."]);
-    const noPh = rows.filter(r => !r.ph.length).length;
-    if (cP < 0) W.push(["w", "No <b>Registered Mobile</b> column, so the Ameyo call report can't be matched to these leads."]);
-    else if (noPh) W.push(["w", "No 10-digit mobile number: " + ucN(noPh, "lead") + ". The call report can't be matched to these."]);
-    if (!rows.length){ UCW.up = W; ucWarnAll(); showNotice("bad", "No rows with a valid Lead ID and upload date &amp; time. See the list under the file names."); return; }
+    if (dup.length) W.push(["w", "Same <b>mobile number</b> repeated: " + ucRowsTxt(dup) + ". Each row is shown, so totals count these more than once."]);
+    if (!rows.length){ UC = null; UCW.up = W; ucWarnAll(); showNotice("bad", "No rows with a valid mobile number and upload date &amp; time. See the list under the file names."); return; }
     const future = rows.filter(r => r.ms > Date.now() + 10 * 60e3).length;
-    const from = Date.UTC(2026, 11, 25) - 5.5 * 36e5, early = rows.filter(r => r.ms < from).length;
     if (future) W.unshift(["e", "Upload time <b>in the future</b>: " + ucN(future, "lead") + ". Check the date &amp; Time column: these show 0 until that time."]);
-    if (early) W.push(["w", "Uploaded before 25 Dec 2026: " + ucN(early, "lead") + ". Their Meritto stage and counts can be incomplete."]);
     const noAP = rows.filter(r => { const v = aoa[r.line][cT]; if (typeof v !== "string" || /[ap]m/i.test(v)) return false; const h = (v.match(/\s(\d{1,2}):\d{2}/) || [])[1]; return h !== undefined && +h >= 1 && +h <= 11; }).length;
     if (noAP) W.push(["w", "Time without AM/PM: " + ucN(noAP, "lead") + ". Read as morning (24-hour clock: write 21:10 or 9:10 PM for evening)."]);
     UCW.up = W; ucWarnAll();
     UC = {file: f.name, rows, aoa, hr, head};
-    $("ucInfo").innerHTML = fmt(rows.length) + " leads read" + (bad.length ? " · <span class='bad'>" + fmt(bad.length) + " rows left out (see below)</span>" : "") + ". Checking…";
-    showNotice("load", "Checking " + fmt(rows.length) + " leads…<div class='bar'><i></i></div>");
-    for (let s = 0; s < rows.length; s += 3000){
-      const part = rows.slice(s, s + 3000);
-      const j = await api({what: "uploadCheck", rows: part.map(r => [r.lead, r.ms])});
-      if (!j.ok) throw new Error(j.message || "not checked");
-      for (const x of j.res) part[x[0]].res = {tried: x[1], outCon: x[2], inb: x[3], replies: x[4], firstTry: x[5], lastCall: x[6], lastBy: x[7], stage: x[8], sub: x[9], known: x[10]};
-      if (j.upto){ setUpdated("Calls synced up to " + j.upto, false); UC.uptoTxt = j.upto;
-        UC.upto = ucTime(String(j.upto).replace(/^(\d{1,2}) (\w{3}) (\d{4}), /, (x, d, mo, y) => d + "-" + ("JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(mo) / 3 + 1) + "-" + y + " ")); }
-    }
+    $("ucInfo").innerHTML = fmt(rows.length) + " leads read" + (bad.length ? " · <span class='bad'>" + fmt(bad.length) + " rows left out (see below)</span>" : "") + "." + (CALLS ? "" : " <b>Now pick the Ameyo call report (2) to see the results.</b>");
     showNotice("", "");
-    $("ucInfo").innerHTML = $("ucInfo").innerHTML.replace(". Checking…", ".");
-    const unknown = rows.filter(r => r.res && !r.res.known).length;
-    if (unknown) W.push(["w", "Not found in our Meritto data yet: " + ucN(unknown, "lead") + " (no Meritto stage). New leads are added every night, or the Lead ID may be wrong."]);
-    UC.lateMeritto = UC.upto ? rows.filter(r => r.ms > UC.upto).length : 0;
-    UCW.up = W;
     const lists = [...new Set(rows.map(r => r.list))].sort();
     $("ucList").innerHTML = '<option value="">All lists</option>' + lists.map(l => '<option>' + esc(l) + '</option>').join("");
     ucMatch(); ucPage = 0; renderUC();
@@ -1477,7 +1454,7 @@ $("ucCalls").addEventListener("change", async e => {
     const {aoa} = await ucSheet(f);
     const hr = aoa.findIndex(r => r.some(c => /call\s*time/i.test(String(c))) && r.some(c => /^phone/i.test(String(c).trim())));
     const W = [];
-    if (hr < 0){ CALLS = null; UCW.calls = [["e", "This doesn't look like the Ameyo call report: no <b>Call Time</b> and <b>Phone</b> headings found."]]; ucWarnAll(); return; }
+    if (hr < 0){ CALLS = null; UCW.calls = [["e", "This doesn't look like the Ameyo call report: no <b>Call Time</b> and <b>Phone</b> headings found."]]; ucWarnAll(); renderUC(); return; }
     const head = aoa[hr].map(c => String(c).trim()), col = (re, L) => { const i = head.findIndex(h => re.test(h)); return i >= 0 ? i : colLetter(L); };
     const cT = col(/^call\s*time/i, "D"), cP = col(/^phone/i, "I"), cY = col(/^call\s*type/i, "N"), cO = col(/^system\s*disposition/i, "O"),
           cU = col(/^customer\s*talk\s*time/i, "U"), cB = col(/^user\s*name/i, "AA"), cSub = col(/^disposition\s*code/i, "AB"), cSt = col(/^disposition\s*class/i, "AC");
@@ -1493,12 +1470,12 @@ $("ucCalls").addEventListener("change", async e => {
     }
     if (noT.length) W.push(["e", "Call report: <b>Call Time</b> not readable, left out: " + ucRowsTxt(noT) + "."]);
     if (noP.length) W.push(["e", "Call report: no 10-digit <b>Phone</b>, left out: " + ucRowsTxt(noP) + "."]);
-    if (!list.length){ CALLS = null; UCW.calls = W.concat([["e", "No calls could be read from the call report."]]); ucWarnAll(); return; }
+    if (!list.length){ CALLS = null; UCW.calls = W.concat([["e", "No calls could be read from the call report."]]); ucWarnAll(); renderUC(); return; }
     list.sort((x, y) => x.ms - y.ms);
     const byPh = new Map(); for (const c of list){ if (!byPh.has(c.ph)) byPh.set(c.ph, []); byPh.get(c.ph).push(c); }
     if (ord === "mdy") W.push(["w", "Call report: <b>Call Time</b> is written month first, so all its dates are read that way."]);
     CALLS = {file: f.name, list, byPh, from: list[0].ms, to: list[list.length - 1].ms, W};
-    UCW.calls = W; ucMatch(); if (UC) renderUC(); else { ucWarnAll(); $("ucInfo").innerHTML = fmt(list.length) + " calls read from the call report. Now pick the upload file (1)."; }
+    UCW.calls = W; ucMatch(); if (UC){ $("ucInfo").innerHTML = fmt(UC.rows.length) + " leads and " + fmt(list.length) + " calls read."; renderUC(); } else { ucWarnAll(); $("ucInfo").innerHTML = fmt(list.length) + " calls read from the call report. Now pick the upload file (1)."; }
   }catch(err){ showNotice("bad", "Couldn't read the call report: " + esc(err.message)); }
 });
 
@@ -1507,14 +1484,14 @@ const isSys = c => !c.stage || /system/i.test(c.stage) || /^(wrap\.timeout|faile
 function ucMatch(){
   if (!UC) return;
   UC.rows.forEach(r => r.am = null);
-  if (!CALLS){ UCW.calls = []; ucWarnAll(); return; }
+  if (!CALLS){ ucWarnAll(); return; }
   const W = CALLS.W.slice(), used = new Set(); let before = 0;
   for (const r of UC.rows){
     const cs = []; r.ph.forEach(p => (CALLS.byPh.get(p) || []).forEach(c => { if (c.ms >= r.ms) cs.push(c); else before++; used.add(c); }));
     cs.sort((x, y) => x.ms - y.ms);
     const outs = cs.filter(c => c.out), conn = cs.filter(c => c.con), real = cs.filter(c => !isSys(c)), lastC = cs[cs.length - 1];
     const fin = real.length ? {stage: real[real.length - 1].stage, sub: real[real.length - 1].sub}          // latest real disposition
-              : lastC ? {stage: lastC.con ? "Connected" : "Not Connected", sub: lastC.disp} : {stage: "", sub: ""};   // only failed / system calls: as Meritto shows it
+              : lastC ? {stage: lastC.con ? "Connected" : "Not Connected", sub: lastC.disp} : {stage: "", sub: ""};   // only failed / system calls
     r.am = {tries: outs.map(c => c.ms), conns: conn.map(c => c.ms), tried: outs.length, outCon: outs.filter(c => c.con).length, inb: cs.filter(c => !c.out && c.con).length, con: conn.length,
       talk: cs.reduce((a, c) => a + c.talk, 0), firstTry: outs.length ? outs[0].ms : 0, lastCall: cs.length ? cs[cs.length - 1].ms : 0,
       lastBy: cs.length ? (conn.length ? conn[conn.length - 1].by : cs[cs.length - 1].by) : "", stage: fin.stage, sub: fin.sub};
@@ -1531,14 +1508,14 @@ function ucMatch(){
 
 /* ---------- Showing the results ---------- */
 const R0 = {tried: 0, outCon: 0, inb: 0, con: 0, talk: 0, replies: 0, firstTry: 0, lastCall: 0, lastBy: "", stage: "", sub: "", known: false};
-const A = r => (CALLS ? r.am : r.res) || R0;                         // where the counts come from
-const con = r => { const x = A(r); return CALLS ? x.con : x.outCon + x.inb; };
+const A = r => r.am || R0;                         // counts from the call report
+const con = r => A(r).con;
 const ATT = 6;
 const att = r => { const x = A(r); return con(r) > 0 ? "con" : !x.tried ? "never" : x.tried >= ATT ? "six" : "going"; };
 const ATT_TXT = r => { const k = att(r), x = A(r); return k === "con" ? "Connected" : k === "never" ? "Not tried" : k === "six" ? x.tried + " attempts, not connected" : "Still dialling (" + x.tried + " of " + ATT + ")"; };
 const tDur = s => !s ? "–" : s >= 3600 ? Math.floor(s / 3600) + "h " + Math.floor(s % 3600 / 60) + "m" : Math.floor(s / 60) + "m " + (s % 60) + "s";
-const FS = r => CALLS ? A(r).stage : (r.res || R0).stage;      // final stage
-const FSS = r => CALLS ? A(r).sub : (r.res || R0).sub;
+const FS = r => A(r).stage;      // final stage
+const FSS = r => A(r).sub;
 const POS = /interested|sale|matured|admission|applied|application/i;   // positive Final Stages (Interested, Sale, Applications Matured, Admission…), counted together as "Interested"
 const isPos = r => { const t = String(FS(r) || "").trim(); return POS.test(t) && !/\bnot\b|\bno\b|un-?interested/i.test(t); };
 /* Summary by remarks (list): Leads, Tried, Connected, then leads by final stage */
@@ -1549,26 +1526,23 @@ function ucSummary(){
   const lines = [...by.entries()].map(([k, rs]) => line(k, rs)); if (by.size > 1) lines.push(line("All", UC.rows));
   return {stages, lines, many: by.size > 1};
 }
+const maskPh = p => p.slice(0, 2) + "••••" + p.slice(-4);      // masked on screen; the Excel has the full number
 function renderUC(){
-  if (!UC) return;
-  $("ucSrc").className = "ucsrc" + (CALLS ? "" : " weak");
-  $("ucSrc").innerHTML = CALLS
-    ? "From the <b>Ameyo call report</b> (calls " + tFmt(CALLS.from) + " to " + tFmt(CALLS.to) + "), only calls after each lead's upload time."
-    : "From <b>Meritto</b> only: auto-dial calls that did not connect are often missing, so <b>Tried can be too low</b>. Add the Ameyo call report (2) for full counts.";
-  $("ucLegend").innerHTML = "<b>Tried</b> = dialled at least once after upload. <b>Connected</b> = at least one connected call (incoming calls count too). <b>Interested</b> = leads whose <b>Final Stage</b> is positive (Interested, Applications Matured, Sale, Admission" +
-    (CALLS ? ", from the latest call in the Ameyo report" : ", from Meritto, as no call report was added") + "). Download the Excel for call dates and times.";
+  if (!UC || !CALLS){ $("ucSumP").hidden = $("ucLeadsP").hidden = true; return; }   // both files are needed
+  $("ucSrc").innerHTML = "From the <b>Ameyo call report</b> (calls " + tFmt(CALLS.from) + " to " + tFmt(CALLS.to) + "), only calls after each lead's upload time.";
+  $("ucLegend").innerHTML = "<b>Tried</b> = dialled at least once after upload. <b>Connected</b> = at least one connected call (incoming calls count too). <b>Interested</b> = leads whose <b>Final Stage</b> is positive (Interested, Applications Matured, Sale, Admission, from the latest call in the Ameyo report). Download the Excel for call dates and times.";
   const S = ucSummary();
   $("ucSum").innerHTML = '<thead><tr><th>Remarks</th><th>Leads</th><th>Tried</th><th>Connected</th>' + S.stages.map(st => '<th>' + esc(st) + '</th>').join("") + '</tr></thead><tbody>' +
     S.lines.map(l => '<tr' + (S.many && l.name === "All" ? ' class="tot"' : '') + '><td>' + esc(l.name) + '</td><td>' + fmt(l.n) + '</td><td>' + fmt(l.t) + ' <small>(' + pct(l.t, l.n) + ')</small></td><td>' +
       fmt(l.c) + ' <small>(' + pct(l.c, l.n) + ')</small></td>' + l.st.map(v => '<td>' + (v ? fmt(v) : '<span class="z">0</span>') + '</td>').join("") + '</tr>').join("") + '</tbody>';
-  const show = $("ucShow").value, lst = $("ucList").value, q = $("ucSearch").value.trim().toLowerCase();
-  const list = UC.rows.filter(r => (!lst || r.list === lst) && (!q || r.lead.toLowerCase().includes(q)) &&
+  const show = $("ucShow").value, lst = $("ucList").value, q = $("ucSearch").value.replace(/\D/g, "").slice(-10);
+  const list = UC.rows.filter(r => (!lst || r.list === lst) && (!q || r.ph.some(p => p.includes(q))) &&
     (show === "all" || (show === "never" && !A(r).tried && !con(r)) || (show === "nocon" && A(r).tried && !con(r)) || (show === "con" && con(r) > 0)));
   const pages = Math.max(1, Math.ceil(list.length / UC_PAGE)); if (ucPage >= pages) ucPage = pages - 1;
   $("ucCount").textContent = fmt(list.length) + " leads" + (pages > 1 ? " · page " + (ucPage + 1) + " of " + pages : "");
-  $("ucTable").innerHTML = '<thead><tr><th>Lead ID</th><th>Remarks</th><th>Tried</th><th>Connected</th><th>Final Stage</th><th>Final Sub Stage</th><th>Tried Count</th><th>Connected Count</th></tr></thead><tbody>' +
+  $("ucTable").innerHTML = '<thead><tr><th>File row</th><th>Mobile</th><th>Remarks</th><th>Tried</th><th>Connected</th><th>Final Stage</th><th>Final Sub Stage</th><th>Tried Count</th><th>Connected Count</th></tr></thead><tbody>' +
     list.slice(ucPage * UC_PAGE, ucPage * UC_PAGE + UC_PAGE).map(r => { const x = A(r), c = con(r);
-      return '<tr class="' + (!x.tried && !c ? "never" : "") + '"><td class="mono">' + esc(r.lead) + '</td><td>' + esc(r.list) + '</td><td>' + (x.tried ? 1 : '<span class="bad">0</span>') + '</td><td>' +
+      return '<tr class="' + (!x.tried && !c ? "never" : "") + '"><td>' + (r.line + 1) + '</td><td class="mono">' + maskPh(r.ph[0]) + '</td><td>' + esc(r.list) + '</td><td>' + (x.tried ? 1 : '<span class="bad">0</span>') + '</td><td>' +
         (c ? '<span class="okc">1</span>' : 0) + '</td><td>' + esc(FS(r) || "–") + '</td><td>' + esc(FSS(r) || "–") + '</td><td>' + fmt(x.tried) + '</td><td>' + fmt(c) + '</td></tr>'; }).join("") + '</tbody>';
   $("ucPager").innerHTML = pages > 1 ? '<button type="button" class="csvbtn" data-pg="-1"' + (ucPage ? "" : " disabled") + '>‹ Previous</button> <button type="button" class="csvbtn" data-pg="1"' + (ucPage < pages - 1 ? "" : " disabled") + '>Next ›</button>' : "";
   $("ucSumP").hidden = $("ucLeadsP").hidden = false;
@@ -1582,17 +1556,17 @@ const RES_HEAD = ["Tried", "Connected", "Final Stage", "Final Sub Stage", "Tried
 const resHead = () => RES_HEAD;
 const xTime = ms => { const d = new Date(ms + 5.5 * 36e5), p = n => String(n).padStart(2, "0"), h = d.getUTCHours();
   return p(d.getUTCDate()) + "-" + p(d.getUTCMonth() + 1) + "-" + d.getUTCFullYear() + " " + p(h % 12 || 12) + ":" + p(d.getUTCMinutes()) + " " + (h < 12 ? "AM" : "PM"); };
-const resCells = r => { const x = A(r), c = con(r), m = r.res || R0;
-  return [x.tried ? 1 : 0, c ? 1 : 0, FS(r), FSS(r), x.tried, CALLS ? (x.tries || []).map(xTime).join(", ") : "", c, CALLS ? (x.conns || []).map(xTime).join(", ") : ""]; };
+const resCells = r => { const x = A(r), c = con(r);
+  return [x.tried ? 1 : 0, c ? 1 : 0, FS(r), FSS(r), x.tried, (x.tries || []).map(xTime).join(", "), c, (x.conns || []).map(xTime).join(", ")]; };
 function ucDownload(mine){
-  if (!UC) return;
+  if (!UC || !CALLS) return;
   const H = resHead(); let aoa;
   if (mine){                                   // the team's own file (all its columns, made here on this computer) + the results
     const byLine = new Map(UC.rows.map(r => [r.line, r]));
     aoa = [UC.head.concat(H)].concat(UC.aoa.slice(UC.hr + 1).map((row, k) => { const r = byLine.get(UC.hr + 1 + k);
       return row.slice(0, UC.head.length).concat(r ? resCells(r) : H.map(() => "")); }));
   } else {
-    aoa = [["Lead ID", "List (custom remarks)", "Skill", "Uploaded"].concat(H)].concat(UC.rows.map(r => [r.lead, r.list, r.skill, tFmt(r.ms)].concat(resCells(r))));
+    aoa = [["Mobile", "List (custom remarks)", "Skill", "Uploaded"].concat(H)].concat(UC.rows.map(r => [r.ph[0], r.list, r.skill, tFmt(r.ms)].concat(resCells(r))));
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa), wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Leads");
@@ -1603,13 +1577,13 @@ function ucDownload(mine){
 
 /* Blank upload format (same columns as the Ameyo file) */
 $("ucFmt").addEventListener("click", function(){
-  var H = ["Registered Name", "Registered Mobile", "Alternate Mobile", "should dial", "skill name", "User Id", "custom remarks", "Lead ID", "date & Time"];
-  var ws = XLSX.utils.aoa_to_sheet([H, ["Example Student (delete this row)", "9XXXXXXXXX", "", "TRUE", "BTech Online Application", "12345678", "Daily Signup_25_26 Dec", "0a1b2c3d4e5f60718293a4b5c6d7e8f9", "26-12-2026 10:30:00 AM"]]);
-  ws["!cols"] = [{wch: 30}, {wch: 18}, {wch: 18}, {wch: 12}, {wch: 26}, {wch: 12}, {wch: 26}, {wch: 36}, {wch: 26}];
+  var H = ["Registered Name", "Registered Mobile", "Alternate Mobile", "should dial", "skill name", "custom remarks", "date & Time"];
+  var ws = XLSX.utils.aoa_to_sheet([H, ["Example Student (delete this row)", "9XXXXXXXXX", "", "TRUE", "BTech Online Application", "Daily Signup_25_26 Dec", "26-12-2026 10:30:00 AM"]]);
+  ws["!cols"] = [{wch: 30}, {wch: 18}, {wch: 18}, {wch: 12}, {wch: 26}, {wch: 26}, {wch: 26}];
   var how = XLSX.utils.aoa_to_sheet([
     ["Upload check – file format"], [""],
     ["Required columns (the page reads only these):"],
-    ["  • Lead ID – the 32-character Meritto Lead Id, e.g. 0a1b2c3d4e5f60718293a4b5c6d7e8f9 (not the 8-digit User Id)"],
+    ["  • Registered Mobile – 10-digit mobile number (with or without 91). Alternate Mobile is matched too, if filled"],
     ["  • date & Time – when the row was uploaded to Ameyo: dd-mm-yyyy hh:mm:ss AM/PM, e.g. 26-12-2026 10:30:00 AM"],
     ["  • custom remarks – the list name, e.g. Daily Signup_25_26 Dec (results are grouped by this)"],
     ["  • skill name – the Ameyo skill"], [""],
@@ -1619,8 +1593,8 @@ $("ucFmt").addEventListener("click", function(){
     ["  2. Delete the example row before uploading to Ameyo."],
     ["  3. Use the same file you uploaded to Ameyo, with the real upload time. Calls are counted from that time."],
     ["  4. Excel (.xlsx) or CSV."],
-    ["  5. Only uploads from 25 Dec 2026 onwards can be checked."],
-    ["  6. Rows without a valid Lead ID or date & Time are skipped and listed on the page."]]);
+    ["  5. Also pick the Ameyo call report, downloaded from the upload date onwards."],
+    ["  6. Rows without a 10-digit mobile number or date & Time are skipped and listed on the page."]]);
   how["!cols"] = [{wch: 120}];
   var wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Upload");
