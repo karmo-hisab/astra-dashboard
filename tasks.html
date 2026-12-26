@@ -1110,7 +1110,7 @@ async function load(isBackground){
     $("accessNote").innerHTML = '<div class="accnote">Signed in as <b>' + esc(j.me.name) + '</b> (' + esc(j.me.role) + '). ' + ({
       Admin: "You see everyone’s tasks, can fix any day, and manage tasks, people and the 7 PM report.",
       Head: "You can see all tasks, lead figures and the daily report (view only)."
-    }[j.me.role] || "You can tick any of today’s tasks for the team. Lead figures can be updated for any upload of the last " + (j.editDays || j.openDays) + " days.") + '</div>';
+    }[j.me.role] || "You can tick any of today’s tasks for the team. " + (j.me.ydayUploads ? "You can also add or edit yesterday’s lead uploads: change the date above to yesterday. " : "") + "Lead figures can be updated for any upload of the last " + (j.editDays || j.openDays) + " days.") + '</div>';
     showNotice("", "");
     renderAll();
     showAlertBtn(); setTimeout(checkAlerts, 500);
@@ -1151,10 +1151,12 @@ function dayTasks(){
   }).sort((a, b) => a.name.localeCompare(b.name) || a.order - b.order || a.n - b.n);
 }
 const openFrom = () => addDays(D.today, -(D.openDays - 1));
-const canAct = t => isAdmin() || (D.me.role === "Member" && D.date === D.today);
+/* a few named members can also add or edit yesterday's lead uploads (list kept in the service: YDAY_UPLOADERS) */
+const ydayOk = date => !!D.me.ydayUploads && D.me.role === "Member" && date === addDays(D.today, -1);
+const canAct = t => isAdmin() || (D.me.role === "Member" && D.date === D.today) || (ydayOk(D.date) && t.type === "Lead upload");
 const editFrom = () => addDays(D.today, -((D.editDays || D.openDays) - 1));   // lead figures can be updated for every kept upload
 const canFunnel = u => isAdmin() || (D.me.role === "Member" && u.date >= editFrom());
-const canEditUp = u => isAdmin() || (D.me.role === "Member" && u.date === D.today);
+const canEditUp = u => isAdmin() || (D.me.role === "Member" && u.date === D.today) || ydayOk(u.date);
 
 function renderAll(){
   document.querySelectorAll(".seg [data-view]").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view ? "true" : "false"));
@@ -1252,7 +1254,7 @@ function renderTasks(){
     return;
   }
   const by = new Map(); list.forEach(t => { if (!by.has(t.email)) by.set(t.email, []); by.get(t.email).push(t); });
-  let h = '<p class="tip daytip">' + esc(dLong(D.date)) + (D.date === D.today ? " (today)" : "") + (D.date < D.today && !isAdmin() ? " · past days are view-only" : "") + '</p>';
+  let h = '<p class="tip daytip">' + esc(dLong(D.date)) + (D.date === D.today ? " (today)" : "") + (D.date < D.today && !isAdmin() ? (ydayOk(D.date) ? " · you can still add or edit yesterday’s lead uploads" : " · past days are view-only") : "") + '</p>';
   by.forEach(arr => {
     const done = arr.filter(t => t.done).length;
     h += '<section class="panel table-panel person"><div class="phead"><h2 class="section-title"><svg class="ic lg" aria-hidden="true"><use href="#i-user"/></svg>' + esc(arr[0].name) +
@@ -1463,7 +1465,7 @@ function uploadDialog(t, u){
         if (same && $("uData").value){
           const from = [same.dataDate || $("uData").value, $("uData").value].sort()[0], to = [same.dataTo || same.dataDate || toVal(), toVal()].sort()[1];
           $("uName").textContent = leadName(typ(), from, to, upDate);
-          $("uMerge").innerHTML = typ() + " was already uploaded today (<b>" + fmt(same.uploaded) + "</b> leads). This upload will be <b>added to the same row</b>" +
+          $("uMerge").innerHTML = typ() + " was already uploaded " + (upDate === D.today ? "today" : "on " + dShort(upDate)) + " (<b>" + fmt(same.uploaded) + "</b> leads). This upload will be <b>added to the same row</b>" +
             (add ? " → new total <b>" + fmt(same.uploaded + add) + "</b>." : ".");
         }
       };
