@@ -1375,8 +1375,8 @@ const MET = [
   {k: "notes", t: "Notes added",            tip: "Remarks / notes added by the counselor", split: 1},
   {k: "wa",    t: "Echo sent",              tip: "Echo (WhatsApp) messages sent by the counselor (automatic system messages not counted)", split: 1},
   {k: "fu",    t: "Follow-ups scheduled",   tip: "Follow-ups created by the counselor in Meritto", split: 1},
-  {k: "em",    t: "Emails sent",            tip: "E-mails sent by the counselor from Meritto (automatic e-mails not counted)", split: 1},
-  {k: "sms",   t: "SMS sent",               tip: "SMS sent by the counselor from Meritto (automatic, OTP and login SMS not counted)", split: 1},
+  // hidden until Email/SMS sync is ready:   {k: "em",    t: "Emails sent",            tip: "E-mails sent by the counselor from Meritto (automatic e-mails not counted)", split: 1},
+  // hidden until Email/SMS sync is ready:   {k: "sms",   t: "SMS sent",               tip: "SMS sent by the counselor from Meritto (automatic, OTP and login SMS not counted)", split: 1},
   {k: "reply", t: "Echo replies",           tip: "Replies from students on Echo, on the counselor's own students (counted for the student's counselor)", own: 1},
   {k: "miss",  t: "Inbound missed",         tip: "Inbound calls missed on the counselor's own leads (Meritto does not record who missed them)", own: 1}];
 let OPEN = (() => { try { return new Set(JSON.parse(localStorage.getItem("hk_prod_open") || "[]")); } catch (_) { return new Set(); } })();
