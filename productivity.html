@@ -989,6 +989,16 @@ table.pdt thead tr.sub th{font-size:10.5px}
 table.pdt button.lk{font:inherit;font-weight:700;color:var(--accent,#2563eb);background:none;border:0;border-bottom:1px dashed currentColor;padding:0;cursor:pointer}
 .llbox{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:200;display:flex;align-items:flex-start;justify-content:center;padding:5vh 12px}
 .llbox[hidden]{display:none}
+table.pdt th.rmh{min-width:210px;text-align:left}
+table.pdt td.rm{min-width:210px;max-width:300px;white-space:normal;text-align:left;font-size:12.5px;line-height:1.35;vertical-align:middle}
+table.pdt td.rm .rmt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;color:var(--ink,#0f172a)}
+table.pdt td.rm .rmby{display:block;font-size:10.5px;color:var(--faint);margin-top:2px;cursor:pointer}
+table.pdt td.rm .rmadd{border:1px dashed var(--line);background:none;border-radius:6px;padding:2px 8px;font-size:11.5px;color:var(--muted);cursor:pointer}
+table.pdt td.rm .rmedit{border:none;background:none;padding:0 0 0 4px;font-size:12px;cursor:pointer;color:var(--muted)}
+.rmform{display:grid;gap:8px;margin:0 0 12px}.rmform textarea{width:100%;min-height:84px;font:inherit;font-size:14px;padding:8px;border:1px solid var(--line);border-radius:8px;box-sizing:border-box}
+.rmform .rmrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.rmform select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px}
+.rmhist{list-style:none;margin:0;padding:0;max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.rmhist li{padding:8px 10px;border-bottom:1px solid var(--line);font-size:13.5px}.rmhist li:last-child{border-bottom:none}.rmhist small{display:block;color:var(--faint);font-size:11.5px;margin-top:2px}
 .llcard{background:var(--card,#fff);color:var(--ink,inherit);border-radius:12px;max-width:1000px;width:100%;max-height:88vh;display:flex;flex-direction:column;padding:14px 16px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .llhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}.llhead h3{margin:0;font-size:16px}.llhead span{display:flex;gap:6px}
 .llwrap{overflow:auto;border:1px solid var(--line);border-radius:8px}
@@ -1183,6 +1193,10 @@ table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:lef
   </section>
   </div>
 
+  <div class="llbox" id="rmBox" hidden><div class="llcard" role="dialog" aria-modal="true" aria-labelledby="rmTitle">
+    <div class="llhead"><h3 id="rmTitle"></h3><span><button type="button" class="csvbtn" id="rmClose">✕ Close</button></span></div>
+    <div id="rmBody"></div>
+  </div></div>
   <div class="llbox" id="llBox" hidden><div class="llcard" role="dialog" aria-modal="true" aria-labelledby="llTitle">
     <div class="llhead"><h3 id="llTitle"></h3><span><button type="button" class="csvbtn" id="llXls">⬇ Excel</button><button type="button" class="csvbtn" id="llClose">✕ Close</button></span></div>
     <div id="llBody"></div>
@@ -1427,7 +1441,7 @@ async function load(isBackground){
                   sim: r[6] === undefined ? null : !!r[6]});
     });
     showNotice("", ""); $("accessNote").innerHTML = ""; $("pdMain").hidden = false;
-    render();
+    render(); loadRemarks();
     setUpdated("Activity synced up to " + (j.upto || "–"), false);
     $("pdSync").innerHTML = '<b>Call log synced from Meritto (API):</b> ' + dLbl(j.first || FIRST_DAY) + ' → ' + esc(j.upto || "–") +
       ' · next full read about ' + nextSync(j.sched) + (j.cbUpto ? ' · <b>calls, missed calls and Echo replies:</b> up to ' + esc(j.cbUpto) + ' (checked every hour, 8:45 am – 9:45 pm)' : '') +
@@ -1532,24 +1546,24 @@ function render(){
   const arrow = k => SORT.k === k ? (SORT.dir < 0 ? " ▼" : " ▲") : "";
   let h = '<thead><tr class="grp"><th class="cn srt" rowspan="2" data-sort="name" title="Sort by name">Team / Team leader / Counselor' + arrow("name") + '</th>' +
     MET.map(m => '<th class="gs mh' + (m.own ? "" : " tog") + '" colspan="' + parts(m).length + '" title="' + esc(m.tip) + (m.own ? "" : " · click to " + (OPEN.has(m.k) ? "hide" : "show") + " Own / Other leads" + (m.app ? " (Ameyo / Meritto calls; the Total shows Ameyo and In-App)" : "")) + '"' + (m.own ? "" : ' data-tog="' + m.k + '"') + '>' + m.t + (m.own ? '<small>own leads</small>' : ' <span class="chev">' + (OPEN.has(m.k) ? "▾" : "▸") + '</span>') + '</th>').join("") +
-    '</tr><tr class="sub">' + MET.map(m => parts(m).map(p => { const k = p === "t" || m.own ? (m.own ? m.k + "_o" : m.k) : m.k + "_" + p;
+    '<th class="rmh" rowspan="2" title="Coach\'s remark for the day (the latest one). Click a remark to see earlier remarks.">Remarks</th></tr><tr class="sub">' + MET.map(m => parts(m).map(p => { const k = p === "t" || m.own ? (m.own ? m.k + "_o" : m.k) : m.k + "_" + p;
       return '<th class="srt' + (p === parts(m)[0] ? " gs" : "") + '" data-sort="' + (m.own ? m.k + "_o" : p === "t" ? m.k : m.k + "_" + p) + '" title="Sort by this column">' + (m.own ? "Own" : PART_T[p]) + arrow(m.own ? m.k + "_o" : p === "t" ? m.k : m.k + "_" + p) + '</th>'; }).join("")).join("") + '</tr></thead><tbody>';
-  const ncol = 1 + MET.reduce((s, m) => s + parts(m).length, 0);
+  const ncol = 2 + MET.reduce((s, m) => s + parts(m).length, 0);
   if (!T.n) h += '<tr><td colspan="' + ncol + '">No activity for these filters and dates.</td></tr>';
   LREG = [];
   const ppl = list => list.map(p => p.uid);
-  const person = (p, lv) => '<tr class="lv' + lv + (p.none ? " noact" : "") + '"><th class="cn">' + esc(p.name) + (p.none ? '<span class="noacttag">No activity</span>' : '') + '<small>' + [p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p, [p.uid], p.name) + '</tr>';
+  const person = (p, lv) => '<tr class="lv' + lv + (p.none ? " noact" : "") + '"><th class="cn">' + esc(p.name) + (p.none ? '<span class="noacttag">No activity</span>' : '') + '<small>' + [p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p, [p.uid], p.name) + remCell(p.uid, p.name, p.coord) + '</tr>';
   for (const c of VIEWD.list){
     const co = openC.has(c.name);
-    h += '<tr class="lv0 clk' + (co ? " open" : "") + '" data-c="' + esc(c.name) + '"><th class="cn"><span class="tw">▶</span>' + esc(teamName(c.name)) + '<small>Team total · ' + c.n + ' people · ' + c.tlList.length + ' team leader' + (c.tlList.length === 1 ? "" : "s") + '</small></th>' + cells(c, ppl([].concat(...c.tlList.map(g => g.people))), teamName(c.name)) + '</tr>';
+    h += '<tr class="lv0 clk' + (co ? " open" : "") + '" data-c="' + esc(c.name) + '"><th class="cn"><span class="tw">▶</span>' + esc(teamName(c.name)) + '<small>Team total · ' + c.n + ' people · ' + c.tlList.length + ' team leader' + (c.tlList.length === 1 ? "" : "s") + '</small></th>' + cells(c, ppl([].concat(...c.tlList.map(g => g.people))), teamName(c.name)) + '<td class="rm"></td></tr>';
     if (!co) continue;
     for (const g of c.tlList){
       const key = c.name + "|" + g.key, to = openT.has(key);
-      h += '<tr class="lv1 clk' + (to ? " open" : "") + '" data-t="' + esc(key) + '"><th class="cn"><span class="tw">▶</span>' + esc(g.name) + '<small>' + [g.uid, "Team leader's team · " + g.people.length + " " + (g.people.length === 1 ? "person" : "people")].filter(Boolean).join(" · ") + '</small></th>' + cells(g, ppl(g.people), g.name + "'s team") + '</tr>';
+      h += '<tr class="lv1 clk' + (to ? " open" : "") + '" data-t="' + esc(key) + '"><th class="cn"><span class="tw">▶</span>' + esc(g.name) + '<small>' + [g.uid, "Team leader's team · " + g.people.length + " " + (g.people.length === 1 ? "person" : "people")].filter(Boolean).join(" · ") + '</small></th>' + cells(g, ppl(g.people), g.name + "'s team") + remCell(g.uid, g.name, c.name) + '</tr>';
       if (to) for (const p of g.people) h += person(p, 2);
     }
   }
-  if (T.n) h += '<tr class="gt"><th class="cn">Grand Total</th>' + cells(T, [...VIEWD.people.keys()], "Everyone shown") + '</tr>';
+  if (T.n) h += '<tr class="gt"><th class="cn">Grand Total</th>' + cells(T, [...VIEWD.people.keys()], "Everyone shown") + '<td class="rm"></td></tr>';
   $("pdTable").innerHTML = h + '</tbody>';
   // replies and missed calls on leads the telephonic team doesn't own (whatever the team filters)
   const O = VIEWD.OUT, lk = (o, k, label) => { const v = o[k]; if (!v) return "0"; const ix = LREG.length; LREG.push({uids: o.uids, label});
@@ -1582,6 +1596,68 @@ $("fPeriod").addEventListener("change", () => { const c = $("fPeriod").value ===
 ["pFrom", "pTo"].forEach(id => { $(id).min = FIRST_DAY; $(id).max = isoDay(new Date()); });
 $("resetBtn").addEventListener("click", () => { ["fCoord", "fTeam", "fPerson"].forEach(id => msSet(id, [])); $("fSim").value = ""; render(); });
 ["fCoord", "fTeam", "fPerson"].forEach(msEnhance);
+
+/* ---------- Remarks: a coach (or an admin) writes one remark per counselor / team leader per day ---------- */
+let REM = {rows: [], can: "", from: "", to: ""};
+const remKey = s => String(s || "").toLowerCase().replace(/\bdr\.?\s*/g, "").replace(/[^a-z]/g, "");
+const remCan = coord => REM.can === "all" || (!!REM.can && remKey(coord) === REM.can);
+function remLatest(uid){                                     // newest saved remark for this person in the dates shown ("" text = cleared)
+  let best = null;
+  for (const r of REM.rows) if (r[1] === String(uid) && (!best || r[0] > best[0] || (r[0] === best[0] && r[4] >= best[4]))) best = r;
+  return best && best[2] ? best : null;
+}
+function remText(r){ const uid = r && r.a && r.a.uid; if (!uid || r.kind === "c" || r.kind === "g") return ""; const x = remLatest(uid);
+  return x ? x[2] + " (" + x[3] + ", " + dLbl(x[0]) + ")" : ""; }
+function remCell(uid, name, coord){
+  if (!uid) return '<td class="rm"></td>';
+  const x = remLatest(uid), can = remCan(coord), a = ' data-rm="' + esc(uid) + '" data-rmn="' + esc(name) + '" data-rmc="' + esc(coord) + '"';
+  if (!x) return '<td class="rm">' + (can ? '<button type="button" class="rmadd"' + a + '>+ Add remark</button>' : '') + '</td>';
+  return '<td class="rm"><span class="rmt"' + a + ' title="Click to see all remarks">' + esc(x[2]) + '</span><span class="rmby"' + a + '>' + esc(x[3]) + ' · ' + dLbl(x[0]) +
+    (can ? '<button type="button" class="rmedit"' + a + ' title="Edit remark">✎</button>' : '') + '</span></td>';
+}
+async function loadRemarks(){
+  if (!PD) return;
+  try{
+    const j = await api({what: "prodRemarks", from: PD.from, to: PD.to});
+    if (j.ok){ REM = {rows: j.rows || [], can: j.can || "", from: PD.from, to: PD.to}; render(); }
+  }catch(e){ if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); } }
+}
+function remDays(){ const out = []; let d = parseDay(PD.to); const f = parseDay(PD.from); while (d >= f && out.length < 62){ out.push(isoDay(d)); d.setDate(d.getDate() - 1); } return out; }
+async function openRemarks(uid, name, coord){
+  const can = remCan(coord);
+  $("rmTitle").textContent = "Remarks · " + name + " (" + uid + ")";
+  const cur = remLatest(uid), days = remDays();
+  $("rmBody").innerHTML = (can ? '<div class="rmform"><textarea id="rmText" maxlength="500" placeholder="Write the remark for this day…"></textarea>' +
+      '<div class="rmrow"><label>Day <select id="rmDay">' + days.map(d => '<option value="' + d + '">' + dLbl(d) + '</option>').join("") + '</select></label>' +
+      '<button type="button" class="csvbtn" id="rmSave">Save remark</button><span class="tip" id="rmMsg"></span></div></div>' : '') +
+    '<p class="tip" style="margin:0 0 6px">All remarks, newest first</p><ul class="rmhist" id="rmHist"><li class="tip">Loading…</li></ul>';
+  $("rmBox").hidden = false;
+  if (can){
+    const fillFor = d => { const x = REM.rows.filter(r => r[1] === String(uid) && r[0] === d).sort((a, b) => a[4] < b[4] ? -1 : 1).pop(); $("rmText").value = x ? x[2] : ""; };
+    $("rmDay").value = cur && days.includes(cur[0]) ? cur[0] : days[0]; fillFor($("rmDay").value);
+    $("rmDay").addEventListener("change", () => fillFor($("rmDay").value));
+    $("rmSave").addEventListener("click", async () => {
+      const b = $("rmSave"); b.disabled = true; $("rmMsg").textContent = "Saving…";
+      try{
+        const j = await api({what: "prodRemarkSave", uid, day: $("rmDay").value, text: $("rmText").value, histUid: uid});
+        if (!j.ok) throw new Error(j.message || "not saved");
+        $("rmMsg").textContent = "Saved ✓"; showHist(j.rows); await loadRemarks();
+      }catch(e){ if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; } $("rmMsg").textContent = "Couldn't save: " + e.message; }
+      finally{ b.disabled = false; }
+    });
+    setTimeout(() => $("rmText").focus(), 50);
+  }
+  try{ const j = await api({what: "prodRemarks", histUid: uid}); if (!j.ok) throw new Error(j.message || "service error"); showHist(j.rows); }
+  catch(e){ $("rmHist").innerHTML = '<li class="bad">Couldn\'t load the remarks. (' + esc(e.message) + ')</li>'; }
+}
+function showHist(rows){
+  const list = (rows || []).slice().sort((a, b) => a[0] === b[0] ? (a[4] < b[4] ? 1 : -1) : (a[0] < b[0] ? 1 : -1));
+  $("rmHist").innerHTML = list.length ? list.map(r => '<li>' + (r[2] ? esc(r[2]) : '<i class="tip">(remark cleared)</i>') + '<small>' + dLbl(r[0]) + ' · ' + esc(r[3]) + ' · saved ' + esc(r[4]) + '</small></li>').join("") : '<li class="tip">No remarks yet.</li>';
+}
+$("pdTable").addEventListener("click", e => { const t = e.target.closest("[data-rm]"); if (!t) return; e.stopPropagation(); openRemarks(t.dataset.rm, t.dataset.rmn, t.dataset.rmc); }, true);
+$("rmClose").addEventListener("click", () => { $("rmBox").hidden = true; });
+$("rmBox").addEventListener("click", e => { if (e.target === $("rmBox")) $("rmBox").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("rmBox").hidden = true; });
 
 /* ---------- Lead list behind Inbound missed / Echo replies ---------- */
 let LL = null;
@@ -1646,10 +1722,11 @@ $("pdXls").addEventListener("click", async () => {
     const xv = (a, m, p) => p === "am" ? a[m.k] - (a[m.k + "_a"] || 0) : mv(a, m, p);
     const XT = Object.assign({am: "Ameyo"}, PART_T);
     for (const m of MET){ const ps = xParts(m); ps.forEach((p, i) => { H1.push(i ? "" : m.t + (m.time ? " (h:mm)" : "")); H2.push(m.own ? "Own leads" : XT[p]); }); }
-    const body = rowsFlat().map(r => [r.label].concat(...MET.map(m => xParts(m).map(p => { const v = xv(r.a, m, p); return m.time ? hm(v) : v; }))));
+    H1.push("Remarks"); H2.push("");
+    const body = rowsFlat().map(r => [r.label].concat(...MET.map(m => xParts(m).map(p => { const v = xv(r.a, m, p); return m.time ? hm(v) : v; })), [remText(r)]));
     const ws = XLSX.utils.aoa_to_sheet([["Productivity: " + VIEWD.head + " (Meritto activity log; own = the lead's current owner)"], [], H1, H2].concat(body));
     const merges = []; let c = 1; for (const m of MET){ const n = m.own ? 1 : m.app ? 5 : 3; if (n > 1) merges.push({s: {r: 2, c}, e: {r: 2, c: c + n - 1}}); c += n; }
-    ws["!merges"] = merges; ws["!cols"] = [{wch: 44}].concat(H2.slice(1).map(() => ({wch: 11})));
+    ws["!merges"] = merges; ws["!cols"] = [{wch: 44}].concat(H2.slice(1, -1).map(() => ({wch: 11})), [{wch: 60}]);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Productivity"); XLSX.writeFile(wb, "Productivity " + VIEWD.head + ".xlsx");
   }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
 });
@@ -1662,13 +1739,13 @@ $("pdPdf").addEventListener("click", async () => {
     const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a3", orientation: "landscape"}), W0 = doc.internal.pageSize.getWidth();
     doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text("Productivity: " + VIEWD.head, W0 / 2, 26, {align: "center"});
     doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.text("Meritto activity log. Own leads = the lead's current owner is the counselor. Team rows add up their people.", W0 / 2, 38, {align: "center"});
-    const grp = [{content: "", styles: {fillColor: [27, 42, 74]}}].concat(MET.map(m => ({content: m.t, colSpan: parts(m).length})));
+    const grp = [{content: "", styles: {fillColor: [27, 42, 74]}}].concat(MET.map(m => ({content: m.t, colSpan: parts(m).length})), [{content: "Remarks", rowSpan: 2}]);
     const sub = ["Team / Team leader / Counselor"].concat(...MET.map(m => parts(m).map(p => m.own ? "Own" : PART_T[p])));
     const R = rowsFlat();
     doc.autoTable({startY: 46, head: [grp, sub], body: R.map(r => [r.label].concat(...MET.map(m => parts(m).map(p => { const v = mv(r.a, m, p), ap = r.a[m.k + "_a"] || 0;
-      return m.app && p === "t" && v > 0 && ap ? show(m, v) + "\nA " + show(m, v - ap) + " · App " + show(m, ap) : show(m, v); })))), theme: "grid", margin: {left: 20, right: 20},
+      return m.app && p === "t" && v > 0 && ap ? show(m, v) + "\nA " + show(m, v - ap) + " · App " + show(m, ap) : show(m, v); })), [remText(r)])), theme: "grid", margin: {left: 20, right: 20},
       styles: {fontSize: 7, textColor: 0, lineColor: 160, lineWidth: 0.35, halign: "center", valign: "middle", cellPadding: 2.4},
-      columnStyles: {0: {halign: "left", cellWidth: 170}},
+      columnStyles: Object.assign({0: {halign: "left", cellWidth: 170}}, {[1 + MET.reduce((s, m) => s + parts(m).length, 0)]: {halign: "left", cellWidth: 190, fontSize: 6.5}}),
       headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold", fontSize: 7, halign: "center"},
       didParseCell: x => { if (x.section !== "body") return; const r = R[x.row.index];
         if (r.kind === "c"){ x.cell.styles.fillColor = [203, 213, 225]; x.cell.styles.fontStyle = "bold"; }
@@ -1700,6 +1777,7 @@ $("pdPdfM").addEventListener("click", async () => {
         if (m.app && v > 0) val += "\nAmeyo " + show(m, v - ap) + "   In-App " + show(m, ap);
         return [m.t + (m.own ? " (own leads)" : ""), val];
       });
+      const rt = remText(r); if (rt) body.push([{content: "Remark: " + rt, colSpan: 2, styles: {fontStyle: "italic", textColor: 40, fillColor: [255, 251, 235]}}]);
       doc.autoTable({startY: y, margin: {left: M, right: M}, pageBreak: "avoid", rowPageBreak: "avoid", theme: "grid",
         head: [[{content: name, colSpan: 2}]], body,
         styles: {fontSize: 10.5, textColor: 20, lineColor: 205, lineWidth: 0.5, cellPadding: {top: 4, bottom: 4, left: 6, right: 6}, valign: "middle"},
