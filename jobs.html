@@ -1116,6 +1116,20 @@ table.jbt td.rem{min-width:220px;overflow-wrap:anywhere}
     <div class="cvwrap"><table class="jbt" id="jbTable"></table></div>
   </section>
 
+  <section class="panel" aria-labelledby="jaTitle">
+    <h2 class="section-title" id="jaTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-pending"/></svg>In-App (SIM) calls</h2>
+    <p class="tip" style="margin:0 0 10px">Calls made from the Meritto mobile app on a counselor's own SIM are not in Meritto's API. They are read from Meritto's <b>In-App Call Logs</b> page: automatically at about 9:25 am (again at 11:25 am and 1:25 pm if a day is missing, when the Claude desktop app is open), or with the button below. Only counselor ID, time, in/out, answered and duration are saved.</p>
+    <div id="jaDays" class="tip" style="margin-bottom:10px">Checking saved days…</div>
+    <div class="jrow"><button type="button" class="csvbtn" id="jaSync">▶ Sync app calls now</button> <small class="tip" id="jaMsg"></small></div>
+    <details style="margin-top:10px"><summary class="tip" style="cursor:pointer">How it works (one-time setup: the <b>HK sync</b> bookmark)</summary>
+      <ol class="tip" style="margin:8px 0 0 18px;line-height:1.6">
+        <li>Drag this button to your bookmarks bar (press Ctrl+Shift+B in Chrome if the bar is hidden): <a id="jaBm" class="csvbtn" style="cursor:grab" title="Drag me to your bookmarks bar">HK sync</a></li>
+        <li>Click <b>Sync app calls now</b> above. Meritto's In-App Call Logs opens in a new tab (sign in to Meritto if it asks).</li>
+        <li>In that tab, click the <b>HK sync</b> bookmark. A box at the bottom right shows each day being read and saved: about 4-10 minutes a day. Keep the tab open until it says done.</li>
+        <li>It reads yesterday and any missing day of the last 7 days. The upload ticket in the link works for 30 minutes and only for saving app calls.</li>
+      </ol></details>
+  </section>
+
   <section class="panel" aria-labelledby="jsTitle">
     <h2 class="section-title" id="jsTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-filter"/></svg>Change the times</h2>
     <p class="tip" style="margin:0 0 12px">Click <b>Change</b> on the job you want, pick the new time, then <b>Save</b>. Only that job changes.</p>
@@ -1314,7 +1328,7 @@ async function load(isBackground){
       throw new Error(j.message || "service error");
     }
     JD = j; if (!isBackground) showNotice("", ""); $("accessNote").innerHTML = ""; $("jbMain").hidden = false;
-    JD.saved = Object.assign({}, JD.settings); if (!OPEN) fillForm(); render();
+    JD.saved = Object.assign({}, JD.settings); if (!OPEN) fillForm(); render(); loadAppDays();
     setUpdated("Checked " + new Date().toLocaleTimeString("en-GB", {hour: "numeric", minute: "2-digit", hour12: true}), false);
   }catch(e){
     setUpdated("Not updated", false);
@@ -1322,6 +1336,36 @@ async function load(isBackground){
     showNotice("err", "<b>Couldn't load the jobs.</b><br>" + esc(e.message));
   }finally{ $("refreshBtn").disabled = false; }
 }
+
+/* In-App (SIM) calls: which of the last 7 days are saved, and the Sync button (opens Meritto with a 30-minute ticket) */
+const MERITTO_INAPP = "https://0ej41ek98x.in3.nopaperforms.io/communications/communications-log-mobile";
+const BOOKMARK = "javascript:(function(){window.HKAPP_NO_AUTO=0;var s=document.createElement('script');s.src='https://karmo-hisab.github.io/astra-dashboard/appsync.js?v='+Date.now();document.head.appendChild(s);})();";
+async function loadAppDays(){
+  const el = $("jaDays"); if (!el) return;
+  $("jaBm").setAttribute("href", BOOKMARK);
+  try{
+    const j = await api({what: "appCallsInfo"});
+    if (!j.ok){ el.textContent = j.message || "Couldn't read the saved days."; return; }
+    const t0 = new Date(j.today + "T12:00:00+05:30"), cells = [];
+    for (let k = 7; k >= 1; k--){
+      const d = new Date(t0.getTime() - k * 86400000 + 5.5 * 3600000).toISOString().slice(0, 10), n = j.days[d] || 0;
+      const lbl = new Date(d + "T12:00:00").toLocaleDateString("en-GB", {day: "numeric", month: "short"});
+      cells.push('<span style="display:inline-block;margin:0 10px 4px 0;white-space:nowrap">' + lbl + ': ' + (n ? '<b class="okc">' + fmtN(n) + ' calls ✓</b>' : '<b style="color:var(--bad)">missing</b>') + '</span>');
+    }
+    el.innerHTML = "Last 7 days: " + cells.join("");
+  }catch(e){ el.textContent = "Couldn't read the saved days: " + e.message; }
+}
+const fmtN = n => Number(n).toLocaleString("en-IN");
+$("jaSync").addEventListener("click", async () => {
+  const b = $("jaSync"); b.disabled = true; $("jaMsg").textContent = "Getting an upload ticket…";
+  try{
+    const j = await api({what: "appTicket"});
+    if (!j.ok) throw new Error(j.message || "no ticket");
+    window.open(MERITTO_INAPP + "#hkt=" + j.ticket, "_blank", "noopener");
+    $("jaMsg").innerHTML = "Meritto opened in a new tab. Click the <b>HK sync</b> bookmark there (ticket valid 30 minutes).";
+  }catch(e){ $("jaMsg").textContent = "Couldn't start: " + e.message; }
+  finally{ b.disabled = false; }
+});
 
 /* which of our jobs a run belongs to */
 function kindOf(r, jobRun){

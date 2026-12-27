@@ -1367,13 +1367,15 @@ const FIRST_DAY = "2026-12-05";
 const MET = [
   {k: "eng",   t: "Leads engaged",          tip: "Different students the counselor called, wrote a note on, sent an Echo message or set a follow-up for", split: 1},
   {k: "eng2",  t: "Leads engaged two-way",  tip: "Different students who talked back: a connected call, or an Echo reply from the student (own students)", split: 1},
-  {k: "out",   t: "Outbound calls",         tip: "Outbound calls made (connected and not connected, in-app calls included)", split: 1},
-  {k: "inb",   t: "Inbound received",       tip: "Inbound calls the counselor received", split: 1},
-  {k: "con",   t: "Connected calls",        tip: "Connected outbound calls + inbound calls received", split: 1},
-  {k: "talk",  t: "Talk time",              tip: "Time spent talking on connected calls: In-App Calls time (Synced) + Ameyo Calls time", split: 1, time: 1},
+  {k: "out",   t: "Outbound calls",         tip: "Outbound calls made, connected and not connected: Ameyo calls + In-App (SIM) calls", split: 1, app: 1},
+  {k: "inb",   t: "Inbound received",       tip: "Inbound calls the counselor received: Ameyo + In-App (SIM)", split: 1, app: 1},
+  {k: "con",   t: "Connected calls",        tip: "Connected outbound calls + inbound calls received: Ameyo + In-App (SIM)", split: 1, app: 1},
+  {k: "talk",  t: "Talk time",              tip: "Time spent talking on connected calls: Ameyo + In-App (SIM)", split: 1, time: 1, app: 1},
   {k: "notes", t: "Notes added",            tip: "Remarks / notes added by the counselor", split: 1},
   {k: "wa",    t: "Echo sent",              tip: "Echo (WhatsApp) messages sent by the counselor (automatic system messages not counted)", split: 1},
   {k: "fu",    t: "Follow-ups scheduled",   tip: "Follow-ups created by the counselor in Meritto", split: 1},
+  {k: "em",    t: "Emails sent",            tip: "E-mails sent by the counselor from Meritto (automatic e-mails not counted)", split: 1},
+  {k: "sms",   t: "SMS sent",               tip: "SMS sent by the counselor from Meritto (automatic, OTP and login SMS not counted)", split: 1},
   {k: "reply", t: "Echo replies",           tip: "Replies from students on Echo, on the counselor's own students (counted for the student's counselor)", own: 1},
   {k: "miss",  t: "Inbound missed",         tip: "Inbound calls missed on the counselor's own leads (Meritto does not record who missed them)", own: 1}];
 let OPEN = (() => { try { return new Set(JSON.parse(localStorage.getItem("hk_prod_open") || "[]")); } catch (_) { return new Set(); } })();
@@ -1428,6 +1430,8 @@ async function load(isBackground){
     setUpdated("Activity synced up to " + (j.upto || "–"), false);
     $("pdSync").innerHTML = '<b>Call log synced from Meritto (API):</b> ' + dLbl(j.first || FIRST_DAY) + ' → ' + esc(j.upto || "–") +
       ' · next full read about ' + nextSync(j.sched) + (j.cbUpto ? ' · <b>calls, missed calls and Echo replies:</b> up to ' + esc(j.cbUpto) + ' (checked every hour, 8:45 am – 9:45 pm)' : '') +
+      (j.appUpto ? ' · <b>In-App (SIM) calls:</b> up to ' + esc(j.appUpto) + ' (read from Meritto every morning)' : '') +
+      (j.ameyoDays && j.ameyoDays.length ? ' · <b>Ameyo calls from the Ameyo call report</b> (Calls Handling upload) for ' + esc(j.ameyoDays.map(dLbl).join(", ")) + '; other days from Meritto' : ' · Ameyo calls from Meritto (no Ameyo call report uploaded for these dates)') +
       ' · each day is read in full the next night, and its calls read once more the night after: <b>yesterday may still change; the day before is final</b>.';
   }catch(e){
     setUpdated("Not updated", false);
@@ -1437,10 +1441,11 @@ async function load(isBackground){
 }
 const who = uid => W.get(uid) || {name: "UID " + uid, coord: "(Not in team structure)", tl: "(Not in team structure)", tlUid: "", role: "", missing: true, sim: null};
 const tag = w => [w.role, w.sim === null || w.sim === undefined ? "" : (w.sim ? "SIM" : "No SIM")].filter(Boolean).join(" · ");
-const blank = () => { const o = {n: 0}; for (const m of MET){ o[m.k] = 0; o[m.k + "_o"] = 0; } return o; };
-function addTo(a, b){ a.n += b.n || 1; for (const m of MET){ a[m.k] += b[m.k]; a[m.k + "_o"] += b[m.k + "_o"]; } }
+const blank = () => { const o = {n: 0}; for (const m of MET){ o[m.k] = 0; o[m.k + "_o"] = 0; if (m.app) o[m.k + "_a"] = 0; } return o; };
+function addTo(a, b){ a.n += b.n || 1; for (const m of MET){ a[m.k] += b[m.k]; a[m.k + "_o"] += b[m.k + "_o"]; if (m.app) a[m.k + "_a"] += b[m.k + "_a"] || 0; } }
 /* value of metric m for row a: part = "t" total, "o" own leads, "x" other leads */
-const mv = (a, m, part) => m.own ? (part === "x" ? null : a[m.k + "_o"]) : part === "t" ? a[m.k] : part === "o" ? a[m.k + "_o"] : a[m.k] - a[m.k + "_o"];
+/* "a" = In-App (SIM) calls: no lead, so not in Own / Other (those are Ameyo / Meritto calls) */
+const mv = (a, m, part) => m.own ? (part === "x" ? null : a[m.k + "_o"]) : part === "t" ? a[m.k] : part === "o" ? a[m.k + "_o"] : part === "a" ? (a[m.k + "_a"] || 0) : a[m.k] - a[m.k + "_o"] - (m.app ? a[m.k + "_a"] || 0 : 0);
 const show = (m, v) => v === null || v === undefined ? "–" : m.time ? hm(v) : fmt(v);
 
 function build(){
@@ -1459,7 +1464,8 @@ function build(){
     const a = blank(); a.n = 1;
     for (const m of MET){
       if (m.own){ a[m.k + "_o"] = r[F[m.k + "_o"]] || 0; a[m.k] = a[m.k + "_o"]; }
-      else { a[m.k] = r[F[m.k]] || 0; a[m.k + "_o"] = r[F[m.k + "_o"]] || 0; }
+      else { a[m.k] = r[F[m.k]] || 0; a[m.k + "_o"] = r[F[m.k + "_o"]] || 0;
+        if (m.app){ a[m.k + "_a"] = F[m.k + "_a"] === undefined ? 0 : r[F[m.k + "_a"]] || 0; a[m.k] += a[m.k + "_a"]; } }
     }
     take(uid, a);
   }
@@ -1486,7 +1492,7 @@ function build(){
     const g = c.tl.get(key) || (c.tl.set(key, Object.assign(blank(), {key, name: p.w.tl, uid: p.w.tlUid, people: []})), c.tl.get(key));
     addTo(g, p); g.people.push(p);
   }
-  const sv = a => SORT.k === "name" ? String(a.name || "").toLowerCase() : (SORT.k.endsWith("_o") || SORT.k.endsWith("_x")) ? (mv(a, MET.find(m => m.k === SORT.k.slice(0, -2)), SORT.k.slice(-1)) || 0) : a[SORT.k];
+  const sv = a => SORT.k === "name" ? String(a.name || "").toLowerCase() : (SORT.k.endsWith("_o") || SORT.k.endsWith("_x") || SORT.k.endsWith("_a")) ? (mv(a, MET.find(m => m.k === SORT.k.slice(0, -2)), SORT.k.slice(-1)) || 0) : a[SORT.k];
   const cmp = (a, b) => { const x = sv(a), y = sv(b); return (x < y ? -1 : x > y ? 1 : 0) * SORT.dir || String(a.name).localeCompare(String(b.name)); };
   const list = [...cm.values()].sort(cmp);
   for (const c of list){ c.tlList = [...c.tl.values()].sort(cmp); for (const g of c.tlList) g.people.sort(cmp); }
@@ -1497,8 +1503,9 @@ function fillSelect(id, entries, allText){
   const s = $(id), keep = new Set(msVals(id));
   s.innerHTML = '<option value="">' + allText + '</option>' + entries.map(([v, label]) => '<option value="' + esc(v) + '"' + (keep.has(v) ? " selected" : "") + '>' + esc(label) + '</option>').join("");
 }
-const parts = m => m.own ? ["o"] : OPEN.has(m.k) ? ["t", "o", "x"] : ["t"];
-const PART_T = {t: "Total", o: "Own leads", x: "Other leads"};
+const allParts = m => m.own ? ["o"] : m.app ? ["t", "o", "x", "a"] : ["t", "o", "x"];
+const parts = m => m.own ? ["o"] : OPEN.has(m.k) ? allParts(m) : ["t"];
+const PART_T = {t: "Total", o: "Own leads", x: "Other leads", a: "In-App (SIM)"};
 let LREG = [];                                   // rows whose Inbound missed / Echo replies can be opened: their counselors' UIDs
 function cells(a, uids, label){
   let ix = -1;
@@ -1521,7 +1528,7 @@ function render(){
   if (VIEWD.list.length === 1) openC.add(VIEWD.list[0].name);
   const arrow = k => SORT.k === k ? (SORT.dir < 0 ? " ▼" : " ▲") : "";
   let h = '<thead><tr class="grp"><th class="cn srt" rowspan="2" data-sort="name" title="Sort by name">Team / Team leader / Counselor' + arrow("name") + '</th>' +
-    MET.map(m => '<th class="gs mh' + (m.own ? "" : " tog") + '" colspan="' + parts(m).length + '" title="' + esc(m.tip) + (m.own ? "" : " · click to " + (OPEN.has(m.k) ? "hide" : "show") + " Own / Other leads") + '"' + (m.own ? "" : ' data-tog="' + m.k + '"') + '>' + m.t + (m.own ? '<small>own leads</small>' : ' <span class="chev">' + (OPEN.has(m.k) ? "▾" : "▸") + '</span>') + '</th>').join("") +
+    MET.map(m => '<th class="gs mh' + (m.own ? "" : " tog") + '" colspan="' + parts(m).length + '" title="' + esc(m.tip) + (m.own ? "" : " · click to " + (OPEN.has(m.k) ? "hide" : "show") + " Own / Other leads" + (m.app ? " / In-App (SIM)" : "")) + '"' + (m.own ? "" : ' data-tog="' + m.k + '"') + '>' + m.t + (m.own ? '<small>own leads</small>' : ' <span class="chev">' + (OPEN.has(m.k) ? "▾" : "▸") + '</span>') + '</th>').join("") +
     '</tr><tr class="sub">' + MET.map(m => parts(m).map(p => { const k = p === "t" || m.own ? (m.own ? m.k + "_o" : m.k) : m.k + "_" + p;
       return '<th class="srt' + (p === parts(m)[0] ? " gs" : "") + '" data-sort="' + (m.own ? m.k + "_o" : p === "t" ? m.k : m.k + "_" + p) + '" title="Sort by this column">' + (m.own ? "Own" : PART_T[p]) + arrow(m.own ? m.k + "_o" : p === "t" ? m.k : m.k + "_" + p) + '</th>'; }).join("")).join("") + '</tr></thead><tbody>';
   const ncol = 1 + MET.reduce((s, m) => s + parts(m).length, 0);
@@ -1632,10 +1639,10 @@ $("pdXls").addEventListener("click", async () => {
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
     const H1 = ["Team / Team leader / Counselor"], H2 = [""];
-    for (const m of MET){ const ps = m.own ? ["o"] : ["t", "o", "x"]; ps.forEach((p, i) => { H1.push(i ? "" : m.t + (m.time ? " (h:mm)" : "")); H2.push(m.own ? "Own leads" : PART_T[p]); }); }
-    const body = rowsFlat().map(r => [r.label].concat(...MET.map(m => (m.own ? ["o"] : ["t", "o", "x"]).map(p => { const v = mv(r.a, m, p); return m.time ? hm(v) : v; }))));
+    for (const m of MET){ const ps = allParts(m); ps.forEach((p, i) => { H1.push(i ? "" : m.t + (m.time ? " (h:mm)" : "")); H2.push(m.own ? "Own leads" : PART_T[p]); }); }
+    const body = rowsFlat().map(r => [r.label].concat(...MET.map(m => allParts(m).map(p => { const v = mv(r.a, m, p); return m.time ? hm(v) : v; }))));
     const ws = XLSX.utils.aoa_to_sheet([["Productivity: " + VIEWD.head + " (Meritto activity log; own = the lead's current owner)"], [], H1, H2].concat(body));
-    const merges = []; let c = 1; for (const m of MET){ const n = m.own ? 1 : 3; if (n > 1) merges.push({s: {r: 2, c}, e: {r: 2, c: c + n - 1}}); c += n; }
+    const merges = []; let c = 1; for (const m of MET){ const n = allParts(m).length; if (n > 1) merges.push({s: {r: 2, c}, e: {r: 2, c: c + n - 1}}); c += n; }
     ws["!merges"] = merges; ws["!cols"] = [{wch: 44}].concat(H2.slice(1).map(() => ({wch: 11})));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Productivity"); XLSX.writeFile(wb, "Productivity " + VIEWD.head + ".xlsx");
   }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
