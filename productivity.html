@@ -1133,7 +1133,7 @@ table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:lef
   <section class="panel cvpanel" aria-labelledby="pdTitle">
     <div class="cvhead">
       <h2 class="section-title" id="pdTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-people"/></svg>Productivity by team</h2>
-      <span class="cvctl"><button type="button" class="csvbtn" id="pdPdf">⬇ PDF</button><button type="button" class="csvbtn" id="pdXls">⬇ Excel</button></span>
+      <span class="cvctl"><button type="button" class="csvbtn" id="pdPdfM" title="Narrow pages, one card per person: easy to read on a phone / WhatsApp">⬇ PDF (phone)</button><button type="button" class="csvbtn" id="pdPdf" title="One wide table, for a computer or printing">⬇ PDF (table)</button><button type="button" class="csvbtn" id="pdXls">⬇ Excel</button></span>
     </div>
     <p class="cstitle" id="pdHead"></p>
     <p class="pdsync" id="pdSync"></p>
@@ -1513,7 +1513,7 @@ function cells(a, uids, label){
   return MET.map(m => parts(m).map(p => { const v = mv(a, m, p);
     let inner = show(m, v);
     if (m.app && p === "t" && v > 0){ const ap = a[m.k + "_a"] || 0;
-      inner += '<span class="spl">Ameyo ' + show(m, v - ap) + ' · In-App ' + show(m, ap) + '</span>'; }
+      inner += '<span class="spl">Ameyo ' + show(m, v - ap) + '</span><span class="spl">In-App ' + show(m, ap) + '</span>'; }
     if (m.own && v > 0 && uids && uids.length){ if (ix < 0){ ix = LREG.length; LREG.push({uids, label}); }
       inner = '<button type="button" class="lk" data-lk="' + ix + '|' + m.k + '" title="See these leads">' + inner + '</button>'; }
     return '<td class="pm' + (p === "t" || m.own ? "" : " sub") + (p === parts(m)[0] ? " gs" : "") + '">' + inner + '</td>'; }).join("")).join("");
@@ -1675,6 +1675,46 @@ $("pdPdf").addEventListener("click", async () => {
         else if (r.kind === "t"){ x.cell.styles.fillColor = [241, 245, 249]; x.cell.styles.fontStyle = "bold"; }
         else if (r.kind === "g"){ x.cell.styles.fontStyle = "bold"; x.cell.styles.fillColor = [226, 232, 240]; } }});
     doc.save("Productivity " + VIEWD.head + ".pdf");
+  }catch(e){ alert("Couldn't make the PDF: " + e.message); }
+  finally{ btn.disabled = false; btn.textContent = was; }
+});
+
+/* Phone PDF: narrow pages, one card per team / team leader / person, metrics listed down the card */
+$("pdPdfM").addEventListener("click", async () => {
+  if (!VIEWD || !VIEWD.T.n) return;
+  const btn = $("pdPdfM"), was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing…";
+  try{
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+    const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: [400, 760], orientation: "portrait"}), W0 = 400, M = 16;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.text("Productivity", M, 30);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.text(doc.splitTextToSize(VIEWD.head, W0 - 2 * M), M, 46);
+    doc.setFontSize(8.5); doc.setTextColor(100); doc.text("Calls = Ameyo + In-App (SIM). Own = the lead's current owner is the counselor.", M, 72); doc.setTextColor(0);
+    let y = 84;
+    const FILL = {c: [27, 42, 74], t: [51, 65, 85], p: [71, 85, 105], g: [15, 23, 42]};
+    for (const r of rowsFlat()){
+      const name = r.label.trim().replace(/^TL: /, "Team leader: ");
+      const body = MET.map(m => {
+        const v = mv(r.a, m, m.own ? "o" : "t"), ap = m.app ? (r.a[m.k + "_a"] || 0) : 0;
+        let val = show(m, v);
+        if (m.app && v > 0) val += "\nAmeyo " + show(m, v - ap) + "   In-App " + show(m, ap);
+        return [m.t + (m.own ? " (own leads)" : ""), val];
+      });
+      doc.autoTable({startY: y, margin: {left: M, right: M}, pageBreak: "avoid", rowPageBreak: "avoid", theme: "grid",
+        head: [[{content: name, colSpan: 2}]], body,
+        styles: {fontSize: 10.5, textColor: 20, lineColor: 205, lineWidth: 0.5, cellPadding: {top: 4, bottom: 4, left: 6, right: 6}, valign: "middle"},
+        headStyles: {fillColor: FILL[r.kind] || FILL.p, textColor: 255, fontStyle: "bold", fontSize: 11.5, halign: "left"},
+        columnStyles: {0: {cellWidth: 150, textColor: 80}, 1: {halign: "right", fontStyle: "bold"}},
+        didParseCell: x => { if (x.section === "body" && x.column.index === 1 && String(x.cell.raw).includes("\n")) x.cell.styles.fontSize = 10; },
+        didDrawCell: x => { if (x.section === "body" && x.column.index === 1 && String(x.cell.raw).includes("\n")){ /* make the Ameyo / In-App line lighter and smaller */
+          const t = String(x.cell.raw).split("\n"); doc.setFillColor(...(x.row.index % 2 ? [255, 255, 255] : [255, 255, 255]));
+          doc.rect(x.cell.x + 0.6, x.cell.y + 0.6, x.cell.width - 1.2, x.cell.height - 1.2, "F");
+          doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(20); doc.text(t[0], x.cell.x + x.cell.width - 6, x.cell.y + 13, {align: "right"});
+          doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(110); doc.text(t[1], x.cell.x + x.cell.width - 6, x.cell.y + x.cell.height - 6, {align: "right"});
+          doc.setTextColor(20); } }});
+      y = doc.lastAutoTable.finalY + 12;
+    }
+    doc.save("Productivity (phone) " + VIEWD.head + ".pdf");
   }catch(e){ alert("Couldn't make the PDF: " + e.message); }
   finally{ btn.disabled = false; btn.textContent = was; }
 });
