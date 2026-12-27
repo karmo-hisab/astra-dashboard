@@ -1409,7 +1409,7 @@ const FU_ST = {done: "Follow Up Done", nreq: "Follow Up Not Required", pend: "Fo
                nr: "Non Responsive Lead", proc: "Follow Up In Progress", due: "Audit In Progress", before: "Before activity data", un: "Unassigned"};
 const FU_CLS = {"Follow Up Done": "ok", "Follow Up Not Required": "ok", "Follow Up Pending": "bad", "Incomplete Follow Up": "bad",
                 "Non Responsive Lead": "wait", "Follow Up In Progress": "ok", "Audit In Progress": "neutral", "Before activity data": "neutral", "Unassigned": "neutral"};
-const FU_ORDER = ["done", "nreq", "proc", "pend", "inc", "nr", "due", "before"];   // due = Audit In Progress (not judged yet)
+const FU_ORDER = ["done", "nreq", "pend", "inc", "due", "before"];   // SOP of 28 Dec 2026: no Non Responsive / In Progress any more;   // due = Audit In Progress (not judged yet)
 const NREQ_RE = /not\s*interested|not\s*a\s*lead|non[\s-]*admission/i;      // lead stages: follow-up not required
 const istDay = ms => Math.floor((ms + 19800000) / 864e5);                  // day number in India time
 /* Follow-up SOP status of one lead (rules editable in the "How the follow-up status is decided" panel / QA rules).
@@ -1420,7 +1420,7 @@ const istDay = ms => Math.floor((ms + 19800000) / 864e5);                  // da
 function fuR(){ const R = FU.rules || {}, n = (v, d) => (typeof v === "number" ? v : d);
   return {W1: n(R.fuWin1, 0), REP: n(R.fuRepeat, 3), NRC: n(R.nrChecks, 2), PRE: n(R.preDays, 1), WAM: n(R.waMin, 5), RCM: n(R.recallMin, 30)}; }
 function sopOf(x, r, F, un){
-  const {W1, REP, NRC, PRE} = fuR();
+  const {W1, REP, PRE} = fuR();
   const o = {sop: "", prev: "", checks: 0, connEver: false, firstc: 0, lastany: 0};
   if (!FU.on) return o;
   if (un){ o.sop = FU_ST.un; return o; }
@@ -1438,32 +1438,21 @@ function sopOf(x, r, F, un){
   if (paid !== null){ o.sop = FU_ST.done; return o; }                 // application paid (Payment approved): always Follow Up Done
   if (NREQ_RE.test(x.stage + " " + x.sub) && o.connEver){ o.sop = FU_ST.nreq; return o; }
   if (W1 < cov){ o.sop = FU_ST.before; return o; }
-  // Each check gets its own result; the LATEST finished check is the status, the one before it is shown in small text.
-  const res = [];
-  let conn = false, callEver = false, k = 0, noAns = 0;                // noAns: later checks in a row with calls, none answered
-  for (let st = -PRE, en = W1; ; st = en + 1, en += REP, k++){
-    const f = k === 0 ? or(-PRE, W1) : or(st, en);
-    if (en >= L){                                                     // this check is still running
-      if (!res.length) o.sop = (f & 2) || (k === 0 && seq) ? FU_ST.done : FU_ST.due;   // check 1 running: Audit In Progress
-      break;
-    }
-    if (f & 2) conn = true;
-    let r1;
-    if (k === 0) r1 = (f & 2) || seq ? FU_ST.done : !f ? FU_ST.pend : FU_ST.inc;
-    else if (st < cov) continue;
-    else r1 = (f & 1) ? FU_ST.done : (f & 4) ? (callEver ? FU_ST.proc : FU_ST.inc) : FU_ST.pend;
-    if (f & 1) callEver = true;
-    noAns = k > 0 && (f & 1) && !(f & 2) ? noAns + 1 : 0;
-    // Non Responsive: never connected, and the calls in check NRC (check 2) were not answered either. Final.
-    let fin = false;
-    if (k + 1 >= NRC && !conn && (f & 1)){ r1 = FU_ST.nr; fin = true; }
-    // Stopped answering: answered before, but the calls in the last NRC later checks in a row were not answered.
-    // Not final: a later check with an answered call shows Follow Up Done again.
-    else if (conn && noAns >= NRC) r1 = FU_ST.nr;
-    res.push(r1); o.checks = res.length;
-    if (fin || (paid !== null && paid <= en)) break;                 // final: Non Responsive (never answered) / applied
+  // SOP (28 Dec 2026): only two checks.
+  //  Check 1 (unchanged): connected call or the full attempt = Done; something but not enough = Incomplete; nothing = Pending.
+  //  Check 2 (the next REP days): any call, note or WhatsApp = Done, nothing = Pending. No check 3 or later.
+  //  Check 2 Pending, and later a call, note or WhatsApp by the owner = Done (final, no more checks).
+  const res = [], s2 = W1 + 1, e2 = W1 + REP;
+  const f1 = or(-PRE, W1);
+  if (W1 >= L){ o.sop = (f1 & 2) || seq ? FU_ST.done : FU_ST.due; return o; }      // check 1 still running
+  res.push((f1 & 2) || seq ? FU_ST.done : !f1 ? FU_ST.pend : FU_ST.inc);
+  if (e2 < L && s2 >= cov){
+    let r2 = (or(s2, e2) & 7) ? FU_ST.done : FU_ST.pend;
+    if (r2 === FU_ST.pend && (or(e2 + 1, L) & 7)){ r2 = FU_ST.done; o.late = true; }   // followed up after check 2
+    res.push(r2);
   }
-  if (res.length){ o.sop = res[res.length - 1]; o.prev = res.length > 1 ? res[res.length - 2] : ""; }
+  o.checks = res.length;
+  if (res.length){ o.sop = res[res.length - 1]; o.prev = o.late ? "Check 2 Pending, followed up later" : res.length > 1 ? res[0] : ""; }
   return o;
 }
 function upTxt(){ if (!FU.upto) return ""; const d = new Date(FU.upto + "+05:30");
@@ -1473,7 +1462,7 @@ function syncTxt(){
   return FU.from ? d(FU.from) + " to " + (FU.upto ? upTxt() : d(FU.to)) : "";
 }
 function fuRulesHtml(){
-  const {W1, REP, NRC, PRE, WAM, RCM} = fuR();
+  const {W1, REP, PRE, WAM, RCM} = fuR();
   const tag = k => '<span class="tagx ' + FU_CLS[FU_ST[k]] + '">' + FU_ST[k] + '</span>';
   const dl = n => n === 1 ? "1 day" : n + " days";
   const c1 = (PRE ? (PRE === 1 ? "the day before assignment" : dl(PRE) + " before assignment") + " and " : "") + "the assignment day" + (W1 ? " + the next " + dl(W1) : "");
@@ -1485,31 +1474,26 @@ function fuRulesHtml(){
         '<li>Every lead is checked from the <b>day it was assigned</b> to a counselor.</li>' +
         '<li>Only the calls, notes and WhatsApps of the <b>counselor who owns the lead</b> count.</li>' +
         '<li><b>Check 1</b> = the assignment day' + (PRE ? ' and the day before it (sometimes the counselor calls first and the lead is assigned later)' : '') + (W1 ? ' + the next ' + dl(W1) : '') + '. Its result shows the <b>next morning</b>.</li>' +
-        '<li>After that, a <b>new check every ' + dl(REP) + '</b>, until the student applies (Payment approved), or the lead is Non Responsive / Not Required.</li></ul>' +
+        '<li><b>Check 2</b> = the next ' + dl(REP) + '. A call, a note or a WhatsApp in these days is enough.</li>' +
+        '<li><b>There is no check 3.</b> If check 2 is Pending, the lead becomes <b>Follow Up Done</b> as soon as the counselor calls, writes a note or sends a WhatsApp after that. Then no more checks.</li></ul>' +
         '<b>Example:</b> lead assigned on <b>11 Dec</b> → Check 1 covers ' + (PRE || W1 ? fr(-PRE, W1) : c1s) + ' (result on ' + r1 + ') → Check 2 covers ' + fr(W1 + 1, W1 + REP) +
-        ' (result on ' + f(W1 + REP + 1) + ') → Check 3 covers ' + fr(W1 + REP + 1, W1 + 2 * REP) + ' → and so on.</div>'; })() +
+        ' (result on ' + f(W1 + REP + 1) + '). If check 2 is Pending and the counselor sends a WhatsApp on ' + f(W1 + REP + 3) + ' → Done from then on.</div>'; })() +
     '<p class="frl"><b>Full attempt</b> = a <b>not-connected call</b> in check 1 + a <b>WhatsApp or note within ' + WAM + ' min</b> + a <b>second call at least ' + RCM + ' min and at most 24 hours</b> after the first call (the second call can be the next day). Until that second call is made, check 1 shows Incomplete.</p>' +
     '<table>' +
-    '<tr><td>' + tag("done") + '</td><td><b>Check 1:</b> a <b>connected call</b> (outgoing or incoming), <b>or</b> the <b>full attempt</b>. <b>Later checks:</b> at least one call, connected or not. <b>Any lead whose application is paid (Payment approved) is Follow Up Done</b>, whatever the checks show.' +
+    '<tr><td>' + tag("done") + '</td><td><b>Check 1:</b> a <b>connected call</b> (outgoing or incoming), <b>or</b> the <b>full attempt</b>. <b>Check 2:</b> at least one <b>call (connected or not), note or WhatsApp</b>. <b>After a Pending check 2:</b> any call, note or WhatsApp later on. <b>Any lead whose application is paid (Payment approved) is Follow Up Done</b>, whatever the checks show.' +
       '<br><small>Example: assigned Monday. Call Monday 11:00 not connected, WhatsApp 11:03, second call 11:30 (30 min after the first) → Done. A second call at 11:20 is too soon.<br>Assigned Monday 8:23 pm: call 7:43 pm not connected, note 7:45 pm, second call Tuesday 3:37 pm (within 24 hours of the first) → Done.</small></td></tr>' +
-    '<tr><td>' + tag("inc") + '</td><td>Check 1 had <b>something, but not enough</b>: only notes / WhatsApp, or not-connected call(s) <b>without the full attempt</b>, e.g. one call + WhatsApp but no second call within 24 hours, no WhatsApp / note within 5 min, or the second call less than 30 min after the first.' +
+    '<tr><td>' + tag("inc") + '</td><td>Check 1 only. Check 1 had <b>something, but not enough</b>: only notes / WhatsApp, or not-connected call(s) <b>without the full attempt</b>, e.g. one call + WhatsApp but no second call within 24 hours, no WhatsApp / note within 5 min, or the second call less than 30 min after the first.' +
       '<br><small>Example: one not-connected call + WhatsApp on Monday 11:00, no second call by Tuesday 11:00 → Incomplete. (Until the 24 hours are over it can still become Done.)</small></td></tr>' +
     '<tr><td>' + tag("pend") + '</td><td><b>Nothing</b> in a check: no call, no note, no WhatsApp.' +
-      '<br><small>Example: assigned Monday, nothing by Monday night → Pending on Tuesday. Or Done in check 1, then nothing on day ' + s2 + '–' + e2 + ' → Pending.</small></td></tr>' +
-    '<tr><td>' + tag("nr") + '</td><td>Calls were made in <b>check ' + NRC + '</b> (day ' + s2 + '–' + e2 + '), and <b>no call was ever answered</b> from the day before assignment until the end of that check. It does not matter what happened in check 1. Final: no more checks.' +
-      '<br><small>Example: assigned Monday; calls on Tuesday and Wednesday not answered, no call answered at any time up to Thursday night → Non Responsive from Friday morning.</small>' +
-      '<br><b>Also Non Responsive (stopped answering):</b> the student <b>answered earlier</b>, but in the <b>last ' + NRC + ' checks in a row</b> (after check 1) the counselor called and <b>no call was answered</b>. This one is not final: if a call is answered in a later check, it becomes Follow Up Done again. A check with no call at all is Pending (the counselor did not try), not Non Responsive.' +
-      '<br><small>Example: assigned 14 Dec, call answered on 14 Dec; calls on 16 Dec (check 2) and 19 Dec (check 3) not answered → Non Responsive from 21 Dec morning.</small></td></tr>' +
+      '<br><small>Example: assigned Monday, nothing by Monday night → Pending on Tuesday. Or Done in check 1, then nothing on day ' + s2 + '–' + e2 + ' (check 2) → Pending, until the counselor calls, writes a note or sends a WhatsApp; then Done.</small></td></tr>' +
     '<tr><td>' + tag("nreq") + '</td><td>Lead stage (or sub stage) is <b>Not Interested</b>, <b>Not a Lead</b> or <b>Non Admission Query</b>, <b>and</b> there was at least <b>one connected call</b>. Final: no more checks. Without a connected call, the normal rules apply.</td></tr>' +
-    '<tr><td>' + tag("proc") + '</td><td>In a later check there were <b>notes or WhatsApp but no call</b>, and an earlier check had a call (a call is not needed in every check).' +
-      '<br><small>Example: connected call Monday, WhatsApp on Wednesday, no call → Follow Up In Progress.</small></td></tr>' +
     '<tr><td>' + tag("due") + '</td><td><b>Not judged yet:</b> the lead was assigned today (check 1 still running), or the call log is not loaded up to the end of the check yet.</td></tr>' +
     '<tr><td>' + tag("before") + '</td><td>Check 1 is before ' + esc(FU.from || "the start of the call log") + ', when the synced Meritto call log starts.</td></tr></table>' +
-    '<p class="frl"><b>Each check gets its own result. The status (and the filter) is the result of the <b>latest finished check</b>; the check before it is shown in small text (“Previous check: …”).</b> So a counselor who missed check 1 but followed the SOP in check 2 shows Follow Up Done, with “Previous check: Incomplete” below.</p>' +
-    '<p class="frl">This is the follow-up status, not Meritto’s lead stage (the Lead stage column). If more than one applies: Not Required, Pending, Incomplete, Non Responsive, Follow Up In Progress, Done.</p>' +
+    '<p class="frl"><b>The status (and the filter) is the result of the latest finished check</b>; check 1 is shown in small text (“Previous check: …”). So a counselor who missed check 1 but followed up in check 2 shows Follow Up Done, with “Previous check: Incomplete” below. A lead that was Pending in check 2 and followed up later shows Done with “Previous check: Check 2 Pending, followed up later”.</p>' +
+    '<p class="frl">This is the follow-up status, not Meritto’s lead stage (the Lead stage column). Non Responsive and Follow Up In Progress are no longer used (SOP of 28 Dec 2026).</p>' +
     (!FU_EDIT ? '' : '<div class="fuedit" id="fuEdit"><b>Change the days and minutes</b> <small>(admins; applies to all leads, past ones too, within a few minutes)</small>' +
-    '<div class="fuform">' + [["preDays", "Days before assignment counted", PRE], ["fuWin1", "Check 1: extra days after the assignment day", W1], ["fuRepeat", "Later checks every … days", REP],
-      ["nrChecks", "Non Responsive: decided at check … if never answered; or after … checks in a row with unanswered calls", NRC], ["waMin", "WhatsApp / note within … min of a not-connected call", WAM], ["recallMin", "Second call at least … min later", RCM]]
+    '<div class="fuform">' + [["preDays", "Days before assignment counted", PRE], ["fuWin1", "Check 1: extra days after the assignment day", W1], ["fuRepeat", "Check 2: number of days", REP],
+["waMin", "WhatsApp / note within … min of a not-connected call", WAM], ["recallMin", "Second call at least … min later", RCM]]
       .map(([k, t, v]) => '<label>' + t + '<input type="number" min="0" step="1" name="' + k + '" value="' + v + '"></label>').join("") +
     '</div><button type="button" class="csvbtn" id="fuSave">Save</button> <span id="fuMsg" class="fumsg"></span></div>');
 }
