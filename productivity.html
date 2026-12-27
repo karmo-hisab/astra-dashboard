@@ -978,6 +978,7 @@ table.pdt thead th.mh.tog{cursor:pointer;user-select:none}
 table.pdt thead th.mh .chev{font-size:11px;opacity:.85}
 table.pdt thead th.mh small{display:block;font-weight:500;opacity:.8;text-transform:none;letter-spacing:0}
 table.pdt td.pm.sub{color:var(--muted);font-size:12.5px}
+table.pdt td.pm .spl{display:block;font-size:10.5px;line-height:1.25;color:var(--faint);font-weight:400;white-space:nowrap;margin-top:1px}
 table.pdt thead tr.sub th{font-size:10.5px}
 .stats.pd7{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))!important}
 .pdhelp{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--card,transparent)}
@@ -1503,7 +1504,7 @@ function fillSelect(id, entries, allText){
   const s = $(id), keep = new Set(msVals(id));
   s.innerHTML = '<option value="">' + allText + '</option>' + entries.map(([v, label]) => '<option value="' + esc(v) + '"' + (keep.has(v) ? " selected" : "") + '>' + esc(label) + '</option>').join("");
 }
-const allParts = m => m.own ? ["o"] : m.app ? ["t", "o", "x", "a"] : ["t", "o", "x"];
+const allParts = m => m.own ? ["o"] : ["t", "o", "x"];
 const parts = m => m.own ? ["o"] : OPEN.has(m.k) ? allParts(m) : ["t"];
 const PART_T = {t: "Total", o: "Own leads", x: "Other leads", a: "In-App (SIM)"};
 let LREG = [];                                   // rows whose Inbound missed / Echo replies can be opened: their counselors' UIDs
@@ -1511,6 +1512,8 @@ function cells(a, uids, label){
   let ix = -1;
   return MET.map(m => parts(m).map(p => { const v = mv(a, m, p);
     let inner = show(m, v);
+    if (m.app && p === "t" && v > 0){ const ap = a[m.k + "_a"] || 0;
+      inner += '<span class="spl">Ameyo ' + show(m, v - ap) + ' · In-App ' + show(m, ap) + '</span>'; }
     if (m.own && v > 0 && uids && uids.length){ if (ix < 0){ ix = LREG.length; LREG.push({uids, label}); }
       inner = '<button type="button" class="lk" data-lk="' + ix + '|' + m.k + '" title="See these leads">' + inner + '</button>'; }
     return '<td class="pm' + (p === "t" || m.own ? "" : " sub") + (p === parts(m)[0] ? " gs" : "") + '">' + inner + '</td>'; }).join("")).join("");
@@ -1528,7 +1531,7 @@ function render(){
   if (VIEWD.list.length === 1) openC.add(VIEWD.list[0].name);
   const arrow = k => SORT.k === k ? (SORT.dir < 0 ? " ▼" : " ▲") : "";
   let h = '<thead><tr class="grp"><th class="cn srt" rowspan="2" data-sort="name" title="Sort by name">Team / Team leader / Counselor' + arrow("name") + '</th>' +
-    MET.map(m => '<th class="gs mh' + (m.own ? "" : " tog") + '" colspan="' + parts(m).length + '" title="' + esc(m.tip) + (m.own ? "" : " · click to " + (OPEN.has(m.k) ? "hide" : "show") + " Own / Other leads" + (m.app ? " / In-App (SIM)" : "")) + '"' + (m.own ? "" : ' data-tog="' + m.k + '"') + '>' + m.t + (m.own ? '<small>own leads</small>' : ' <span class="chev">' + (OPEN.has(m.k) ? "▾" : "▸") + '</span>') + '</th>').join("") +
+    MET.map(m => '<th class="gs mh' + (m.own ? "" : " tog") + '" colspan="' + parts(m).length + '" title="' + esc(m.tip) + (m.own ? "" : " · click to " + (OPEN.has(m.k) ? "hide" : "show") + " Own / Other leads" + (m.app ? " (Ameyo / Meritto calls; the Total shows Ameyo and In-App)" : "")) + '"' + (m.own ? "" : ' data-tog="' + m.k + '"') + '>' + m.t + (m.own ? '<small>own leads</small>' : ' <span class="chev">' + (OPEN.has(m.k) ? "▾" : "▸") + '</span>') + '</th>').join("") +
     '</tr><tr class="sub">' + MET.map(m => parts(m).map(p => { const k = p === "t" || m.own ? (m.own ? m.k + "_o" : m.k) : m.k + "_" + p;
       return '<th class="srt' + (p === parts(m)[0] ? " gs" : "") + '" data-sort="' + (m.own ? m.k + "_o" : p === "t" ? m.k : m.k + "_" + p) + '" title="Sort by this column">' + (m.own ? "Own" : PART_T[p]) + arrow(m.own ? m.k + "_o" : p === "t" ? m.k : m.k + "_" + p) + '</th>'; }).join("")).join("") + '</tr></thead><tbody>';
   const ncol = 1 + MET.reduce((s, m) => s + parts(m).length, 0);
@@ -1639,10 +1642,13 @@ $("pdXls").addEventListener("click", async () => {
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
     const H1 = ["Team / Team leader / Counselor"], H2 = [""];
-    for (const m of MET){ const ps = allParts(m); ps.forEach((p, i) => { H1.push(i ? "" : m.t + (m.time ? " (h:mm)" : "")); H2.push(m.own ? "Own leads" : PART_T[p]); }); }
-    const body = rowsFlat().map(r => [r.label].concat(...MET.map(m => allParts(m).map(p => { const v = mv(r.a, m, p); return m.time ? hm(v) : v; }))));
+    const xParts = m => m.own ? ["o"] : m.app ? ["t", "am", "a", "o", "x"] : ["t", "o", "x"];
+    const xv = (a, m, p) => p === "am" ? a[m.k] - (a[m.k + "_a"] || 0) : mv(a, m, p);
+    const XT = Object.assign({am: "Ameyo"}, PART_T);
+    for (const m of MET){ const ps = xParts(m); ps.forEach((p, i) => { H1.push(i ? "" : m.t + (m.time ? " (h:mm)" : "")); H2.push(m.own ? "Own leads" : XT[p]); }); }
+    const body = rowsFlat().map(r => [r.label].concat(...MET.map(m => xParts(m).map(p => { const v = xv(r.a, m, p); return m.time ? hm(v) : v; }))));
     const ws = XLSX.utils.aoa_to_sheet([["Productivity: " + VIEWD.head + " (Meritto activity log; own = the lead's current owner)"], [], H1, H2].concat(body));
-    const merges = []; let c = 1; for (const m of MET){ const n = allParts(m).length; if (n > 1) merges.push({s: {r: 2, c}, e: {r: 2, c: c + n - 1}}); c += n; }
+    const merges = []; let c = 1; for (const m of MET){ const n = m.own ? 1 : m.app ? 5 : 3; if (n > 1) merges.push({s: {r: 2, c}, e: {r: 2, c: c + n - 1}}); c += n; }
     ws["!merges"] = merges; ws["!cols"] = [{wch: 44}].concat(H2.slice(1).map(() => ({wch: 11})));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Productivity"); XLSX.writeFile(wb, "Productivity " + VIEWD.head + ".xlsx");
   }catch(e){ alert("Couldn't make the Excel file: " + e.message); }
@@ -1659,7 +1665,8 @@ $("pdPdf").addEventListener("click", async () => {
     const grp = [{content: "", styles: {fillColor: [27, 42, 74]}}].concat(MET.map(m => ({content: m.t, colSpan: parts(m).length})));
     const sub = ["Team / Team leader / Counselor"].concat(...MET.map(m => parts(m).map(p => m.own ? "Own" : PART_T[p])));
     const R = rowsFlat();
-    doc.autoTable({startY: 46, head: [grp, sub], body: R.map(r => [r.label].concat(...MET.map(m => parts(m).map(p => show(m, mv(r.a, m, p)))))), theme: "grid", margin: {left: 20, right: 20},
+    doc.autoTable({startY: 46, head: [grp, sub], body: R.map(r => [r.label].concat(...MET.map(m => parts(m).map(p => { const v = mv(r.a, m, p), ap = r.a[m.k + "_a"] || 0;
+      return m.app && p === "t" && v > 0 && ap ? show(m, v) + "\nA " + show(m, v - ap) + " · App " + show(m, ap) : show(m, v); })))), theme: "grid", margin: {left: 20, right: 20},
       styles: {fontSize: 7, textColor: 0, lineColor: 160, lineWidth: 0.35, halign: "center", valign: "middle", cellPadding: 2.4},
       columnStyles: {0: {halign: "left", cellWidth: 170}},
       headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold", fontSize: 7, halign: "center"},
