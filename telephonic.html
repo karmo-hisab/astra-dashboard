@@ -1538,7 +1538,11 @@ async function makeReportPdf(img){
     // One page: A4 landscape with the largest font that fits; if even small type won't fit, one taller page
     const A4H = 595.28;
     let out = null;
-    if (img){ const t = build(11, 6000); out = build(11, Math.ceil(t.end + 20)).doc; }   // image: bigger type, one tall page
+    if (img){                                                // image: bigger type, one tall page (grown until the table fits on it)
+      const t = build(11, 6000); let h = Math.ceil(t.end + 30), o = build(11, h);
+      while (o.doc.getNumberOfPages() > 1 && h < 6000){ h += 60; o = build(11, h); }
+      out = o.doc;
+    }
     else for (const fs of [9, 8.5, 8, 7.5, 7, 6.5]){
       const t = build(fs, 4000);
       if (t.end + 14 <= A4H){ out = build(fs, A4H).doc; break; }
