@@ -955,7 +955,7 @@ table.lft tbody tr:not(.grp):not(.tot):hover th,table.lft tbody tr:not(.grp):not
   <div class="cvtop tlbar">
     <label class="f inline">Application type<select id="tlCh"><option value="all">Online + Offline</option><option value="Online">Online (A / C)</option><option value="Offline">Offline (N)</option></select></label>
     <label class="f inline">Programmes<select id="tlProg"><option value="nonphd">Excluding Ph.D.</option><option value="all">Including Ph.D.</option></select></label>
-    <span class="cvright"><button type="button" class="csvbtn" id="pdfBtn" title="Download the report shown as a PDF file">⬇ Download PDF</button> <button type="button" class="csvbtn" id="csvBtn" title="Download the month and date table as a CSV file">⬇ Download CSV</button></span>
+    <span class="cvright"><button type="button" class="csvbtn" id="imgBtn" title="Download the report shown as one picture (PNG), ready to send on WhatsApp">⬇ Image</button> <button type="button" class="csvbtn" id="pdfBtn" title="Download the report shown as a PDF file">⬇ Download PDF</button> <button type="button" class="csvbtn" id="csvBtn" title="Download the month and date table as a CSV file">⬇ Download CSV</button></span>
   </div>
   <p class="tip lfrange" id="tlRange"></p>
 
@@ -1467,10 +1467,7 @@ $("csvBtn").addEventListener("click", () => {
 
 /* ---------- PDF: the report shown (opened months with their dates), landscape ---------- */
 function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); }); }
-$("pdfBtn").addEventListener("click", async () => {
-  if (!TL) return;
-  const btn = $("pdfBtn"), was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing PDF…";
-  try{
+async function makeReportPdf(onePage){
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
     const R = compute(), {jsPDF} = window.jspdf;
@@ -1546,8 +1543,31 @@ $("pdfBtn").addEventListener("click", async () => {
       if (t.end + 14 <= A4H){ out = build(fs, A4H).doc; break; }
     }
     if (!out){ const t = build(7, 4000); out = build(7, Math.ceil(t.end + 20)).doc; }
-    out.save("telephonic-report-upto-" + R.C.label.replace(" ", "-") + ".pdf");
-  }catch(e){ showNotice("err", "<b>Couldn't make the PDF.</b> " + esc(e.message)); }
+    return {doc: out, name: "telephonic-report-upto-" + R.C.label.replace(" ", "-")};
+}
+$("pdfBtn").addEventListener("click", async () => {
+  if (!TL) return;
+  const btn = $("pdfBtn"), was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing PDF…";
+  try{ const {doc, name} = await makeReportPdf(); doc.save(name + ".pdf"); }
+  catch(e){ showNotice("err", "<b>Couldn't make the PDF.</b> " + esc(e.message)); }
+  finally{ btn.disabled = false; btn.textContent = was; }
+});
+/* Image: the same one-page report drawn as a PNG (sharp, 2x), for WhatsApp */
+$("imgBtn").addEventListener("click", async () => {
+  if (!TL) return;
+  const btn = $("imgBtn"), was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing image…";
+  try{
+    const {doc, name} = await makeReportPdf();
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js");
+    const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    const pdf = await lib.getDocument({data: doc.output("arraybuffer")}).promise, page = await pdf.getPage(1);
+    const vp = page.getViewport({scale: 2.5}), cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height;
+    const ctx = cv.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+    await page.render({canvasContext: ctx, viewport: vp}).promise;
+    const blob = await new Promise(ok => cv.toBlob(ok, "image/png"));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name + ".png";
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+  }catch(e){ showNotice("err", "<b>Couldn't make the image.</b> " + esc(e.message)); }
   finally{ btn.disabled = false; btn.textContent = was; }
 });
 /* Coaches (helping hands of a coordinator): shown next to the coordinator's name */
