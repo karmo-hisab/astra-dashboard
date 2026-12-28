@@ -1443,7 +1443,8 @@ async function load(isBackground){
     showNotice("", ""); $("accessNote").innerHTML = ""; $("pdMain").hidden = false;
     render(); loadRemarks();
     setUpdated("Activity synced up to " + (j.upto || "–"), false);
-    $("pdSync").innerHTML = '<b>Synced up to:</b> ' + esc(j.upto || "–") + (j.appUpto ? ' · <b>SIM calls up to:</b> ' + esc(j.appUpto) : '');
+    $("pdSync").innerHTML = '<b>Calls & activities:</b> up to ' + esc(j.upto || "–") + (j.appUpto ? ' · <b>SIM calls:</b> up to ' + esc(j.appUpto) : '') +
+      (j.cbUpto ? ' · <b>Missed calls & Echo replies:</b> up to ' + esc(j.cbUpto) + ' (every hour)' : '');
   }catch(e){
     setUpdated("Not updated", false);
     if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
