@@ -1443,11 +1443,7 @@ async function load(isBackground){
     showNotice("", ""); $("accessNote").innerHTML = ""; $("pdMain").hidden = false;
     render(); loadRemarks();
     setUpdated("Activity synced up to " + (j.upto || "–"), false);
-    $("pdSync").innerHTML = '<b>Call log synced from Meritto (API):</b> ' + dLbl(j.first || FIRST_DAY) + ' → ' + esc(j.upto || "–") +
-      ' · next full read about ' + nextSync(j.sched) + (j.cbUpto ? ' · <b>calls, missed calls and Echo replies:</b> up to ' + esc(j.cbUpto) + ' (checked every hour, 8:45 am – 9:45 pm)' : '') +
-      (j.appUpto ? ' · <b>In-App (SIM) calls:</b> up to ' + esc(j.appUpto) + ' (read from Meritto every morning)' : '') +
-      (j.ameyoDays && j.ameyoDays.length ? ' · <b>Ameyo calls from the Ameyo call report</b> (Calls Handling upload) for ' + esc(j.ameyoDays.map(dLbl).join(", ")) + '; other days from Meritto' : ' · Ameyo calls from Meritto (no Ameyo call report uploaded for these dates)') +
-      ' · each day is read in full the next night, and its calls read once more the night after: <b>yesterday may still change; the day before is final</b>.';
+    $("pdSync").innerHTML = '<b>Synced up to:</b> ' + esc(j.upto || "–") + (j.appUpto ? ' · <b>SIM calls up to:</b> ' + esc(j.appUpto) : '');
   }catch(e){
     setUpdated("Not updated", false);
     if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
