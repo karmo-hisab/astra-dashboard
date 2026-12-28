@@ -1143,7 +1143,7 @@ table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:lef
   <section class="panel cvpanel" aria-labelledby="pdTitle">
     <div class="cvhead">
       <h2 class="section-title" id="pdTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-people"/></svg>Productivity by team</h2>
-      <span class="cvctl"><button type="button" class="csvbtn" id="pdPdfM" title="Narrow pages, one card per person: easy to read on a phone / WhatsApp">⬇ PDF (phone)</button><button type="button" class="csvbtn" id="pdPdf" title="One wide table, for a computer or printing">⬇ PDF (table)</button><button type="button" class="csvbtn" id="pdXls">⬇ Excel</button></span>
+      <span class="cvctl"><button type="button" class="csvbtn" id="pdPdfM" title="Team-wise table like the daily report: coordinator, coach, one row per member">⬇ PDF (team-wise)</button><button type="button" class="csvbtn" id="pdPdf" title="One wide table, for a computer or printing">⬇ PDF (table)</button><button type="button" class="csvbtn" id="pdXls">⬇ Excel</button></span>
     </div>
     <p class="cstitle" id="pdHead"></p>
     <p class="pdsync" id="pdSync"></p>
@@ -1763,37 +1763,55 @@ $("pdPdfM").addEventListener("click", async () => {
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
-    const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: [400, 760], orientation: "portrait"}), W0 = 400, M = 16;
-    doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.text("Productivity", M, 30);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.text(doc.splitTextToSize(VIEWD.head, W0 - 2 * M), M, 46);
-    doc.setFontSize(8.5); doc.setTextColor(100); const note = doc.splitTextToSize("One card per member. Calls = Ameyo + In-App (SIM). Own = the lead's current owner is the counselor.", W0 - 2 * M);
-    doc.text(note, M, 72); doc.setTextColor(0);
-    let y = 76 + note.length * 11;
-    const FILL = {c: [27, 42, 74], t: [51, 65, 85], p: [71, 85, 105], g: [15, 23, 42]};
-    for (const r of rowsFlat().filter(x => x.kind === "p")){   // members only: no team / team leader / grand totals
-      const name = r.label.trim();
-      const body = MET.map(m => {
-        const v = mv(r.a, m, m.own ? "o" : "t"), ap = m.app ? (r.a[m.k + "_a"] || 0) : 0;
-        let val = show(m, v);
-        if (m.app && v > 0) val += "\nAmeyo " + show(m, v - ap) + "   In-App " + show(m, ap);
-        return [m.t + (m.own ? " (own leads)" : ""), val];
-      });
-      const rt = remText(r); if (rt) body.push([{content: "Remark: " + rt, colSpan: 2, styles: {fontStyle: "italic", textColor: 40, fillColor: [255, 251, 235]}}]);
-      doc.autoTable({startY: y, margin: {left: M, right: M}, pageBreak: "avoid", rowPageBreak: "avoid", theme: "grid",
-        head: [[{content: name, colSpan: 2}]], body,
-        styles: {fontSize: 10.5, textColor: 20, lineColor: 205, lineWidth: 0.5, cellPadding: {top: 4, bottom: 4, left: 6, right: 6}, valign: "middle"},
-        headStyles: {fillColor: FILL[r.kind] || FILL.p, textColor: 255, fontStyle: "bold", fontSize: 11.5, halign: "left"},
-        columnStyles: {0: {cellWidth: 150, textColor: 80}, 1: {halign: "right", fontStyle: "bold"}},
-        didParseCell: x => { if (x.section === "body" && x.column.index === 1 && String(x.cell.raw).includes("\n")) x.cell.styles.fontSize = 10; },
-        didDrawCell: x => { if (x.section === "body" && x.column.index === 1 && String(x.cell.raw).includes("\n")){ /* make the Ameyo / In-App line lighter and smaller */
-          const t = String(x.cell.raw).split("\n"); doc.setFillColor(...(x.row.index % 2 ? [255, 255, 255] : [255, 255, 255]));
-          doc.rect(x.cell.x + 0.6, x.cell.y + 0.6, x.cell.width - 1.2, x.cell.height - 1.2, "F");
-          doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(20); doc.text(t[0], x.cell.x + x.cell.width - 6, x.cell.y + 13, {align: "right"});
-          doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(110); doc.text(t[1], x.cell.x + x.cell.width - 6, x.cell.y + x.cell.height - 6, {align: "right"});
-          doc.setTextColor(20); } }});
+    /* Team-wise table, like the old daily report: title bar, coordinator (yellow), coach (light blue), one row per member */
+    const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4", orientation: "portrait"});
+    const W0 = doc.internal.pageSize.getWidth(), H0 = doc.internal.pageSize.getHeight(), M = 14, CW = W0 - 2 * M;
+    const navy = [31, 56, 100], yellow = [247, 199, 68], blue = [221, 235, 247];
+    const ck = s => String(s || "").toLowerCase().replace(/\bdr\.?\s*/g, "").replace(/[^a-z]/g, "");
+    const coachOf = {}; (PD.coaches || []).forEach(x => { const k = ck(x[0]); (coachOf[k] = coachOf[k] || []).push(x[1]); });
+    const SHORT = {eng: "Leads engaged", eng2: "Engaged two-way", out: "Outbound calls", inb: "Inbound received", con: "Connected calls", talk: "Talk time",
+                   notes: "Notes added", wa: "Echo sent", fu: "Follow-ups", reply: "Echo replies (own)", miss: "Inbound missed (own)"};
+    const head = [["Name"].concat(MET.map(m => SHORT[m.k] || m.t), ["Remarks"])];
+    const bar = (y, h, fill, text, bold, size, color) => { doc.setFillColor(...fill); doc.rect(M, y, CW, h, "F"); doc.setFont("helvetica", bold ? "bold" : "normal");
+      doc.setFontSize(size); doc.setTextColor(...(color || [20, 20, 20])); doc.text(text, W0 / 2, y + h / 2 + size * .35, {align: "center"}); doc.setTextColor(20); };
+    bar(M, 22, navy, "Productivity Report – " + VIEWD.head, true, 12, [255, 255, 255]);
+    doc.setFontSize(7); doc.setTextColor(90); doc.setFont("helvetica", "normal");
+    doc.text("Calls = Ameyo + In-App (SIM); the small line shows Ameyo (A) and SIM (S). Own = the lead's current owner is the counselor.", M, M + 31); doc.setTextColor(20);
+    let y = M + 40;
+    for (const c of VIEWD.list){
+      const rows = [], meta = [];
+      for (const g of c.tlList){
+        rows.push([{content: "Team leader: " + g.name, colSpan: MET.length + 2}]); meta.push({tl: 1});
+        for (const p of g.people){
+          const w = who(p.uid), role = [w.role || "Counselor", w.sim === true ? "SIM" : ""].filter(Boolean).join(" · ");
+          const rem = (() => { const x = remLatest(p.uid); return x ? x[2] : ""; })();
+          rows.push([p.name + "\n" + p.uid + " · " + role].concat(MET.map(m => {
+            const v = mv(p, m, m.own ? "o" : "t"), ap = m.app ? (p[m.k + "_a"] || 0) : 0;
+            return m.app && v > 0 ? show(m, v) + "\nA " + show(m, v - ap) + (m.time ? " S " : " · S ") + show(m, ap) : show(m, v);
+          }), [rem]));
+          meta.push({});
+        }
+      }
+      if (!rows.length) continue;
+      if (y > H0 - 120){ doc.addPage(); y = M; }
+      bar(y, 16, yellow, "Coordinator: " + c.name, true, 9.5); y += 16;
+      const co = coachOf[ck(c.name)];
+      if (co && co.length){ bar(y, 14, blue, "Coach: " + co.join(", "), false, 8.5); y += 14; }
+      doc.autoTable({startY: y, margin: {left: M, right: M, top: M}, theme: "grid", head, body: rows,
+        styles: {fontSize: 7, cellPadding: 2.5, halign: "center", valign: "middle", lineColor: [170, 178, 190], lineWidth: .4, textColor: 20, overflow: "linebreak"},
+        headStyles: {fillColor: navy, textColor: 255, fontStyle: "bold", fontSize: 6.8},
+        columnStyles: Object.assign({0: {halign: "left", cellWidth: 90}}, {[1 + MET.findIndex(m => m.k === "talk")]: {cellWidth: 54}}, {[MET.length + 1]: {halign: "left", cellWidth: 76, fontSize: 6.5}}),
+        didParseCell: d => { if (d.section !== "body") return; const mt = meta[d.row.index];
+          if (mt.tl){ d.cell.styles.fillColor = [236, 240, 246]; d.cell.styles.fontStyle = "bold"; d.cell.styles.halign = "left"; return; }
+          if (d.column.index === 0) d.cell.styles.fontStyle = "bold";
+          if (d.column.index <= MET.length && String(d.cell.raw).includes("\n")) d.cell.styles.valign = "top"; },
+        willDrawCell: d => { if (d.section === "body" && d.column.index <= MET.length && String(d.cell.raw).includes("\n") && !meta[d.row.index].tl){ d.cell._sub = d.cell.text.slice(1).join(" "); d.cell.text = [d.cell.text[0]]; } },
+        didDrawCell: d => { if (!d.cell._sub) return; doc.setFont("helvetica", "normal"); doc.setFontSize(5.6); doc.setTextColor(110);
+          const x = d.column.index === 0 ? d.cell.x + 2.5 : d.cell.x + d.cell.width / 2;
+          doc.text(d.cell._sub, x, d.cell.y + d.cell.height - 3, {align: d.column.index === 0 ? "left" : "center", maxWidth: d.cell.width - 4}); doc.setTextColor(20); }});
       y = doc.lastAutoTable.finalY + 12;
     }
-    doc.save("Productivity (phone) " + VIEWD.head + ".pdf");
+    doc.save("Productivity (team-wise) " + VIEWD.head + ".pdf");
   }catch(e){ alert("Couldn't make the PDF: " + e.message); }
   finally{ btn.disabled = false; btn.textContent = was; }
 });
