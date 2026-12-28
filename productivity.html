@@ -1765,8 +1765,9 @@ $("pdPdfM").addEventListener("click", async () => {
     const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: [400, 760], orientation: "portrait"}), W0 = 400, M = 16;
     doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.text("Productivity", M, 30);
     doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.text(doc.splitTextToSize(VIEWD.head, W0 - 2 * M), M, 46);
-    doc.setFontSize(8.5); doc.setTextColor(100); doc.text("One card per member. Calls = Ameyo + In-App (SIM). Own = the lead's current owner is the counselor.", M, 72); doc.setTextColor(0);
-    let y = 84;
+    doc.setFontSize(8.5); doc.setTextColor(100); const note = doc.splitTextToSize("One card per member. Calls = Ameyo + In-App (SIM). Own = the lead's current owner is the counselor.", W0 - 2 * M);
+    doc.text(note, M, 72); doc.setTextColor(0);
+    let y = 76 + note.length * 11;
     const FILL = {c: [27, 42, 74], t: [51, 65, 85], p: [71, 85, 105], g: [15, 23, 42]};
     for (const r of rowsFlat().filter(x => x.kind === "p")){   // members only: no team / team leader / grand totals
       const name = r.label.trim();
