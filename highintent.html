@@ -992,7 +992,7 @@ td{border-color:var(--line-2)}
     <p class="frl"><b>Lead owner</b> = the <b>current owner</b> in Meritto. If the lead was with someone else when its application was paid, their name is shown in small text below (“Owner at payment”).</p>
     <p class="frl"><b>High Intent → Application %</b> = applications ÷ High Intent leads. A lead whose <b>application was paid while another counselor owned it</b> is left out of <b>both</b> numbers for the current owner, so nobody gets credit for an application paid before they had the lead.</p>
     <p class="frl"><b>Example:</b> Counselor A has 100 leads with 10 applications. 2 of those applications were paid while the leads were still with Counselor B and moved to A later. A’s rate = 8 ÷ 98 = 8.2% (not 10 ÷ 100).</p>
-    <p class="frl"><b>Applications</b> = Payment Approved forms (online). Outreach (N) applications are not counted. Call, note and WhatsApp counts come from Meritto’s activity log (API), updated every 2 hours.</p>
+    <p class="frl"><b>Applications</b> = Payment Approved forms (online). Outreach (N) applications are not counted. Call, note and WhatsApp counts come from Meritto’s activity log (API), read every night (calls and missed calls also every hour). New leads load every night at 2:20 AM.</p>
   </div></details>
   <details class="furules" id="fuRules" hidden><summary>How the follow-up status is decided (SOP)</summary><div id="fuRulesBody"></div></details>
   <form class="lidsearch" id="lidForm" autocomplete="off">
@@ -1481,7 +1481,7 @@ function fuRulesHtml(){
   const dl = n => n === 1 ? "1 day" : n + " days";
   const c1 = (PRE ? (PRE === 1 ? "the day before assignment" : dl(PRE) + " before assignment") + " and " : "") + "the assignment day" + (W1 ? " + the next " + dl(W1) : "");
   const s2 = W1 + 1, e2 = W1 + REP;
-  return '<p class="frl"><b>Call log synced from Meritto (API):</b> ' + esc(syncTxt() || "not loaded yet") + '. Older days keep loading every night.</p>' +
+  return '<p class="frl"><b>Call log (Meritto):</b> ' + esc(syncTxt() || "not loaded yet") + ', read every night.</p>' +
     (() => { const ex = new Date(2026, 11, 11), dd = d => { const x = new Date(ex); x.setDate(x.getDate() + d); return x; }, f = d => dd(d).getDate() + " Dec", fr = (a, b) => dd(a).getDate() + "–" + dd(b).getDate() + " Dec";
       const c1s = f(-PRE), c1e = f(W1), r1 = f(W1 + 1);
       return '<div class="frl"><b>How it works (in simple words)</b><ul class="frlist">' +
@@ -1834,7 +1834,7 @@ function render(){
   { const o = document.querySelector('#groupBy option[value="sug"]'); if (o) o.hidden = true; const o2 = document.querySelector('#groupBy option[value="fu"]'); if (o2) o2.hidden = !FU.on;
     if (groupBy === "sug" || (groupBy === "fu" && !FU.on)){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   paintColMenu();
-  $("fuNote").innerHTML = !FU_LIVE ? "" : FU.on ? '<b>Call log synced from Meritto (API): ' + esc(syncTxt()) + '</b> · updated every 2 hours. Follow-up counts only the <b>lead owner’s own</b> calls, notes and WhatsApps, from the day before assignment.'
+  $("fuNote").innerHTML = !FU_LIVE ? "" : FU.on ? '<b>Leads:</b> up to yesterday (loaded every night) · <b>Call log:</b> ' + esc(syncTxt()) + ' (read every night). Follow-up counts only the <b>lead owner’s own</b> calls, notes and WhatsApps, from the day before assignment.'
     : 'Follow-up after assignment (calls, talk time, status) appears here after the first night of the activity log.';
   $("fuRules").hidden = !(FU_LIVE && FU.on); if (FU_LIVE && FU.on) $("fuRulesBody").innerHTML = fuRulesHtml();
   if (!AUD && $("fAudit").value) $("fAudit").value = "";
