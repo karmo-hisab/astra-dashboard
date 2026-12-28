@@ -1111,6 +1111,7 @@ table.cqt td.g-base{color:var(--muted)}
       <span class="tip" style="margin:0">Ameyo files (CSV or Excel). Only the results are saved, never the file. Uploading a day again replaces it.</span>
       <input type="file" id="upSessF" accept=".csv,.xlsx,.xls" hidden><input type="file" id="upCallF" accept=".csv,.xlsx,.xls" hidden>
     </div>
+    <p class="tip" id="upDays" style="margin:4px 0 8px"></p>
     <div id="cqMsg" aria-live="polite"></div>
     <p class="cstitle" id="cqHead"></p>
     <details class="campsum" id="campRepBox" open><summary>Campaign report</summary><div class="camptool"><button type="button" class="csvbtn" id="campPdf" hidden>⬇ PDF</button></div><div id="campRep"></div></details>
@@ -1404,6 +1405,8 @@ async function load(isBackground, update){
     const from = isoDay(new Date(Date.now() - CQ_FROM_DAYS * 864e5));
     const [j, a] = await Promise.all([api({what: "callQuality", from, update: !!update}), api({what: "adherence", from}).catch(() => null)]);
     ADH = a && a.ok ? a : {rows: [], days: [], canUpload: false}; ADH.callCamp = ADH.callCamp || []; ADH.missed = ADH.missed || [];
+    { const last = l => (l || []).slice().sort().pop(), dd = v => v ? new Date(v + "T00:00:00").toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"}) : "no upload yet";
+      $("upDays").innerHTML = '<b>Data available:</b> Agent session details up to <b>' + dd(last(ADH.days)) + '</b> · Call details up to <b>' + dd(last(ADH.callDays)) + '</b>'; }
     if (!j.ok){
       if (j.error === "noaccess"){ showNotice("", ""); $("cqMain").hidden = true; $("accessNote").innerHTML = '<div class="accnote">🔒 ' + esc(j.message || "This page is not open yet.") + '</div>'; setUpdated("–", false); return; }
       throw new Error(j.message || "service error");
