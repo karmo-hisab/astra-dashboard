@@ -965,6 +965,9 @@ table.cqt th.cn{min-width:250px}
 table.cqt thead th.srt{cursor:pointer;user-select:none}
 table.cqt thead th.srt:hover{filter:brightness(1.12)}
 table.cqt td.g-base{color:var(--muted)}
+.jutl{display:grid;gap:6px}.jutl div{display:grid;grid-template-columns:210px 1fr;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:13.5px}.jutl span{color:var(--muted)}
+@media (max-width:720px){.jutl div{grid-template-columns:1fr;gap:2px}}
+table.jutab{border-collapse:collapse;width:100%;font-size:13.5px}table.jutab th,table.jutab td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}table.jutab thead th{background:var(--line-2,#eef2f7)}
 </style>
 <script>
   /* Google's sign-in library may finish loading before the page code; start it whenever both are ready */
@@ -1116,6 +1119,33 @@ table.jbt td.rem{min-width:220px;overflow-wrap:anywhere}
     <div class="cvwrap"><table class="jbt" id="jbTable"></table></div>
   </section>
 
+  <section class="panel" aria-labelledby="juTitle">
+    <h2 class="section-title" id="juTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-chart"/></svg>When each page's data is updated</h2>
+    <p class="tip" style="margin:0 0 10px">Daily timeline (India time). All data for a day is final by about <b>10 AM the next morning</b>.</p>
+    <div class="jutl">
+      <div><b>11:50 PM – 2:00 AM</b><span>Kept free for Dr. Varun's job (nothing of ours reads Meritto).</span></div>
+      <div><b>2:20 AM</b><span><b>New leads:</b> yesterday's leads, applications, admissions and lead owners.</span></div>
+      <div><b>3:45 AM – 8:30 AM</b><span><b>Night read:</b> yesterday's full Meritto activity — calls, notes, WhatsApp, follow-ups, stage changes.</span></div>
+      <div><b>About 9:25 AM</b><span><b>In-App (SIM) calls</b> of yesterday, read from Meritto's In-App call log (or the Sync button on this page).</span></div>
+      <div><b>Before 9:30 AM</b><span><b>Ameyo files uploaded</b> on Calls Handling (Agent session details and Call details of yesterday).</span></div>
+      <div><b>By 10 AM</b><span>Productivity, High Intent and Calls Handling show yesterday complete.</span></div>
+      <div><b>8:45 AM – 9:45 PM, every hour</b><span><b>Hourly check:</b> today's calls, missed calls, Echo (WhatsApp) replies and lead re-assignments, for call-backs.</span></div>
+    </div>
+    <div class="tblwrap" style="margin-top:12px"><table class="jutab">
+      <thead><tr><th>Page</th><th>Where the data comes from</th><th>When it is updated</th></tr></thead>
+      <tbody>
+        <tr><td><b>Claims, Teams, Structure</b></td><td>Claims sheet and DOC Duty List (Google Sheets)</td><td>Re-read every 5 minutes</td></tr>
+        <tr><td><b>Telephonic Report</b></td><td>Claims sheet (Arrow hits) and Meritto applications</td><td>Claims every 5 minutes; applications up to yesterday (2:20 AM)</td></tr>
+        <tr><td><b>Applications, Lead Inflow, Conversion</b></td><td>Meritto leads and applications</td><td>Every night at 2:20 AM (up to yesterday); the page copy is rebuilt every 30 minutes</td></tr>
+        <tr><td><b>High Intent Leads</b></td><td>Meritto leads; follow-up from Meritto's activity log (lead owner's own calls, notes, WhatsApp)</td><td>Leads at 2:20 AM; follow-up after the night read (up to yesterday); page copy every 30 minutes</td></tr>
+        <tr><td><b>Productivity</b></td><td>Meritto activity log; Ameyo Call details upload; In-App (SIM) call log</td><td>Calls, notes, WhatsApp, follow-ups: night read (final next morning) · calls, missed calls and Echo replies: every hour, 8:45 AM – 9:45 PM · Ameyo: when uploaded · SIM calls: every morning</td></tr>
+        <tr><td><b>Calls Handling &amp; Adherence</b></td><td>Ameyo Agent session details and Call details (uploaded on the page)</td><td>When uploaded (daily, before 9:30 AM)</td></tr>
+        <tr><td><b>QA Audits</b></td><td>Audit uploads; follow-up status as on High Intent</td><td>Uploads: at once · follow-up: after the night read</td></tr>
+        <tr><td><b>Upload Check, Tasks</b></td><td>Files uploaded on the page; Meritto activity log</td><td>Uploads: at once · call log: night read and hourly check</td></tr>
+      </tbody>
+    </table></div>
+    <p class="tip" style="margin:8px 0 0">Meritto limits how fast its data can be read, so the full day is read at night when Meritto is quiet; reading in the daytime skips some records. Today's numbers during the day are partial until the next morning.</p>
+  </section>
   <section class="panel" aria-labelledby="jaTitle">
     <h2 class="section-title" id="jaTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-pending"/></svg>In-App (SIM) calls</h2>
     <p class="tip" style="margin:0 0 10px">Calls made from the Meritto mobile app on a counselor's own SIM are not in Meritto's API. They are read from Meritto's <b>In-App Call Logs</b> page: automatically at about 9:25 am (again at 11:25 am and 1:25 pm if a day is missing, when the Claude desktop app is open), or with the button below. Only counselor ID, time, in/out, answered and duration are saved.</p>
