@@ -1410,7 +1410,7 @@ function render(){
       '<td>' + timesTxt + '</td><td><span class="pill ' + (on ? "on" : "off") + '">' + (on ? "On" : job.state === "PAUSED" ? "Off" : esc(job.state)) + '</span></td>' +
       '<td>' + (r ? st[0] + ' <b>' + st[1] + '</b><small>' + tFmt(r.start) + (r.end ? " · " + durTxt(r.start, r.end) : "") + '</small>' : "–") + '</td>' +
       '<td>' + (on ? nextTxt : "–") + '</td>' +
-      '<td class="rem">' + (r && r.status === "failed" ? remHtml("bad", r.remark || "Failed") : f ? remHtml("mid", "Earlier failure (" + tFmt(f.start) + "): " + (f.remark || "Failed")) : (r ? '<span class="okc">No errors in the last runs</span>' : "")) + (extra || "") + '</td></tr>';
+      '<td class="rem">' + (r && r.status === "failed" ? remHtml("bad", r.remark || "Failed") : f ? '<span class="okc" title="' + esc(f.remark || "Failed") + '">✓ Latest run fine</span><small class="tip" style="display:block">' + esc(tFmt(f.start)) + ' had failed (' + esc(shortRem(f.remark || "error").replace(/\s*;.*$/, "")) + '); fixed since</small>' : (r ? '<span class="okc">No errors in the last runs</span>' : "")) + (extra || "") + '</td></tr>';
   };
   const J = id => JD.jobs.find(x => x.id === id) || {id, label: id, desc: "", state: "MISSING"};
   const lock = runLock(T, runs);
