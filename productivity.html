@@ -1443,7 +1443,9 @@ async function load(isBackground){
     showNotice("", ""); $("accessNote").innerHTML = ""; $("pdMain").hidden = false;
     render(); loadRemarks();
     setUpdated("Activity synced up to " + (j.upto || "–"), false);
-    $("pdSync").innerHTML = '<b>Calls & activities:</b> up to ' + esc(j.upto || "–") + (j.appUpto ? ' · <b>SIM calls:</b> up to ' + esc(j.appUpto) : '') +
+    const amLast = (j.ameyoDays || []).slice().sort().pop();
+    $("pdSync").innerHTML = '<b>Calls & activities:</b> up to ' + esc(j.upto || "–") +
+      (amLast ? ' · <b>Ameyo calls:</b> up to ' + dLbl(amLast) : '') + (j.appUpto ? ' · <b>SIM calls:</b> up to ' + esc(j.appUpto) : '') +
       (j.cbUpto ? ' · <b>Missed calls & Echo replies:</b> up to ' + esc(j.cbUpto) + ' (every hour)' : '');
   }catch(e){
     setUpdated("Not updated", false);
