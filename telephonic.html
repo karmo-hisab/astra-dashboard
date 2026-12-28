@@ -1514,9 +1514,12 @@ async function makeReportPdf(img){
       doc.autoTable({startY: 112 * K, margin: {left: img ? 14 : 24, right: img ? 14 : 24, bottom: 10}, theme: "grid", styles, headStyles, pageBreak: "avoid", rowPageBreak: "avoid",
         head: [[{content: "Period", rowSpan: 2, styles: {halign: "left", valign: "bottom"}}, {content: "LPUNEST applications", colSpan: 5}, {content: "Converted with telephonic coupon", colSpan: 5}], sub.concat(sub)],
         body: main, columnStyles: {0: {halign: "left", cellWidth: img ? 150 : 80}},
-        didParseCell: d => { if (d.section !== "body") return; const o = shown[d.row.index];
-          if (o.level === "month"){ d.cell.styles.fillColor = grp; d.cell.styles.fontStyle = "bold"; }
-          if (o.level === "total"){ d.cell.styles.fillColor = navy; d.cell.styles.textColor = 255; d.cell.styles.fontStyle = "bold"; }
+        didParseCell: d => { const cp = d.column.index >= 6;          // "Converted with telephonic coupon" columns: amber
+          if (d.section === "head"){ if (cp) d.cell.styles.fillColor = [150, 90, 18]; return; }
+          if (d.section !== "body") return; const o = shown[d.row.index];
+          if (cp) d.cell.styles.fillColor = [253, 244, 228];
+          if (o.level === "month"){ d.cell.styles.fillColor = cp ? [245, 225, 190] : grp; d.cell.styles.fontStyle = "bold"; }
+          if (o.level === "total"){ d.cell.styles.fillColor = cp ? [150, 90, 18] : navy; d.cell.styles.textColor = 255; d.cell.styles.fontStyle = "bold"; }
           const k = [4, 5, 9, 10].indexOf(d.column.index); if (k >= 0){ d.cell.styles.valign = "top"; if (o.level !== "total") tone(d, mainV[d.row.index][k]); } },
         ...small(doc, fs, [4, 5, 9, 10])});
       let end = doc.lastAutoTable.finalY;
