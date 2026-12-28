@@ -1472,7 +1472,7 @@ async function makeReportPdf(img){
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
     const R = compute(), {jsPDF} = window.jspdf;
     const asc = t => String(t).replace(/−/g, "-");        // PDF fonts have no minus sign: use a hyphen
-    const dTxt = (a, b) => asc(sgn(a - b) + "\n(" + sgnP(pctN(a, b)) + ")");
+    const dTxt = (a, b) => asc(sgn(a - b) + (img ? "  (" : "\n(") + sgnP(pctN(a, b)) + ")");   // image: one line, so rows stay short
     const filt = ($("tlCh").value === "all" ? "" : " · " + $("tlCh").selectedOptions[0].text) + ($("tlProg").value === "all" ? " · incl. Ph.D." : "");
     const title = "Telephonic Report: 2027 vs 2026 vs 2025 (up to " + R.C.label + ")" + filt;
     const navy = [27, 42, 74], grp = [214, 222, 236];
@@ -1493,10 +1493,11 @@ async function makeReportPdf(img){
     });
     /* Lay the report out at a font size on a page of the given height; returns the document and where it ends */
     const build = (fs, pageH) => {
-      const doc = new jsPDF({orientation: pageH > 841.89 ? "portrait" : "landscape", unit: "pt", format: [841.89, pageH]}), W = doc.internal.pageSize.getWidth();
+      const PW = img ? 1500 : 841.89;                      // the image is a wide picture
+      const doc = new jsPDF({orientation: pageH > PW ? "portrait" : "landscape", unit: "pt", format: [PW, pageH]}), W = doc.internal.pageSize.getWidth();
       const styles = {fontSize: fs, cellPadding: fs * .3, halign: "center", valign: "middle", lineColor: [150, 158, 172], lineWidth: .5, textColor: 0};
       const headStyles = {fillColor: navy, textColor: 255, fontStyle: "bold", fontSize: fs, halign: "center"};
-      const K = img ? 1.45 : 1;                            // the image: everything larger
+      const K = img ? 1.9 : 1;                            // the image: everything larger
       doc.setFontSize(13 * K); doc.setFont("helvetica", "bold"); doc.text(asc(title), 24, 28 * K);
       /* the summary above the table: the date range line and the two cards */
       doc.setFontSize(9 * K); doc.setFont("helvetica", "normal"); doc.setTextColor(90); doc.text(asc($("tlRange").textContent.trim()), 24, 44 * K);
@@ -1512,7 +1513,7 @@ async function makeReportPdf(img){
       doc.setTextColor(0); doc.setDrawColor(0);
       doc.autoTable({startY: 112 * K, margin: {left: img ? 14 : 24, right: img ? 14 : 24, bottom: 10}, theme: "grid", styles, headStyles, pageBreak: "avoid", rowPageBreak: "avoid",
         head: [[{content: "Period", rowSpan: 2, styles: {halign: "left", valign: "bottom"}}, {content: "LPUNEST applications", colSpan: 5}, {content: "Converted with telephonic coupon", colSpan: 5}], sub.concat(sub)],
-        body: main, columnStyles: {0: {halign: "left", cellWidth: img ? 104 : 80}},
+        body: main, columnStyles: {0: {halign: "left", cellWidth: img ? 150 : 80}},
         didParseCell: d => { if (d.section !== "body") return; const o = shown[d.row.index];
           if (o.level === "month"){ d.cell.styles.fillColor = grp; d.cell.styles.fontStyle = "bold"; }
           if (o.level === "total"){ d.cell.styles.fillColor = navy; d.cell.styles.textColor = 255; d.cell.styles.fontStyle = "bold"; }
@@ -1540,7 +1541,7 @@ async function makeReportPdf(img){
     const A4H = 595.28;
     let out = null;
     if (img){                                                // image: bigger type, one tall page (grown until the table fits on it)
-      const FS = 14, t = build(FS, 7000); let h = Math.ceil(t.end + 30), o = build(FS, h);
+      const FS = 17, t = build(FS, 7000); let h = Math.ceil(t.end + 30), o = build(FS, h);
       while (o.doc.getNumberOfPages() > 1 && h < 7000){ h += 60; o = build(FS, h); }
       out = o.doc;
     }
