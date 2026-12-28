@@ -1467,7 +1467,7 @@ $("csvBtn").addEventListener("click", () => {
 
 /* ---------- PDF: the report shown (opened months with their dates), landscape ---------- */
 function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); }); }
-async function makeReportPdf(onePage){
+async function makeReportPdf(img){
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
     const R = compute(), {jsPDF} = window.jspdf;
@@ -1518,7 +1518,7 @@ async function makeReportPdf(onePage){
           const k = [4, 5, 9, 10].indexOf(d.column.index); if (k >= 0){ d.cell.styles.valign = "top"; if (o.level !== "total") tone(d, mainV[d.row.index][k]); } },
         ...small(doc, fs, [4, 5, 9, 10])});
       let end = doc.lastAutoTable.finalY;
-      if (R.ser.length){
+      if (R.ser.length && !img){                          // the image leaves out the coupon series
         doc.setFontSize(fs + 2); doc.setFont("helvetica", "bold"); doc.setTextColor(0);
         doc.text("Telephonic coupon series, to date", 24, end + 16);
         doc.setFont("helvetica", "normal");
@@ -1538,7 +1538,8 @@ async function makeReportPdf(onePage){
     // One page: A4 landscape with the largest font that fits; if even small type won't fit, one taller page
     const A4H = 595.28;
     let out = null;
-    for (const fs of [9, 8.5, 8, 7.5, 7, 6.5]){
+    if (img){ const t = build(11, 6000); out = build(11, Math.ceil(t.end + 20)).doc; }   // image: bigger type, one tall page
+    else for (const fs of [9, 8.5, 8, 7.5, 7, 6.5]){
       const t = build(fs, 4000);
       if (t.end + 14 <= A4H){ out = build(fs, A4H).doc; break; }
     }
@@ -1557,7 +1558,7 @@ $("imgBtn").addEventListener("click", async () => {
   if (!TL) return;
   const btn = $("imgBtn"), was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing image…";
   try{
-    const {doc, name} = await makeReportPdf();
+    const {doc, name} = await makeReportPdf(true);
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js");
     const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
     const pdf = await lib.getDocument({data: doc.output("arraybuffer")}).promise, page = await pdf.getPage(1);
