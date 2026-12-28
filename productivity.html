@@ -1443,10 +1443,11 @@ async function load(isBackground){
     showNotice("", ""); $("accessNote").innerHTML = ""; $("pdMain").hidden = false;
     render(); loadRemarks();
     setUpdated("Activity synced up to " + (j.upto || "–"), false);
-    const amLast = (j.ameyoDays || []).slice().sort().pop();
-    $("pdSync").innerHTML = '<b>Calls & activities:</b> up to ' + esc(j.upto || "–") +
-      (amLast ? ' · <b>Ameyo calls:</b> up to ' + dLbl(amLast) : '') + (j.appUpto ? ' · <b>SIM calls:</b> up to ' + esc(j.appUpto) : '') +
-      (j.cbUpto ? ' · <b>Missed calls & Echo replies:</b> up to ' + esc(j.cbUpto) + ' (every hour)' : '');
+    const amLast = j.ameyoLast || (j.ameyoDays || []).slice().sort().pop();
+    $("pdSync").innerHTML = '<b>Calls, missed calls & Echo:</b> up to ' + esc(j.cbUpto || j.upto || "–") + ' (every hour)' +
+      ' · <b>Notes, WhatsApp & follow-ups:</b> up to yesterday (read every night)' +
+      ' · <b>Ameyo (upload):</b> up to ' + (amLast ? dLbl(amLast) : "–") +
+      ' · <b>SIM calls:</b> up to ' + esc(j.appUpto || "–");
   }catch(e){
     setUpdated("Not updated", false);
     if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
