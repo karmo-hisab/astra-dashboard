@@ -789,6 +789,7 @@ td{border-color:var(--line-2)}
 .table-panel .tablebox th .arr{display:inline-block;width:18px;margin-left:6px;font-size:12px;color:var(--faint);text-align:left;letter-spacing:-1px}
 .table-panel .tablebox th .arr.on{color:var(--accent,#b91c1c);font-weight:700}
 .table-panel .tablebox td{padding:12px 14px}
+td.stcol{min-width:150px} td.stcol .tagx{white-space:normal;display:inline-block;max-width:100%;line-height:1.3;text-align:center}
 </style>
 <script>
   /* Google's sign-in library may finish loading before the page code; start it whenever both are ready */
@@ -935,7 +936,7 @@ td{border-color:var(--line-2)}
       <div class="cfilters">
         <label class="f">Check 1<select id="fC1"></select></label>
         <label class="f">Check 2<select id="fC2"></select></label>
-        <label class="f">Final follow-up status<select id="fFu"></select></label>
+        <label class="f" hidden data-keephidden="1">Final follow-up status<select id="fFu"></select></label>
         <label class="f">Calls after assignment<select id="fCalls"></select></label>
         <label class="f">Lead stage<select id="fStage"></select></label>
         <label class="f">Sub stage<select id="fSub"></select></label>
@@ -1751,9 +1752,8 @@ const COLS = [
           return l ? '<small class="subl">first call ' + dateTxt(f) + ', ' + timeTxt(f) + '</small><small class="subl">last call ' + dateTxt(l) + ', ' + timeTxt(l) + '</small>' : ""; })() +
         (a.partial ? '<small class="subl">counted from ' + esc(FU.from) + '</small>' : "")},
   {k: "talk", g: "fu", t: "Talk time", fu: true, sort: a => a.talk, cell: a => FU.on ? durTxt(a.talk) : '<span class="na">–</span>', cls: "num"},
-  {k: "c1", g: "fu", t: "Check 1", fu: true, sort: a => a.c1Stat, cell: a => stTag(a.c1Stat)},
-  {k: "c2", g: "fu", t: "Check 2", fu: true, sort: a => a.c2Stat, cell: a => stTag(a.c2Stat) + (a.late ? '<small class="subl prevck">not met in check 2, followed up later</small>' : "")},
-  {k: "fu", g: "fu", t: "Final follow-up status", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
+  {k: "c1", g: "fu", t: "Check 1", fu: true, cls: "stcol", sort: a => a.c1Stat, cell: a => stTag(a.c1Stat)},
+  {k: "c2", g: "fu", t: "Check 2", fu: true, cls: "stcol", sort: a => a.c2Stat, cell: a => stTag(a.c2Stat) + (a.late ? '<small class="subl prevck">not met in check 2, followed up later</small>' : "") + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
   {k: "stage", g: "fu", t: "Lead stage", fu: true, sort: a => a.stage, cell: a => a.stage ? '<b>' + esc(a.stage) + '</b>' + (a.sub ? '<small class="subl">' + esc(a.sub) + '</small>' : "") : '<span class="na">–</span>'},
   {k: "inb", g: "fu", t: "Inbound calls", fu: true, off: true, sort: a => a.inr * 1000 + a.inm, cell: a => FU.on && (a.inr || a.inm) ? '<div class="oabox">' + (a.inr ? '<span class="oal"><span>Received</span><b>' + a.inr + '</b></span>' : "") + (a.inm ? '<span class="oal"><span>Missed</span><b class="badn">' + a.inm + '</b></span>' : "") + '</div>' : '<span class="na">–</span>'},
   {k: "oth", g: "fu", t: "Other actions", fu: true, off: true, sort: a => a.oth, cell: othCell},
@@ -1771,7 +1771,9 @@ function colOn(c){ return colOnP(c, colPrefs()); }
 function colAllowed(c){ return (!c.fu || FU_LIVE) && (!c.need || c.need()); }                                   // e.g. QA columns: admins, coaches, auditors
 function colReady(c){ return !c.fu || FU.on || c.k === "stage" || c.k === "asg"; }      // follow-up columns wait for the activity log
 function orderedCols(p){
-  const pos = new Map((p.order || []).map((k, i) => [k, i]));
+  const ord = (p.order || []).slice();
+  if (ord.length && ord.indexOf("c1") < 0){ const i = ord.indexOf("fu"); ord.splice(i < 0 ? ord.length : i, 0, "c1", "c2"); }   // older saved order: checks where the status was
+  const pos = new Map(ord.map((k, i) => [k, i]));
   const mid = COLS.filter(c => !c.fixed).map((c, i) => ({c, i}));
   mid.sort((x, y) => (pos.has(x.c.k) ? pos.get(x.c.k) : 1000 + x.i) - (pos.has(y.c.k) ? pos.get(y.c.k) : 1000 + y.i));
   return [COLS[0]].concat(mid.map(x => x.c), [COLS[COLS.length - 1]]);
@@ -1838,7 +1840,7 @@ function render(){
   $("fuRow").hidden = !FU_LIVE; ["fStage", "fSub"].forEach(id => { if (!FU_LIVE && $(id).value) $(id).value = ""; });
   { const o = document.querySelector('#groupBy option[value="stage"]'); if (o) o.hidden = !FU_LIVE; if (!FU_LIVE && groupBy === "stage"){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   $("fSug").closest("label").hidden = true; if ($("fSug").value) $("fSug").value = "";      // same as Follow-up status now
-  ["fFu", "fC1", "fC2", "fCalls"].forEach(id => { $(id).closest("label").hidden = !FU.on; if (!FU.on && $(id).value) $(id).value = ""; });
+  ["fC1", "fC2", "fCalls"].forEach(id => { $(id).closest("label").hidden = !FU.on; if (!FU.on && $(id).value) $(id).value = ""; });
   { const o = document.querySelector('#groupBy option[value="sug"]'); if (o) o.hidden = true; const o2 = document.querySelector('#groupBy option[value="fu"]'); if (o2) o2.hidden = !FU.on;
     if (groupBy === "sug" || (groupBy === "fu" && !FU.on)){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   paintColMenu();
