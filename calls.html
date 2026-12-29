@@ -1556,7 +1556,7 @@ function cqBuild(){
       const x = pc(p, r[2]); x.total += r[3]; x.connected += r[4]; x.wrap += r[5]; x.ring5 += r[6]; x.agentHangup += r[7]; x.dayset.add(r[0]); }
     for (const r of ADH.rows){ if (r[2] === "ALL" || !inP(r) || (camps.length && !cSel.has(r[2]))) continue; const p = people.get(String(r[1])); if (!p) continue; addAdh(pc(p, r[2]), r); }
     for (const p of people.values()){ if (!p.missed || !p.byCamp) continue; const ib = [...p.byCamp.keys()].find(k => INBOUND.test(k)); if (ib) p.byCamp.get(ib).missed = p.missed; }
-  }  // Team (coordinator) -> team leader (their OWN calls) -> counselors (each on their own). Only the team row is a total.
+  }  // Team (coordinator) -> team leader (subtotal of the TL + their counselors) -> counselors (each on their own)
   const coords = new Map();
   for (const p of people.values()){
     if (!coords.has(p.coord)) coords.set(p.coord, Object.assign(blank(), {name: p.coord, tls: new Map(), own: [], n: 0}));
@@ -1582,7 +1582,7 @@ const COLS = [
   {k: "people",      g: "base", t: "People"},
   {k: "total",       g: "call", t: "Assigned to counselor", gs: 1},
   {k: "connected",   g: "call", t: "Connected",            p: ["connected", "total"],   pt: "of assigned"},
-  {k: "wrap", pctSort: 1,        g: "wrap", t: "Wrap timeout",         p: ["wrap", "connected"],    pt: "of connected", lim: [5, 10], gs: 1},
+  {k: "wrap", pctSort: 1,        g: "wrap", t: "Wrap timeout",         p: ["wrap", "total"],        pt: "of assigned",  lim: [5, 10], gs: 1},
   {k: "ring5", pctSort: 1,       g: "ring", t: "Ringing > 5 sec",      p: ["ring5", "total"],       pt: "of assigned",  lim: [10, 20], gs: 1},
   {k: "agentHangup", pctSort: 1, g: "cut",  t: "Cut by counselor",     p: ["agentHangup", "connected"], pt: "of connected", lim: [20, 30], gs: 1},
   {k: "missed", g: "miss", t: "Missed in inbound", gs: 1}];
@@ -1603,6 +1603,9 @@ const VCOLS = () => [COLS[0]].concat(ADH_COLS.filter(c => ADH_OPEN || c.main), C
 /* Non-adherence (red): shift 9:00 AM - 6:00 PM, 1 login a day; breaks allowed per day: tea 2 x 10 min, short 1 x 15 min, lunch 1 x 30 min, meeting 1 x 1 hour.
    Team rows / several days: judged per counselor-day (count and time divided by the days). */
 const ADH_LIMIT = {brTea: [2, 600, "bsTea"], brShort: [1, 900, "bsShort"], brLunch: [1, 1800, "bsLunch"], brMeeting: [1, 3600, "bsMeeting"]};
+/* team leader row = subtotal of the team leader + their counselors (counts only, no %) */
+function tlSub(g){ const a = blank(); let n = 0; if (g.self){ add(a, g.self); n++; } g.people.forEach(p => { add(a, p); n++; }); a.n = n; a.noP = true; return n ? a : null; }
+const noP = p => Object.assign({}, p, {noP: true});
 function adhBad(c, a){
   if (!c.adh || !a || a.empty || !a.aDays) return false;
   const d = a.aDays;
@@ -1636,7 +1639,7 @@ function val(c, a, html){
   }
   if (c.k === "cpd") return fmt(Math.round(a.connected / n / days));
   const num = fmt(a[c.k]);
-  const showP = c.p && VIEW !== "list";      // Counselor list: counts only, no % of days / % of calls
+  const showP = c.p && VIEW !== "list" && !a.noP;   // Counselor list, team leader rows and counselor rows: counts only
   if (!html) return showP ? num + " (" + (pctOf(c, a) === null ? "–" : Math.round(pctOf(c, a)) + "%") + ")" : num;
   return '<b>' + num + '</b>' + (showP ? pill(c, a) : "");
 }
@@ -1660,7 +1663,7 @@ function render(){
   $("kAllS").textContent = !CQV.allKnown ? "select Update now once" : filtered ? "whole report (filters don't apply)" : "all calls in the report";
   $("kTot").textContent = fmt(T.total); $("kTotS").textContent = CQV.people + " people" + (T.dayset.size > 1 ? " · " + T.dayset.size + " days" : "") + (CQV.allKnown && !filtered ? " · " + pct(T.total, CQV.allCalls) + " of total" : "");
   $("kCon").textContent = fmt(T.connected); $("kConS").textContent = pct(T.connected, T.total) + " of assigned";
-  $("kWrap").textContent = fmt(T.wrap); $("kWrapS").textContent = pct(T.wrap, T.connected) + " of connected";
+  $("kWrap").textContent = fmt(T.wrap); $("kWrapS").textContent = pct(T.wrap, T.total) + " of assigned";
   $("kRing").textContent = fmt(T.ring5); $("kRingS").textContent = pct(T.ring5, T.total) + " of assigned";
   $("kHang").textContent = fmt(T.agentHangup); $("kHangS").textContent = pct(T.agentHangup, T.connected) + " of connected";
   $("cqHead").textContent = CQV.head;
@@ -1674,7 +1677,7 @@ function render(){
   if (!T.total && !T.aDays && !T.missed) h += '<tr><td colspan="' + (V.length + 1) + '">' + (CQ.days.length || ADH.days.length ? "No data for these filters." : "No data yet. Upload the Ameyo files above.") + '</td></tr>';
   const cmpRows = (a, pad) => VIEW !== "list" || true ? "" : [...a.byCamp.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([k, v]) => '<tr class="cmp" style="--cmpPad:' + pad + 'px"><th class="cn">' + esc(k) + '</th>' + cells(v) + '</tr>').join("");
   const campTxt = p => !p.camps || !p.camps.length ? "" : '<small class="camps" title="' + esc(p.camps.join(", ")) + '">' + esc(p.camps.slice(0, 3).join(", ") + (p.camps.length > 3 ? " +" + (p.camps.length - 3) : "")) + '</small>';
-  const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.w.missing ? "" : p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small>' + campTxt(p) + '</th>' + cells(p) + '</tr>' + cmpRows(p, lv === 2 ? 76 : 50);
+  const person = (p, lv) => '<tr class="lv' + lv + '"><th class="cn">' + esc(p.name) + '<small>' + [p.w.missing ? "" : p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small>' + campTxt(p) + '</th>' + cells(Object.assign({}, p, {noP: true})) + '</tr>' + cmpRows(p, lv === 2 ? 76 : 50);
   for (const c of CQV.list){
     const co = openC.has(c.name);
     h += '<tr class="lv0 clk' + (co ? " open" : "") + '" data-c="' + esc(c.name) + '"><th class="cn"><span class="tw">▶</span>' + esc(teamName(c.name)) + '<small>Team total · ' + c.n + ' people · ' + c.tlList.length + ' team leader' + (c.tlList.length === 1 ? "" : "s") + '</small></th>' + cells(c) + '</tr>' + cmpRows(c, 36);
@@ -1683,7 +1686,7 @@ function render(){
     for (const g of c.tlList){
       const key = c.name + "|" + g.key, to = openT.has(key), n = g.people.length, tw = g.self ? g.self.w : (g.tw || {role: "Team Leader", sim: null});
       const sub = [g.uid && !String(g.key).startsWith("name:") ? g.uid : "", tag(Object.assign({}, tw, {role: "Team Leader"})), n ? n + " counselor" + (n === 1 ? "" : "s") + " under" : ""].filter(Boolean).join(" · ");
-      h += '<tr class="lv1' + (n ? " clk" : "") + (to ? " open" : "") + '" data-t="' + esc(key) + '"><th class="cn">' + (n ? '<span class="tw">▶</span>' : '<span class="tw" style="visibility:hidden">▶</span>') + esc(g.name) + '<small>' + esc(sub) + (g.self ? "" : " · no calls of their own") + '</small></th>' + cells(g.self ? Object.assign({}, g.self, {under: n}) : (n ? Object.assign(blank(), {under: n, empty: true}) : null)) + '</tr>';
+      h += '<tr class="lv1' + (n ? " clk" : "") + (to ? " open" : "") + '" data-t="' + esc(key) + '"><th class="cn">' + (n ? '<span class="tw">▶</span>' : '<span class="tw" style="visibility:hidden">▶</span>') + esc(g.name) + '<small>' + esc(sub) + (g.self ? "" : " · no calls of their own") + (n ? " · team subtotal" : "") + '</small></th>' + cells(tlSub(g)) + '</tr>';
       if (to) for (const p of g.people) h += person(p, 2);
     }
   }
@@ -1805,10 +1808,10 @@ function flat(V){
   for (const c of CQV.list){
     row(teamName(c.name) + " (team total)", c, "c");
     if (!openC.has(c.name)) continue;
-    for (const p of c.own) row("   " + p.name + " - " + p.uid + " (" + tag(p.w) + ")", p, "t");
+    for (const p of c.own) row("   " + p.name + " - " + p.uid + " (" + tag(p.w) + ")", noP(p), "t");
     for (const g of c.tlList){
-      row("   TL: " + g.name + (g.self ? "" : " (no calls of their own)"), g.self, "t");
-      if (openT.has(c.name + "|" + g.key)) for (const p of g.people) row("      " + p.name + (p.w.missing ? "" : " - " + p.uid) + (tag(p.w) ? " (" + tag(p.w) + ")" : ""), p, "p");
+      row("   TL: " + g.name + (g.people.length ? " (team subtotal)" : ""), tlSub(g), "t");
+      if (openT.has(c.name + "|" + g.key)) for (const p of g.people) row("      " + p.name + (p.w.missing ? "" : " - " + p.uid) + (tag(p.w) ? " (" + tag(p.w) + ")" : ""), noP(p), "p");
     }
   }
   row("Grand Total", CQV.T, "g"); return out;
