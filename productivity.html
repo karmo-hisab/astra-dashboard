@@ -945,8 +945,9 @@ table.cqt tbody tr.lv0 th.cn{font-size:14px}
 table.cqt tbody tr.lv1 th.cn{padding-left:30px;font-weight:600}
 table.cqt tbody tr.lv2 th.cn{padding-left:56px;font-weight:500}
 table.cqt tbody tr.lv2 th.cn,table.cqt tbody tr.lv2 td{font-size:12.5px}
-table.cqt tbody tr.pgreen th,table.cqt tbody tr.pgreen td{background:rgba(34,197,94,.2)!important}
-table.cqt tbody tr.pyellow th,table.cqt tbody tr.pyellow td{background:rgba(250,204,21,.28)!important}
+/* tint laid over the normal (opaque) cell background, so frozen columns stay solid while scrolling sideways */
+table.cqt tbody tr.pgreen th,table.cqt tbody tr.pgreen td{background:linear-gradient(rgba(34,197,94,.2),rgba(34,197,94,.2)),var(--card,#fff)!important}
+table.cqt tbody tr.pyellow th,table.cqt tbody tr.pyellow td{background:linear-gradient(rgba(250,204,21,.28),rgba(250,204,21,.28)),var(--card,#fff)!important}
 table.cqt tbody tr.clk{cursor:pointer}
 table.cqt tbody tr.clk:hover th,table.cqt tbody tr.clk:hover td{filter:brightness(.97)}
 .tw{display:inline-flex;width:18px;height:18px;align-items:center;justify-content:center;margin-right:6px;border-radius:4px;background:var(--neutral-bg);font-size:11px;color:var(--muted);transition:transform .15s}
