@@ -1477,9 +1477,13 @@ function sopOf(x, r, F, un){
   const paid = r[F.paidOn] ? istDay(r[F.paidOn]) - b : null;
   const U = FU.upto ? istDay(new Date(FU.upto + "+05:30").getTime()) - b : D, L = Math.min(D, U);
   const or = (st, en) => { let f = 0; for (let d = st; d <= en; d++) f |= days[d] || 0; return f; };
-  for (const d in days) if (+d >= -PRE && (days[d] & 2)) o.connEver = true;
+  let anyAct = false;
+  for (const d in days) if (+d >= -PRE){ if (days[d] & 2) o.connEver = true; if (days[d]) anyAct = true; }
   if (paid !== null) return fin(FU_ST.done);                          // application paid (Payment approved): always Follow Up Done
-  if (NREQ_RE.test(x.stage + " " + x.sub) && o.connEver) return fin(FU_ST.nreq);
+  // Not Interested / Not a Lead / Non Admission: Not Required once the counselor acted on it (a connected call, or any call,
+  // note or WhatsApp from the day before assignment): the stage itself is the counselor's decision. (In-App calls can be
+  // missing from the activity log, so a connected call alone is too strict.)
+  if (NREQ_RE.test(x.stage + " " + x.sub) && (o.connEver || anyAct)) return fin(FU_ST.nreq);
   if (W1 < cov) return fin(FU_ST.before);
   // SOP (28 Dec 2026): only two checks.
   //  Check 1 (unchanged): connected call or the full attempt = Done; something but not enough = Incomplete; nothing = Pending.
@@ -1545,7 +1549,7 @@ function fuRulesHtml(){
       '<br><small>Example: assigned Monday, nothing by Monday night → Pending on Tuesday. Or Done in check 1, then nothing on day ' + s2 + '–' + e2 + ' (check 2) → Pending, until the counselor calls, writes a note or sends a WhatsApp; then Done.</small></td></tr>' +
     '<tr><td>' + tag("nr") + '</td><td>The counselor <b>called in check 1 and in check 2</b>, and <b>no call was answered</b> from the day before assignment until the end of check 2. Final: no more checks.' +
       '<br><small>Example: assigned 11 Dec; calls on 11 Dec and 13 Dec, none answered → Non Responsive from 15 Dec morning. If a call was answered at any time, it is not Non Responsive.</small></td></tr>' +
-    '<tr><td>' + tag("nreq") + '</td><td>Lead stage (or sub stage) is <b>Not Interested</b>, <b>Not a Lead</b> or <b>Non Admission Query</b>, <b>and</b> there was at least <b>one connected call</b>. Final: no more checks. Without a connected call, the normal rules apply.</td></tr>' +
+    '<tr><td>' + tag("nreq") + '</td><td>Lead stage (or sub stage) is <b>Not Interested</b>, <b>Not a Lead</b> or <b>Non Admission Query</b>, <b>and</b> the counselor acted on the lead (a call, note or WhatsApp, from the day before assignment). Final: no more checks. With no action at all, the normal rules apply.</td></tr>' +
     '<tr><td>' + tag("due") + '</td><td><b>Not judged yet:</b> the lead was assigned today (check 1 still running), or the call log is not loaded up to the end of the check yet.</td></tr>' +
     '<tr><td>' + tag("before") + '</td><td>Check 1 is before ' + esc(FU.from || "the start of the call log") + ', when the synced Meritto call log starts.</td></tr></table>' +
     '<p class="frl"><b>The status (and the filter) is the result of the latest finished check</b>; check 1 is shown in small text (“Previous check: …”). So a counselor who missed check 1 but followed up in check 2 shows Follow Up Done, with “Previous check: Incomplete” below. A lead that was Pending in check 2 and followed up later shows Done with “Previous check: Check 2 not met, followed up later”.</p>' +
