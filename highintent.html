@@ -933,7 +933,9 @@ td{border-color:var(--line-2)}
     <div class="frow" id="fuRow">
       <span class="flabel"><svg class="ic" aria-hidden="true"><use href="#i-headset"/></svg>Follow-up</span>
       <div class="cfilters">
-        <label class="f">Follow-up status (through API logs)<select id="fFu"></select></label>
+        <label class="f">Check 1<select id="fC1"></select></label>
+        <label class="f">Check 2<select id="fC2"></select></label>
+        <label class="f">Final follow-up status<select id="fFu"></select></label>
         <label class="f">Calls after assignment<select id="fCalls"></select></label>
         <label class="f">Lead stage<select id="fStage"></select></label>
         <label class="f">Sub stage<select id="fSub"></select></label>
@@ -1384,7 +1386,7 @@ function prepare(data){
     const cur = String(r[F.uid] || ""), pay = HAS_PAY ? String(r[F.payUid] || "") : "";
     const moved = !!pay && pay !== cur, uid = CREDIT === "pay" && pay ? pay : cur, other = moved ? (uid === pay ? cur : pay) : "";
     const w = who.get(uid), un = !uid || uid === "UNASSIGNED";
-    const tlUid = w ? (w.tlUid || uid) : "", tlName = w ? (w.tlName || (w.tlUid ? "" : w.name)) : "";
+    const tlUid = w ? (w.tlUid || uid) : "", tlName = w ? (w.tlName || (w.tlUid ? (who.get(w.tlUid) || {}).name || "" : w.name)) : "";
     return {
       reg: r[F.reg] || 0, k: r[F.k], uid: un ? "UNASSIGNED" : uid,
       moved, otherOwner: moved ? nameOf(other) + (other && other !== "UNASSIGNED" ? " (" + other + ")" : "") : "",
@@ -1421,23 +1423,24 @@ function fuR(){ const R = FU.rules || {}, n = (v, d) => (typeof v === "number" ?
   return {W1: n(R.fuWin1, 0), REP: n(R.fuRepeat, 3), NRC: n(R.nrChecks, 2), PRE: n(R.preDays, 1), WAM: n(R.waMin, 5), RCM: n(R.recallMin, 30)}; }
 function sopOf(x, r, F, un){
   const {W1, REP, PRE} = fuR();
-  const o = {sop: "", prev: "", checks: 0, connEver: false, firstc: 0, lastany: 0};
+  const o = {sop: "", prev: "", checks: 0, connEver: false, firstc: 0, lastany: 0, c1: "", c2: ""};
   if (!FU.on) return o;
-  if (un){ o.sop = FU_ST.un; return o; }
+  const fin = v => { o.sop = v; if (!o.c1) o.c1 = v; if (!o.c2) o.c2 = v; return o; };   // one status for both checks
+  if (un) return fin(FU_ST.un);
   const days = {}; let seq = false, seq2 = false, seq3 = false;
   String((F.dd !== undefined && r[F.dd]) || "").split(",").forEach(p => { if (!p) return; const i = p.indexOf(":"), k = p.slice(0, i);
     if (k === "q") seq = true; else if (k === "q2") seq2 = true; else if (k === "q3") seq3 = true; else if (k === "f") o.firstc = +p.slice(i + 1); else if (k === "l") o.lastany = +p.slice(i + 1); else if (/^-?\d+$/.test(k)) days[+k] = +p.slice(i + 1); });
   const base = x.asg || r[F.reg] || 0;
-  if (!base){ o.sop = FU_ST.before; return o; }
+  if (!base) return fin(FU_ST.before);
   const b = istDay(base), D = istDay(Date.now()) - b;
   const cov = FU.from ? istDay(new Date(FU.from + "T00:00:00+05:30").getTime()) - b : -99999;
   const paid = r[F.paidOn] ? istDay(r[F.paidOn]) - b : null;
   const U = FU.upto ? istDay(new Date(FU.upto + "+05:30").getTime()) - b : D, L = Math.min(D, U);
   const or = (st, en) => { let f = 0; for (let d = st; d <= en; d++) f |= days[d] || 0; return f; };
   for (const d in days) if (+d >= -PRE && (days[d] & 2)) o.connEver = true;
-  if (paid !== null){ o.sop = FU_ST.done; return o; }                 // application paid (Payment approved): always Follow Up Done
-  if (NREQ_RE.test(x.stage + " " + x.sub) && o.connEver){ o.sop = FU_ST.nreq; return o; }
-  if (W1 < cov){ o.sop = FU_ST.before; return o; }
+  if (paid !== null) return fin(FU_ST.done);                          // application paid (Payment approved): always Follow Up Done
+  if (NREQ_RE.test(x.stage + " " + x.sub) && o.connEver) return fin(FU_ST.nreq);
+  if (W1 < cov) return fin(FU_ST.before);
   // SOP (28 Dec 2026): only two checks.
   //  Check 1 (unchanged): connected call or the full attempt = Done; something but not enough = Incomplete; nothing = Pending.
   //  Check 2 (the next REP days):
@@ -1448,9 +1451,9 @@ function sopOf(x, r, F, un){
   //  No check 3 or later.
   const res = [], s2 = W1 + 1, e2 = W1 + REP;
   const f1 = or(-PRE, W1);
-  if (W1 >= L){ o.sop = (f1 & 2) || seq ? FU_ST.done : FU_ST.due; return o; }      // check 1 still running
+  if (W1 >= L){ o.sop = o.c1 = (f1 & 2) || seq ? FU_ST.done : FU_ST.due; o.c2 = FU_ST.due; return o; }      // check 1 still running
   const r1 = (f1 & 2) || seq ? FU_ST.done : !f1 ? FU_ST.pend : FU_ST.inc;
-  res.push(r1);
+  res.push(r1); o.c1 = r1; o.c2 = FU_ST.due;                                 // check 2 still running until it is over
   if (e2 < L && s2 >= cov){
     const f2 = or(s2, e2);
     let r2;
@@ -1463,7 +1466,7 @@ function sopOf(x, r, F, un){
       r2 = (f2 & 7) ? FU_ST.done : FU_ST.pend;
       if (r2 === FU_ST.pend && (or(e2 + 1, L) & 7)){ r2 = FU_ST.done; o.late = true; }       // followed up after check 2
     }
-    res.push(r2);
+    res.push(r2); o.c2 = r2;
   }
   o.checks = res.length;
   if (res.length){ o.sop = res[res.length - 1]; o.prev = o.late ? "Check 2 not met, followed up later" : res.length > 1 ? res[0] : ""; }
@@ -1538,7 +1541,7 @@ function followOf(r, F, D, un){
              short: v("short"), rapid: v("rapid"), unret: v("unret"), pend: v("pend")};
   x.attempts = Math.max(0, x.oc - x.rapid);
   Object.assign(x, sopOf(x, r, F, un));
-  x.fuStat = x.sop;
+  x.fuStat = x.sop; x.c1Stat = x.c1 || ""; x.c2Stat = x.c2 || "";
   x.callsB = !FU.on || un ? "" : x.oc === 0 ? "0 calls" : x.oc <= 2 ? "1–2 calls" : x.oc <= 5 ? "3–5 calls" : "6+ calls";
   x.partial = FU.on && x.asg && FU.from && x.asg < new Date(FU.from + "T00:00:00").getTime();
   // QA checks (rules adjustable on the QA Audits page)
@@ -1578,6 +1581,7 @@ function durTxt(sec){
   const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60;
   return d ? d + " d " + h + " h" : h ? h + " h " + m + " min" : m ? m + " min" + (s2 ? " " + s2 + " s" : "") : s2 + " s";
 }
+function stTag(v){ return v ? '<span class="tagx ' + (FU_CLS[v] || "neutral") + '">' + esc(v) + '</span>' : '<span class="na">–</span>'; }
 function fuTag(a){ return a.fuStat ? '<span class="tagx ' + (FU_CLS[a.fuStat] || "neutral") + '">' + esc(a.fuStat) + '</span>' : '<span class="na">–</span>'; }
 async function load(isBackground){
   if (!isBackground && !HI.length) showNotice("load", "Loading High Intent leads…<div class='bar'><i></i></div>");
@@ -1611,6 +1615,8 @@ const FL = [
   {id:"fEnr",   key:"enrStat"},
   {id:"fAudit", key:"audStat"},
   {id:"fFu",    key:"fuStat", blank:"–"},
+  {id:"fC1",    key:"c1Stat", blank:"–"},
+  {id:"fC2",    key:"c2Stat", blank:"–"},
   {id:"fCalls", key:"callsB", blank:"–"},
   {id:"fStage", key:"stage", blank:"(No stage yet)"},
   {id:"fSub",   key:"sub", blank:"(No sub stage)"},
@@ -1745,7 +1751,9 @@ const COLS = [
           return l ? '<small class="subl">first call ' + dateTxt(f) + ', ' + timeTxt(f) + '</small><small class="subl">last call ' + dateTxt(l) + ', ' + timeTxt(l) + '</small>' : ""; })() +
         (a.partial ? '<small class="subl">counted from ' + esc(FU.from) + '</small>' : "")},
   {k: "talk", g: "fu", t: "Talk time", fu: true, sort: a => a.talk, cell: a => FU.on ? durTxt(a.talk) : '<span class="na">–</span>', cls: "num"},
-  {k: "fu", g: "fu", t: "Follow-up status (through API logs)", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.prev ? '<small class="subl prevck">Previous check: ' + esc(a.prev) + '</small>' : "") + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
+  {k: "c1", g: "fu", t: "Check 1", fu: true, sort: a => a.c1Stat, cell: a => stTag(a.c1Stat)},
+  {k: "c2", g: "fu", t: "Check 2", fu: true, sort: a => a.c2Stat, cell: a => stTag(a.c2Stat) + (a.late ? '<small class="subl prevck">not met in check 2, followed up later</small>' : "")},
+  {k: "fu", g: "fu", t: "Final follow-up status", fu: true, sort: a => a.fuStat, cell: a => fuTag(a) + (a.others ? '<small class="subl">others called ' + a.others + '×</small>' : "")},
   {k: "stage", g: "fu", t: "Lead stage", fu: true, sort: a => a.stage, cell: a => a.stage ? '<b>' + esc(a.stage) + '</b>' + (a.sub ? '<small class="subl">' + esc(a.sub) + '</small>' : "") : '<span class="na">–</span>'},
   {k: "inb", g: "fu", t: "Inbound calls", fu: true, off: true, sort: a => a.inr * 1000 + a.inm, cell: a => FU.on && (a.inr || a.inm) ? '<div class="oabox">' + (a.inr ? '<span class="oal"><span>Received</span><b>' + a.inr + '</b></span>' : "") + (a.inm ? '<span class="oal"><span>Missed</span><b class="badn">' + a.inm + '</b></span>' : "") + '</div>' : '<span class="na">–</span>'},
   {k: "oth", g: "fu", t: "Other actions", fu: true, off: true, sort: a => a.oth, cell: othCell},
@@ -1830,7 +1838,7 @@ function render(){
   $("fuRow").hidden = !FU_LIVE; ["fStage", "fSub"].forEach(id => { if (!FU_LIVE && $(id).value) $(id).value = ""; });
   { const o = document.querySelector('#groupBy option[value="stage"]'); if (o) o.hidden = !FU_LIVE; if (!FU_LIVE && groupBy === "stage"){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   $("fSug").closest("label").hidden = true; if ($("fSug").value) $("fSug").value = "";      // same as Follow-up status now
-  ["fFu", "fCalls"].forEach(id => { $(id).closest("label").hidden = !FU.on; if (!FU.on && $(id).value) $(id).value = ""; });
+  ["fFu", "fC1", "fC2", "fCalls"].forEach(id => { $(id).closest("label").hidden = !FU.on; if (!FU.on && $(id).value) $(id).value = ""; });
   { const o = document.querySelector('#groupBy option[value="sug"]'); if (o) o.hidden = true; const o2 = document.querySelector('#groupBy option[value="fu"]'); if (o2) o2.hidden = !FU.on;
     if (groupBy === "sug" || (groupBy === "fu" && !FU.on)){ groupBy = "owner"; $("groupBy").value = "owner"; } }
   paintColMenu();
@@ -2085,13 +2093,13 @@ async function csvDownload(){
     }
     head = ["Registered on", "Time", "Skill", "Program", "Discipline", "Traffic channel", "Publisher", "Lead owner", "Owner UID", "Team leader", "Coordinator", "Coach",
             "Payment approved", "Payment date", "Enrolment", "Enrolment date", "Current owner", "Owner at payment"].concat(AUD ? ["QA audit", "Audit team", "Audit date", "Audit remarks", "Owner UID at audit", "Times audited"] : [],
-            FU_LIVE ? ["Assigned on", "Lead stage", "Sub stage"] : [], FU.on ? ["Follow-up status (through API logs)", "Outbound calls after assignment", "Connected outbound calls", "Inbound received", "Inbound missed", "Talk time (seconds)",
+            FU_LIVE ? ["Assigned on", "Lead stage", "Sub stage"] : [], FU.on ? ["Check 1", "Check 2", "Final follow-up status", "Outbound calls after assignment", "Connected outbound calls", "Inbound received", "Inbound missed", "Talk time (seconds)",
             "First call", "Last call", "First response (minutes)", "Days tried", "Attempts (rapid repeats merged)", "Other actions", "Calls by others", "Counted from"] : [], AUD && FU.on ? ["QA checks", "Suggested QA"] : [], ["Lead Id"]);
     lines = LIST_ROWS.map(a => [dateTxt(a.reg), timeTxt(a.reg), a.skill, a.program, a.discipline, a.channel, a.publisher, a.uid === "UNASSIGNED" ? "Unassigned" : a.owner,
             a.uid === "UNASSIGNED" ? "" : a.uid, a.tlName, a.coord, coachesOf(a.coord).join(", "), a.paidStat, a.paidOn ? dateTxt(a.paidOn) : "",
             a.enrolled ? "Enrolled" : "Not yet", a.enrolledOn ? dateTxt(a.enrolledOn) : "", a.curOwner, a.payOwner].concat(AUD ? [a.audStat, a.aud ? a.aud.team : "", a.aud ? dateTxt(a.aud.on) : "", a.aud ? a.aud.rem : "", a.aud ? a.aud.ownerAt : "", a.aud ? a.aud.n : ""] : [],
             FU_LIVE ? [a.asg ? dateTxt(a.asg) + " " + timeTxt(a.asg) : "", a.stage, a.sub] : [],
-            FU.on ? [a.fuStat, a.oc, a.ocon, a.inr, a.inm, a.talk, a.firstc ? dateTxt(a.firstc) + " " + timeTxt(a.firstc) : "", (a.lastany || a.lastc) ? dateTxt(a.lastany || a.lastc) + " " + timeTxt(a.lastany || a.lastc) : "", a.first >= 0 ? a.first : "", a.days, a.attempts, a.oth, a.others, a.partial ? FU.from : ""] : [],
+            FU.on ? [a.c1Stat, a.c2Stat, a.fuStat, a.oc, a.ocon, a.inr, a.inm, a.talk, a.firstc ? dateTxt(a.firstc) + " " + timeTxt(a.firstc) : "", (a.lastany || a.lastc) ? dateTxt(a.lastany || a.lastc) + " " + timeTxt(a.lastany || a.lastc) : "", a.first >= 0 ? a.first : "", a.days, a.attempts, a.oth, a.others, a.partial ? FU.from : ""] : [],
             AUD && FU.on ? [a.flags.join("; "), a.sug] : [], [LID.get(a.k) || ""]));
     name = "high-intent-leads";
   }
@@ -2242,7 +2250,7 @@ msEnhance("fPub");
 msEnhance("fPaid");
 msEnhance("fAudit");
 msEnhance("fEnr");
-["fFu", "fCalls", "fStage", "fSub", "fSug"].forEach(msEnhance);
+["fFu", "fC1", "fC2", "fCalls", "fStage", "fSub", "fSug"].forEach(msEnhance);
 
 /* Coaches (helping hands of a coordinator): shown next to the coordinator's name */
 let COACHES = new Map();
