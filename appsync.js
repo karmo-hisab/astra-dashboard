@@ -108,7 +108,11 @@
         var c = Array.prototype.map.call(r.querySelectorAll("td"), function(td){ return td.textContent.trim().replace(/\s+/g, " "); });
         var uid = (/(\d{4,6})\s*$/.exec(c[3]) || [])[1];   // "Sunaina-TL-31529" -> 31529
         if (!uid){ st.noUid = (st.noUid || 0) + 1; return; }
-        rows.push([uid, when(c[6]), /out/i.test(c[2]) ? "o" : "i", /answer/i.test(c[4]) ? 1 : 0, secs(c[8])]);
+        // the student's Lead ID (32 hex characters, from the applicant link in the row): sent once to the dashboard, which
+        // turns it into the same one-way code as the rest of our data and never stores it; names / mobiles never leave this tab
+        var lm = /(?:^|[^0-9a-f])([0-9a-f]{32})(?![0-9a-f])/i.exec((r.cells[0] && r.cells[0].innerHTML) || "") || /(?:^|[^0-9a-f])([0-9a-f]{32})(?![0-9a-f])/i.exec(r.innerHTML);
+        rows.push([uid, when(c[6]), /out/i.test(c[2]) ? "o" : "i", /answer/i.test(c[4]) ? 1 : 0, secs(c[8]), lm ? lm[1].toLowerCase() : ""]);
+        if (lm) st.withLead = (st.withLead || 0) + 1;
       });
       st.pages = p + 1; st.rows = rows.length;
       await sleep(250);
@@ -147,7 +151,8 @@
     /* days to read: yesterday (always, it may have been read early) + any day of the last 7 that has nothing saved */
     plan: async function(ticket){
       var j = await savedDays(ticket), out = [], t0 = new Date(j.today + "T12:00:00+05:30");
-      for (var k = 1; k <= 7; k++){ var d = isoDay(new Date(t0.getTime() - k * 86400000)); if (k === 1 || !j.days[d]) out.push(ddmm(d)); }
+      // + the last 4 days once more if they were saved before calls carried their lead (so SIM calls count in leads engaged)
+      for (var k = 1; k <= 7; k++){ var d = isoDay(new Date(t0.getTime() - k * 86400000)); if (k === 1 || !j.days[d] || (k <= 4 && j.lk && !j.lk[d])) out.push(ddmm(d)); }
       return out;
     },
     auto: async function(ticket, onlyMissing){
