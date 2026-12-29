@@ -812,9 +812,18 @@ td.stcol{min-width:150px} td.stcol .tagx{white-space:normal;display:inline-block
   .table-panel .tablebox table.sumv td:not(:first-child){font-variant-numeric:tabular-nums}
   .table-panel .tablebox table.sumv .stc b{font-size:15px;line-height:1.2}
   .table-panel .tablebox table.sumv .stc small{display:block;font-size:12px;margin-top:2px}
-  /* Lead list: tags and long text wrap inside their column */
-  .table-panel .tablebox table.listv .tagx{white-space:normal;display:inline-block;max-width:100%;line-height:1.3;text-align:center}
-  .table-panel .tablebox table.listv td{overflow-wrap:break-word}
+  /* Lead list, like Meritto's Lead Manager: one-line headers, no column lines, each cell at most two short lines
+     (value + a small grey line), long text cut with "…", small pill tags */
+  .table-panel .tablebox table.listv thead th{white-space:nowrap!important;border-right:none!important;vertical-align:middle!important;font-size:12.5px!important;padding:12px 14px!important}
+  .table-panel .tablebox table.listv td{border-right:none;padding:11px 14px!important;font-size:13px;white-space:nowrap}
+  .table-panel .tablebox table.listv td > div{overflow:hidden}
+  .table-panel .tablebox table.listv td b,.table-panel .tablebox table.listv td .subl,.table-panel .tablebox table.listv td .who small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .table-panel .tablebox table.listv td b{font-weight:600}
+  .table-panel .tablebox table.listv td .subl{font-size:12px;margin-top:2px}
+  .table-panel .tablebox table.listv td .inbl{margin-top:2px}
+  .table-panel .tablebox table.listv .tagx{white-space:nowrap;display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:999px;line-height:1.4;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+  .table-panel .tablebox table.listv .lid{font-size:11.5px;max-width:none;word-break:normal;white-space:nowrap}
+  .table-panel .tablebox table.listv .copybtn{min-height:26px;padding:2px 10px;font-size:12px}
 }
 </style>
 <script>
@@ -1323,8 +1332,8 @@ let HI_DATA = null, HAS_PAY = false;
 let CREDIT = "cur";   // always the current owner (19 Dec 2026); the owner at payment is shown in small text below the name
 let lastView = "", COLW = {key: "", w: []}, LISTW = [];
 /* Lead list column widths (px): wide enough that rows stay 2-3 lines high; the Lead Id fits on one line with its Copy button */
-const LIST_W = {reg: 130, skill: 130, program: 190, discipline: 160, channel: 130, publisher: 150, owner: 190, paid: 130, enr: 130, aud: 130,
-                asg: 130, calls: 190, talk: 110, c1: 150, c2: 150, stage: 160, inb: 130, oth: 190, first: 130, flags: 190, sug: 130, lid: 330};
+const LIST_W = {reg: 150, skill: 120, program: 230, discipline: 170, channel: 160, publisher: 170, owner: 210, paid: 170, enr: 130, aud: 130,
+                asg: 150, calls: 220, talk: 120, c1: 170, c2: 170, stage: 150, inb: 140, oth: 160, first: 150, flags: 190, sug: 140, lid: 350};
 let TOTALS_OK = false, HI = [], FRESH = [], ACCESS = null, view = "list", groupBy = "team", pg = 1;
 const sortS = {key: "", dir: -1}, sortL = {key: "", dir: 1};
 const DAYMS = 864e5;
