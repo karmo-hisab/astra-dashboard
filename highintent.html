@@ -803,8 +803,8 @@ td.stcol{min-width:150px} td.stcol .tagx{white-space:normal;display:inline-block
   .table-panel .tablebox th .arr{width:auto!important;margin-left:4px!important;white-space:nowrap}
   .table-panel .tablebox th .dotk{margin-right:5px}
   /* Summary */
-  .table-panel .tablebox table.sumv{table-layout:fixed!important;width:auto!important;min-width:0}
-  .table-panel .tablebox table.sumv th,.table-panel .tablebox table.sumv td{width:116px!important}
+  /* full width: the name column 260px, the number columns share the rest equally (at least 110px each, else it scrolls) */
+  .table-panel .tablebox table.sumv{table-layout:fixed!important;width:100%!important}
   .table-panel .tablebox table.sumv th:first-child,.table-panel .tablebox table.sumv td:first-child{width:260px!important;text-align:left}
   .table-panel .tablebox table.sumv th:not(:first-child),.table-panel .tablebox table.sumv td:not(:first-child){text-align:center}
   .table-panel .tablebox table.sumv td:first-child .who b{white-space:normal;line-height:1.3}
@@ -1932,7 +1932,9 @@ function render(){
   $("tbody").innerHTML = items.map(toRow).join("") || '<tr><td class="empty" colspan="' + head.length + '">Nothing matches these filters.</td></tr>';
   $("pageInfo").textContent = !rows.length ? "" : totalsOk ? "Showing " + fmt(start + 1) + "–" + fmt(start + items.length) + " of " + fmt(rows.length) : "Page " + fmt(pg);
   $("prevBtn").disabled = pg <= 1; $("nextBtn").disabled = pg >= pages;
-  if (view === "summary"){ tbl.style.width = ""; tbl.style.tableLayout = ""; [...$("thead").children].forEach(th => { th.style.width = ""; }); }
+  if (view === "summary"){ tbl.style.width = ""; tbl.style.tableLayout = ""; [...$("thead").children].forEach(th => { th.style.width = ""; th.style.minWidth = ""; });
+    tbl.style.minWidth = (260 + (head.length - 1) * 110) + "px"; }
+  else tbl.style.minWidth = "";
   else if (window.innerWidth > 720 && rows.length){
     const ths = [...$("thead").children];
     if (!same) COLW = {key: wkey, w: ths.map(th => th.offsetWidth)};
