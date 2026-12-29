@@ -4,9 +4,65 @@
    Saving needs a one-time ticket (30 min) that only the signed-in dashboard owner can get (api({what: "appTicket"})).
    Use:  HKAPP.run(["26/12/2026", "25/12/2026"], ticket or function returning the ticket).then(...)  ->  {"26/12/2026": {rows, saved, err}, ...}          */
 (function(){
-  var IN_APP = "/communications/communications-log-mobile";
+  var IN_APP = "/communications/communications-log-mobile", NPF_PAGE = "/counsellors/counsellor-productivity-report";
+  /* NPF mode: on NPF's "User Productivity Report" page, read NPF's own per-counselor counts (leads engaged overall / own,
+     notes, WhatsApp, follow-ups) for the last 3 finished days and save COUNTS ONLY per counselor UID. Nothing about leads. */
+  if (location.pathname.indexOf(NPF_PAGE) === 0 && typeof jsVars !== "undefined" && window.jQuery){
+    var API0 = "https://script.google.com/macros/s/AKfycbwrIMxy6N874vreI4gv83OndtlEsfYKWwqIaWs4sdTwtxnTUObiv7BpEQNVTpeqd1Cc/exec";
+    var mk = /[#&]hkt=([a-f0-9]{64})/.exec(location.hash || "");
+    if (!mk){ alert("HK sync: open it from the Jobs page (Sync NPF counts now) so it has an upload ticket."); return; }
+    if (window.HKNPF_BUSY){ alert("HK sync is already running in this tab."); return; }
+    window.HKNPF_BUSY = true; var tk0 = mk[1]; history.replaceState(null, "", location.pathname + location.search);
+    var bx = document.createElement("div");
+    bx.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483647;background:#0b1220;color:#e6edf7;font:13px/1.45 system-ui,sans-serif;" +
+      "padding:12px 14px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);max-width:340px;border:1px solid #f0b429";
+    document.body.appendChild(bx);
+    var lines = {}, show = function(note){ bx.innerHTML = "<b style='color:#f0b429'>HK sync · NPF productivity counts</b><br>" +
+      Object.keys(lines).map(function(d){ return d + ": " + lines[d]; }).join("<br>") + "<br><small style='color:#9fb0c8'>" + (note || "Keep this tab open until it says done.") + "</small>"; };
+    var COLS = {LeadsEngaged: "Leads Engaged (Overall)", LeadsAssignEngaged: "Leads Engaged (Assigned)", OverallNotesAdded: "Notes Added (Total)",
+                WhatsApp: "WhatsApp (Lead)", "OverallFollow-upAdded": "Followup Added (Total)"};
+    var cid = jQuery("[name=h_college_id]").val();
+    var sel = document.querySelector('[name="counsellorFields[]"]');
+    var ids = sel ? Array.prototype.filter.call(sel.options, function(o){ return /-\d{4,6}\s*\(/.test(o.textContent) || /\.\d{4,6}@/.test(o.textContent); }).map(function(o){ return o.value; }) : [];
+    var readDay = async function(dmy){
+      var out = [];
+      for (var i = 0; i < ids.length; i += 100){
+        var t = await jQuery.ajax({url: jsVars.ajaxCounsellorProductivityDataLink, type: "post", dataType: "html", headers: {"X-CSRF-TOKEN": jsVars._csrfToken},
+          data: {headCounsellors: [], counsellorIds: ids.slice(i, i + 100), collegeId: cid, formId: "", selectedColumns: COLS, selectedLeadStages: {}, selectedApplicationStages: {},
+                 dateRange: dmy + "," + dmy, isChildUsersExists: 0, itemPerPage: 200, page: 1, zones: [], courses: [], specializations: [], sources: []}});
+        if (String(t).trim() === "session_logout") throw new Error("Meritto signed out: sign in again and repeat");
+        var d = document.createElement("div"); d.innerHTML = t;
+        Array.prototype.forEach.call(d.querySelectorAll("tr"), function(r){
+          var c = Array.prototype.map.call(r.children, function(x){ return x.textContent.trim(); });
+          var m = /-(\d{4,6})\s*\(/.exec(c[0] || "") || /\.(\d{4,6})@/.exec(c[0] || "");     // only the UID is kept, never the name
+          if (m && c.length >= 6){ var v = c.slice(1, 6).map(function(x){ return parseInt(x.replace(/,/g, ""), 10) || 0; });
+            if (v.some(function(x){ return x; })) out.push([m[1]].concat(v)); }
+        });
+      }
+      return out;
+    };
+    (async function(){
+      try {
+        if (!ids.length) throw new Error("couldn't find the counsellor list on this page");
+        var now = new Date(Date.now() + 5.5 * 3600000);
+        for (var k = 3; k >= 1; k--){
+          var iso = new Date(now.getTime() - k * 86400000).toISOString().slice(0, 10), p = iso.split("-"), dmy = p[2] + "/" + p[1] + "/" + p[0];
+          lines[dmy] = "reading…"; show();
+          try {
+            var rows = await readDay(dmy);
+            var r = await (await fetch(API0, {method: "POST", body: JSON.stringify({what: "npfSave", ticket: tk0, day: iso, rows: rows})})).json();
+            lines[dmy] = r.ok ? "<span style='color:#7ee2a8'>" + r.saved + " counselors saved ✓</span>" : "<span style='color:#ff8a8a'>" + (r.message || r.error) + "</span>";
+          } catch (e) { lines[dmy] = "<span style='color:#ff8a8a'>" + String(e && e.message || e).slice(0, 150) + "</span>"; }
+          show();
+        }
+        show("Done. Refresh the Productivity page.");
+      } catch (e) { show("<span style='color:#ff8a8a'>" + String(e && e.message || e) + "</span>"); }
+      window.HKNPF_BUSY = false;
+    })();
+    return;
+  }
   if (/nopaperforms\.(io|com)$/.test(location.hostname) && location.pathname.indexOf(IN_APP) < 0){
-    if (confirm("HK sync works on Meritto's In-App Call Logs page. Open it now? (Click the HK sync bookmark again there.)")) location.href = location.origin + IN_APP + location.hash;
+    if (confirm("HK sync works on Meritto's In-App Call Logs page (or NPF's User Productivity Report page). Open it now? (Click the HK sync bookmark again there.)")) location.href = location.origin + IN_APP + location.hash;
     return;
   }
   if (location.pathname.indexOf(IN_APP) < 0 || typeof jsVars === "undefined") { alert("Open Meritto's In-App Call Logs page (signed in), then click HK sync."); return; }
