@@ -1152,12 +1152,11 @@ table.jbt td.rem{min-width:220px;overflow-wrap:anywhere}
     <h2 class="section-title" id="jaTitle"><svg class="ic lg" aria-hidden="true"><use href="#i-pending"/></svg>In-App (SIM) calls</h2>
     <p class="tip" style="margin:0 0 10px">Calls made from the Meritto mobile app on a counselor's own SIM are not in Meritto's API. They are read from Meritto's <b>In-App Call Logs</b> page: automatically at about 9:25 am (again at 11:25 am and 1:25 pm if a day is missing, when the Claude desktop app is open), or with the button below. Only counselor ID, time, in/out, answered and duration are saved.</p>
     <div id="jaDays" class="tip" style="margin-bottom:10px">Checking saved days…</div>
-    <div class="jrow"><button type="button" class="csvbtn" id="jaSync">▶ Sync app calls now</button> <small class="tip" id="jaMsg"></small></div>
-    <div class="jrow" style="margin-top:8px"><button type="button" class="csvbtn" id="jnSync">▶ Sync NPF counts now</button> <small class="tip" id="jnMsg">Notes, leads engaged (overall / own), WhatsApp and follow-ups for the last 3 days, straight from NPF's User Productivity Report, so the Productivity page matches NPF. Opens NPF in a new tab: click the same <b>HK sync</b> bookmark there (about 1 minute). Counts only, per counselor.</small></div>
+    <div class="jrow"><button type="button" class="csvbtn" id="jaSync">▶ Sync now (In-App calls + NPF counts)</button> <small class="tip" id="jaMsg"></small></div>
     <details style="margin-top:10px"><summary class="tip" style="cursor:pointer">How it works (one-time setup: the <b>HK sync</b> bookmark)</summary>
       <ol class="tip" style="margin:8px 0 0 18px;line-height:1.6">
         <li>Drag this button to your bookmarks bar (press Ctrl+Shift+B in Chrome if the bar is hidden): <a id="jaBm" class="csvbtn" style="cursor:grab" title="Drag me to your bookmarks bar">HK sync</a></li>
-        <li>Click <b>Sync app calls now</b> above. Meritto's In-App Call Logs opens in a new tab (sign in to Meritto if it asks).</li>
+        <li>Click <b>Sync now</b> above. Meritto's In-App Call Logs opens in a new tab (sign in to Meritto if it asks).</li>
         <li>In that tab, click the <b>HK sync</b> bookmark. A box at the bottom right shows each day being read and saved: about 4-10 minutes a day. Keep the tab open until it says done.</li>
         <li>It reads yesterday and any missing day of the last 7 days. The upload ticket in the link works for 30 minutes and only for saving app calls.</li>
       </ol></details>
@@ -1389,23 +1388,13 @@ async function loadAppDays(){
   }catch(e){ el.textContent = "Couldn't read the saved days: " + e.message; }
 }
 const fmtN = n => Number(n).toLocaleString("en-IN");
-$("jnSync").addEventListener("click", async () => {
-  const b = $("jnSync"); b.disabled = true; $("jnMsg").textContent = "Getting an upload ticket…";
-  try{
-    const j = await api({what: "appTicket"});
-    if (!j.ok) throw new Error(j.message || "no ticket");
-    window.open(MERITTO_INAPP.replace("/communications/communications-log-mobile", "/counsellors/counsellor-productivity-report") + "#hkt=" + j.ticket, "_blank", "noopener");
-    $("jnMsg").innerHTML = "NPF's User Productivity Report opened in a new tab. Click the <b>HK sync</b> bookmark there (ticket valid 30 minutes).";
-  }catch(e){ $("jnMsg").textContent = "Couldn't start: " + e.message; }
-  finally{ b.disabled = false; }
-});
 $("jaSync").addEventListener("click", async () => {
   const b = $("jaSync"); b.disabled = true; $("jaMsg").textContent = "Getting an upload ticket…";
   try{
     const j = await api({what: "appTicket"});
     if (!j.ok) throw new Error(j.message || "no ticket");
     window.open(MERITTO_INAPP + "#hkt=" + j.ticket, "_blank", "noopener");
-    $("jaMsg").innerHTML = "Meritto opened in a new tab. Click the <b>HK sync</b> bookmark there (ticket valid 30 minutes).";
+    $("jaMsg").innerHTML = "Meritto opened in a new tab. Click your <b>HK sync</b> (In App Call Sync) bookmark there: it reads NPF's counts (notes, leads engaged, WhatsApp, follow-ups; about 1 minute), then the In-App calls. Ticket valid 30 minutes.";
   }catch(e){ $("jaMsg").textContent = "Couldn't start: " + e.message; }
   finally{ b.disabled = false; }
 });
