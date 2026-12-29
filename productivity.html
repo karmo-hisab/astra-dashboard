@@ -1736,30 +1736,46 @@ $("pdPdf").addEventListener("click", async () => {
   try{
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
-    const ncol = MET.reduce((s, m) => s + parts(m).length, 0);   // compact: A4 portrait unless Own / Other columns are open
+    /* One table per coordinator: every person on their own row (no team / TL / grand totals), role under the name,
+       coordinator and coach named at the top of each table (repeated on every page it runs over). */
+    const ncol = MET.reduce((s, m) => s + parts(m).length, 0);
     const {jsPDF} = window.jspdf, doc = new jsPDF({unit: "pt", format: "a4", orientation: ncol > 13 ? "landscape" : "portrait"}), W0 = doc.internal.pageSize.getWidth();
-    doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.text("Productivity: " + VIEWD.head, W0 / 2, 24, {align: "center"});
-    doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.text("Own = the lead's current owner is the counselor. Calls: A = Ameyo, App = In-App (SIM). Team rows add up their people.", W0 / 2, 34, {align: "center"});
-    const grp = [{content: "", styles: {fillColor: [27, 42, 74]}}].concat(MET.map(m => ({content: m.t, colSpan: parts(m).length})), [{content: "Remarks", rowSpan: 2}]);
-    const sub = ["Team / TL / Counselor"].concat(...MET.map(m => parts(m).map(p => m.own ? "Own" : PART_T[p])));
-    const R = rowsFlat();
-    const lab = r => r.kind === "p" ? r.a.name + "\n" + r.a.uid : r.kind === "c" ? teamName(r.a.name) : r.kind === "t" ? "TL: " + r.a.name : r.label;
-    doc.autoTable({startY: 40, head: [grp, sub], body: R.map(r => [lab(r)].concat(...MET.map(m => parts(m).map(p => { const v = mv(r.a, m, p), ap = r.a[m.k + "_a"] || 0;
-      return m.app && p === "t" && v > 0 && ap ? show(m, v) + "\nA " + show(m, v - ap) + "\nApp " + show(m, ap) : show(m, v); })), [remText(r)])), theme: "grid", margin: {left: 12, right: 12},
-      styles: {fontSize: 6.5, textColor: 0, lineColor: 160, lineWidth: 0.35, halign: "center", valign: "middle", cellPadding: 1.8, overflow: "linebreak"},
-      columnStyles: (() => { const cs = {0: {halign: "left", cellWidth: 78}}, keys = [].concat(...MET.map(m => parts(m).map(() => m))), free = W0 - 24 - 78 - 62;
-        const wt = keys.map(m => m.time ? 1.7 : 1), unit = free / wt.reduce((a, b) => a + b, 0);
-        keys.forEach((m, i) => { cs[1 + i] = {cellWidth: unit * wt[i]}; }); cs[1 + ncol] = {halign: "left", cellWidth: 62, fontSize: 5.8}; return cs; })(),
-      headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold", fontSize: 6, halign: "center", valign: "middle"},
-      didParseCell: x => { if (x.section !== "body") return; const r = R[x.row.index];
-        if (r.kind === "c"){ x.cell.styles.fillColor = [203, 213, 225]; x.cell.styles.fontStyle = "bold"; }
-        else if (r.kind === "t"){ x.cell.styles.fillColor = [241, 245, 249]; x.cell.styles.fontStyle = "bold"; }
-        else if (r.kind === "g"){ x.cell.styles.fontStyle = "bold"; x.cell.styles.fillColor = [226, 232, 240]; } }});
+    const D = s => { const d = new Date(s + "T12:00:00+05:30"), n = d.getDate(), sf = (n % 10 === 1 && n !== 11) ? "st" : (n % 10 === 2 && n !== 12) ? "nd" : (n % 10 === 3 && n !== 13) ? "rd" : "th";
+      return n + sf + " " + d.toLocaleString("en-IN", {month: "long", timeZone: "Asia/Kolkata"}) + " " + d.getFullYear(); };
+    const dated = PD.from === PD.to ? D(PD.from) : D(PD.from) + " to " + D(PD.to);
+    const uidOfName = nm => { for (const [u, w] of W) if (w.isCo && w.name === nm) return u; return ""; };
+    const coachOf = co => (PD.coaches || []).filter(x => x[0] === co).map(x => x[1] + (x[2] ? " (" + x[2] + ")" : ""));
+    const grp = [{content: "", styles: {fillColor: [27, 42, 74]}}].concat(MET.map(m => ({content: m.k === "out" ? m.t + " (attempted)" : m.t, colSpan: parts(m).length})), [{content: "Remarks", rowSpan: 2}]);
+    const sub = ["Name / UID · Role"].concat(...MET.map(m => parts(m).map(p => m.own ? "Own" : PART_T[p])));
+    const cellsOf = a => [].concat(...MET.map(m => parts(m).map(p => { const v = mv(a, m, p), ap = a[m.k + "_a"] || 0;
+      return m.app && p === "t" && v > 0 && ap ? show(m, v) + "\nA " + show(m, v - ap) + "\nApp " + show(m, ap) : show(m, v); })));
+    const colStyles = (() => { const cs = {0: {halign: "left", cellWidth: 84}}, keys = [].concat(...MET.map(m => parts(m).map(() => m))), free = W0 - 24 - 84 - 62;
+      const wt = keys.map(m => m.time ? 1.7 : 1), unit = free / wt.reduce((x, y) => x + y, 0);
+      keys.forEach((m, i) => { cs[1 + i] = {cellWidth: unit * wt[i]}; }); cs[1 + ncol] = {halign: "left", cellWidth: 62, fontSize: 5.8}; return cs; })();
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.text("Productivity Report Dated - " + dated, W0 / 2, 24, {align: "center"});
+    doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.text("Own = the lead's current owner is the counselor. Calls: A = Ameyo, App = In-App (SIM).", W0 / 2, 34, {align: "center"});
+    let y = 40;
+    for (const c of VIEWD.list){
+      const people = [];
+      for (const g of c.tlList){ const tl = g.people.filter(p => p.uid === g.uid), rest = g.people.filter(p => p.uid !== g.uid); people.push(...tl, ...rest); }
+      if (!people.length) continue;
+      const cu = uidOfName(c.name), coaches = coachOf(c.name);
+      const band = (txt, fill, color, size) => [{content: txt, colSpan: ncol + 2, styles: {fillColor: fill, textColor: color, fontSize: size, halign: "center", fontStyle: "bold"}}];
+      const head = [band("Coordinator: " + (c.name || "-") + (cu ? " (" + cu + ")" : ""), [255, 213, 79], 20, 8.5)];
+      if (coaches.length) head.push(band("Coach: " + coaches.join(", "), [219, 234, 254], 20, 7.5));
+      head.push(grp, sub);
+      doc.autoTable({startY: y, head, body: people.map(p => [p.name + "\n" + p.uid + (p.w && p.w.role ? " · " + p.w.role : "")].concat(cellsOf(p), [remText({kind: "p", a: p})])),
+        theme: "grid", margin: {left: 12, right: 12}, rowPageBreak: "avoid",
+        styles: {fontSize: 6.5, textColor: 0, lineColor: 160, lineWidth: 0.35, halign: "center", valign: "middle", cellPadding: 1.8, overflow: "linebreak"},
+        columnStyles: colStyles,
+        headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold", fontSize: 6, halign: "center", valign: "middle"},
+        didParseCell: x => { if (x.section === "body" && x.column.index === 0){ const p = people[x.row.index]; if (p && p.w && (p.w.isTL || p.w.isCo)) x.cell.styles.fontStyle = "bold"; } }});
+      y = doc.lastAutoTable.finalY + 14;
+    }
     doc.save("Productivity " + VIEWD.head + ".pdf");
   }catch(e){ alert("Couldn't make the PDF: " + e.message); }
   finally{ btn.disabled = false; btn.textContent = was; }
 });
-
 
 /* Filters: Hide / Show (remembered per page) */
 (function(){
