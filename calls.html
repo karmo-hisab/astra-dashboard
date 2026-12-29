@@ -1635,7 +1635,7 @@ function val(c, a, html){
     if (c.time) return clock(a[c.time] / a.aDays) + (html && a.aDays > 1 ? '<small class="adhsub">average</small>' : "");
     if (c.hours) return html ? '<b>' + dur(a[c.k]) + '</b>' + (a.aDays > 1 ? '<small class="adhsub">' + dur(a[c.k] / a.aDays) + ' / day</small>' : "") : dur(a[c.k]);
     if (c.dur) return html ? (a[c.k] ? '<b>' + fmt(a[c.k]) + '</b><small class="adhsub">' + dur(a[c.dur]) + '</small>' : '<span class="pc na">0</span>') : a[c.k] + (a[c.k] ? " (" + dur(a[c.dur]) + ")" : "");
-    if (c.perDay) return html ? '<b>' + fmt(a[c.k]) + '</b>' + (a.aDays > 1 ? '<small class="adhsub">' + (a[c.k] / a.aDays).toFixed(1) + ' / day</small>' : "") : String(a[c.k]);
+    if (c.perDay) return html ? '<b>' + fmt(a[c.k]) + '</b>' : String(a[c.k]);
   }
   if (c.k === "cpd") return fmt(Math.round(a.connected / n / days));
   const num = fmt(a[c.k]);
