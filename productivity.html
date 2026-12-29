@@ -1753,7 +1753,7 @@ $("pdPdf").addEventListener("click", async () => {
       const wt = keys.map(m => m.time ? 1.7 : 1), unit = free / wt.reduce((x, y) => x + y, 0);
       keys.forEach((m, i) => { cs[1 + i] = {cellWidth: unit * wt[i]}; }); cs[1 + ncol] = {halign: "left", cellWidth: 62, fontSize: 5.8}; return cs; })();
     doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.text("Productivity Report Dated - " + dated, W0 / 2, 24, {align: "center"});
-    doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.text("Own = the lead's current owner is the counselor. Calls: A = Ameyo, App = In-App (SIM).", W0 / 2, 34, {align: "center"});
+    doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.text("Own = the lead's current owner is the counselor. Calls: A = Ameyo, App = In-App (SIM).  Green row: talk time 1h30m+ or 80+ leads engaged.  Yellow row: talk time over 1h or 65-79 leads engaged.", W0 / 2, 34, {align: "center"});
     let y = 40;
     for (const c of VIEWD.list){
       const people = [];
@@ -1769,7 +1769,12 @@ $("pdPdf").addEventListener("click", async () => {
         styles: {fontSize: 6.5, textColor: 0, lineColor: 160, lineWidth: 0.35, halign: "center", valign: "middle", cellPadding: 1.8, overflow: "linebreak"},
         columnStyles: colStyles,
         headStyles: {fillColor: [27, 42, 74], textColor: 255, fontStyle: "bold", fontSize: 6, halign: "center", valign: "middle"},
-        didParseCell: x => { if (x.section === "body" && x.column.index === 0){ const p = people[x.row.index]; if (p && p.w && (p.w.isTL || p.w.isCo)) x.cell.styles.fontStyle = "bold"; } }});
+        didParseCell: x => { if (x.section !== "body") return; const p = people[x.row.index]; if (!p) return;
+          // whole row: green = talk time 1h30m+ or 80+ leads engaged; yellow = talk time over 1h (below 1h30m) or 65-79 leads engaged
+          const tk = p.talk || 0, en = p.eng || 0;
+          const fill = (tk >= 5400 || en >= 80) ? [198, 239, 206] : ((tk > 3600 && tk < 5400) || (en >= 65 && en < 80)) ? [255, 236, 153] : null;
+          if (fill) x.cell.styles.fillColor = fill;
+          if (x.column.index === 0 && p.w && (p.w.isTL || p.w.isCo)) x.cell.styles.fontStyle = "bold"; }});
       y = doc.lastAutoTable.finalY + 14;
     }
     doc.save("Productivity " + VIEWD.head + ".pdf");
