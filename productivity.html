@@ -1445,7 +1445,7 @@ async function load(isBackground){
     setUpdated("Activity synced up to " + (j.upto || "–"), false);
     const amLast = j.ameyoLast || (j.ameyoDays || []).slice().sort().pop();
     $("pdSync").innerHTML = '<b>Calls, missed calls & Echo:</b> up to ' + esc(j.cbUpto || j.upto || "–") + ' (every hour)' +
-      ' · <b>Notes, WhatsApp & follow-ups:</b> up to yesterday (read every night)' +
+      (j.npfUsed ? ' · <b>Notes, WhatsApp, follow-ups & leads engaged:</b> from NPF\'s productivity report' : ' · <b>Notes, WhatsApp & follow-ups:</b> up to yesterday (read every night)') +
       ' · <b>Ameyo (upload):</b> up to ' + (amLast ? dLbl(amLast) : "–") +
       ' · <b>SIM calls:</b> up to ' + esc(j.appUpto || "–");
   }catch(e){
