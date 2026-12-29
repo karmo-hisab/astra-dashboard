@@ -790,6 +790,27 @@ td{border-color:var(--line-2)}
 .table-panel .tablebox th .arr.on{color:var(--accent,#b91c1c);font-weight:700}
 .table-panel .tablebox td{padding:12px 14px}
 td.stcol{min-width:150px} td.stcol .tagx{white-space:normal;display:inline-block;max-width:100%;line-height:1.3;text-align:center}
+
+/* tidy tables (desktop): column separators, wrapped headers, aligned numbers */
+@media (min-width: 721px){
+  .tablebox table th,.tablebox table td{border-right:1px solid var(--line-2);padding:8px 10px}
+  .tablebox table th:last-child,.tablebox table td:last-child{border-right:none}
+  .tablebox table th{font-size:12px;line-height:1.3;white-space:normal!important;vertical-align:bottom;min-width:0}
+  .tablebox table td{vertical-align:middle;overflow-wrap:break-word}
+  .tablebox table th .arr{white-space:nowrap}
+  /* Summary: numbers centred under compact headers, the name column wide enough for one-line names */
+  .tablebox table.sumv{min-width:0;width:100%}
+  .tablebox table.sumv th:not(:first-child){text-align:center;width:1%;max-width:118px}
+  .tablebox table.sumv td:not(:first-child){text-align:center;width:1%}
+  .tablebox table.sumv th:first-child,.tablebox table.sumv td:first-child{min-width:210px;width:22%}
+  .tablebox table.sumv td:first-child .who b{white-space:nowrap}
+  .tablebox table.sumv td:first-child .who small{white-space:normal}
+  .tablebox table.sumv .stc b{font-size:14px}
+  .tablebox table.sumv .stc small{display:block}
+  /* Lead list: tags and long text wrap inside their column */
+  .tablebox table.listv .tagx{white-space:normal;display:inline-block;max-width:100%;line-height:1.3}
+  .tablebox table.listv td{max-width:240px}
+}
 </style>
 <script>
   /* Google's sign-in library may finish loading before the page code; start it whenever both are ready */
@@ -1895,6 +1916,7 @@ function render(){
   // widths are measured once per set of columns, then fixed: sorting / paging / new data never moves the columns
   const wkey = view + "|" + head.map(h => h[0] || h[1]).join(",") + "|" + window.innerWidth, same = COLW.key === wkey, tbl = $("thead").closest("table");
   if (!same){ tbl.style.tableLayout = ""; tbl.style.width = ""; }
+  tbl.classList.toggle("sumv", view === "summary"); tbl.classList.toggle("listv", view !== "summary");
   const mw = i => same && COLW.w[i] ? ' style="width:' + COLW.w[i] + 'px"' : "";
   $("thead").innerHTML = head.map(([k, label], i) => { if (!k) return '<th scope="col"' + mw(i) + '>' + label + '</th>'; const on = S.key === k;
     return '<th scope="col" class="sortable" tabindex="0" data-key="' + k + '"' + mw(i) + '>' + label + '<span class="arr' + (on ? " on" : "") + '">' + (on ? (S.dir === 1 ? "↑" : "↓") : "↑↓") + '</span></th>'; }).join("");
