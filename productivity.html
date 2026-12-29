@@ -945,6 +945,8 @@ table.cqt tbody tr.lv0 th.cn{font-size:14px}
 table.cqt tbody tr.lv1 th.cn{padding-left:30px;font-weight:600}
 table.cqt tbody tr.lv2 th.cn{padding-left:56px;font-weight:500}
 table.cqt tbody tr.lv2 th.cn,table.cqt tbody tr.lv2 td{font-size:12.5px}
+table.cqt tbody tr.pgreen th,table.cqt tbody tr.pgreen td{background:rgba(34,197,94,.2)!important}
+table.cqt tbody tr.pyellow th,table.cqt tbody tr.pyellow td{background:rgba(250,204,21,.28)!important}
 table.cqt tbody tr.clk{cursor:pointer}
 table.cqt tbody tr.clk:hover th,table.cqt tbody tr.clk:hover td{filter:brightness(.97)}
 .tw{display:inline-flex;width:18px;height:18px;align-items:center;justify-content:center;margin-right:6px;border-radius:4px;background:var(--neutral-bg);font-size:11px;color:var(--muted);transition:transform .15s}
@@ -1148,7 +1150,7 @@ table.pdout th,table.pdout td{text-align:center}table.pdout th.cn{text-align:lef
     <p class="cstitle" id="pdHead"></p>
     <p class="pdsync" id="pdSync"></p>
     <div class="pdtools">
-      <span class="tip" style="margin:0">Each column shows the <b>Total</b>. Click a column name (▸) to open it into <b>Own leads</b> and <b>Other leads</b>.</span>
+      <span class="tip" style="margin:0">Each column shows the <b>Total</b>. Click a column name (▸) to open it into <b>Own leads</b> and <b>Other leads</b>. <span style="background:rgba(34,197,94,.2);padding:0 4px;border-radius:3px">Green</span>: talk time 1h30m+ or 80+ leads engaged · <span style="background:rgba(250,204,21,.28);padding:0 4px;border-radius:3px">Yellow</span>: talk time over 1h or 65–79 leads engaged.</span>
       <span><button type="button" class="linkbtn" id="splitAll">Show Own / Other leads for all</button> · <button type="button" class="linkbtn" id="pdExpand">Expand all</button> · <button type="button" class="linkbtn" id="pdCollapse">Collapse all</button></span>
     </div>
     <div class="cvwrap cswrap"><table class="cvt cqt pdt" id="pdTable"></table></div>
@@ -1552,7 +1554,9 @@ function render(){
   if (!T.n) h += '<tr><td colspan="' + ncol + '">No activity for these filters and dates.</td></tr>';
   LREG = [];
   const ppl = list => list.map(p => p.uid);
-  const person = (p, lv) => '<tr class="lv' + lv + (p.none ? " noact" : "") + '"><th class="cn">' + esc(p.name) + (p.none ? '<span class="noacttag">No activity</span>' : '') + '<small>' + [p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p, [p.uid], p.name) + remCell(p.uid, p.name, p.coord) + '</tr>';
+  // green = talk time 1h30m+ or 80+ leads engaged; yellow = talk time over 1h (below 1h30m) or 65-79 leads engaged (same as the PDF)
+  const band = p => { const tk = p.talk || 0, en = p.eng || 0; return (tk >= 5400 || en >= 80) ? " pgreen" : ((tk > 3600 && tk < 5400) || (en >= 65 && en < 80)) ? " pyellow" : ""; };
+  const person = (p, lv) => '<tr class="lv' + lv + (p.none ? " noact" : "") + band(p) + '"><th class="cn">' + esc(p.name) + (p.none ? '<span class="noacttag">No activity</span>' : '') + '<small>' + [p.uid, tag(p.w)].filter(Boolean).join(" · ") + '</small></th>' + cells(p, [p.uid], p.name) + remCell(p.uid, p.name, p.coord) + '</tr>';
   for (const c of VIEWD.list){
     const co = openC.has(c.name);
     h += '<tr class="lv0 clk' + (co ? " open" : "") + '" data-c="' + esc(c.name) + '"><th class="cn"><span class="tw">▶</span>' + esc(teamName(c.name)) + '<small>Team total · ' + c.n + ' people · ' + c.tlList.length + ' team leader' + (c.tlList.length === 1 ? "" : "s") + '</small></th>' + cells(c, ppl([].concat(...c.tlList.map(g => g.people))), teamName(c.name)) + '<td class="rm"></td></tr>';
