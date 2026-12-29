@@ -111,7 +111,10 @@
         // the student's Lead ID (32 hex characters, from the applicant link in the row): sent once to the dashboard, which
         // turns it into the same one-way code as the rest of our data and never stores it; names / mobiles never leave this tab
         var lm = /(?:^|[^0-9a-f])([0-9a-f]{32})(?![0-9a-f])/i.exec((r.cells[0] && r.cells[0].innerHTML) || "") || /(?:^|[^0-9a-f])([0-9a-f]{32})(?![0-9a-f])/i.exec(r.innerHTML);
-        rows.push([uid, when(c[6]), /out/i.test(c[2]) ? "o" : "i", /answer/i.test(c[4]) ? 1 : 0, secs(c[8]), lm ? lm[1].toLowerCase() : ""]);
+        // the student's mobile (last 10 digits): only so the same student called twice counts once - the dashboard turns it
+        // into a keyed one-way code at once and never stores or logs the number itself
+        var mob = String(c[1] || "").replace(/\D/g, "").slice(-10);
+        rows.push([uid, when(c[6]), /out/i.test(c[2]) ? "o" : "i", /answer/i.test(c[4]) ? 1 : 0, secs(c[8]), lm ? lm[1].toLowerCase() : "", mob.length === 10 ? mob : ""]);
         if (lm) st.withLead = (st.withLead || 0) + 1;
       });
       st.pages = p + 1; st.rows = rows.length;
