@@ -1323,8 +1323,8 @@ let HI_DATA = null, HAS_PAY = false;
 let CREDIT = "cur";   // always the current owner (19 Dec 2026); the owner at payment is shown in small text below the name
 let lastView = "", COLW = {key: "", w: []}, LISTW = [];
 /* Lead list column widths (px): wide enough that rows stay 2-3 lines high; the Lead Id fits on one line with its Copy button */
-const LIST_W = {reg: 120, skill: 110, program: 210, discipline: 150, channel: 110, publisher: 130, owner: 210, paid: 120, enr: 110, aud: 120,
-                asg: 115, calls: 190, talk: 85, c1: 135, c2: 150, stage: 160, inb: 110, oth: 170, first: 130, flags: 170, sug: 130, lid: 330};
+const LIST_W = {reg: 130, skill: 130, program: 190, discipline: 160, channel: 130, publisher: 150, owner: 190, paid: 130, enr: 130, aud: 130,
+                asg: 130, calls: 190, talk: 110, c1: 150, c2: 150, stage: 160, inb: 130, oth: 190, first: 130, flags: 190, sug: 130, lid: 330};
 let TOTALS_OK = false, HI = [], FRESH = [], ACCESS = null, view = "list", groupBy = "team", pg = 1;
 const sortS = {key: "", dir: -1}, sortL = {key: "", dir: 1};
 const DAYMS = 864e5;
@@ -1926,7 +1926,7 @@ function render(){
   const wkey = view + "|" + head.map(h => h[0] || h[1]).join(",") + "|" + window.innerWidth, same = COLW.key === wkey, tbl = $("thead").closest("table");
   if (!same){ tbl.style.tableLayout = ""; tbl.style.width = ""; }
   tbl.classList.toggle("sumv", view === "summary"); tbl.classList.toggle("listv", view !== "summary");
-  const mw = i => view === "summary" ? "" : ' style="' + (same && COLW.w[i] ? 'width:' + COLW.w[i] + 'px;' : '') + 'min-width:' + (LISTW[i] || 90) + 'px"';
+  const mw = i => view === "summary" ? "" : ' style="width:' + (LISTW[i] || 110) + 'px"';
   $("thead").innerHTML = head.map(([k, label], i) => { if (!k) return '<th scope="col"' + mw(i) + '>' + label + '</th>'; const on = S.key === k;
     return '<th scope="col" class="sortable" tabindex="0" data-key="' + k + '"' + mw(i) + '>' + label + '<span class="arr' + (on ? " on" : "") + '">' + (on ? (S.dir === 1 ? "↑" : "↓") : "↑↓") + '</span></th>'; }).join("");
   $("tbody").innerHTML = items.map(toRow).join("") || '<tr><td class="empty" colspan="' + head.length + '">Nothing matches these filters.</td></tr>';
@@ -1936,10 +1936,11 @@ function render(){
     tbl.style.minWidth = (260 + (head.length - 1) * 110) + "px"; }
   else tbl.style.minWidth = "";
   else if (window.innerWidth > 720 && rows.length){
-    const ths = [...$("thead").children];
-    if (!same) COLW = {key: wkey, w: ths.map(th => th.offsetWidth)};
-    ths.forEach((th, i) => { th.style.width = COLW.w[i] + "px"; });
-    tbl.style.width = COLW.w.reduce((p, q) => p + q, 0) + "px"; tbl.style.tableLayout = "fixed";
+    // fixed, planned widths (not measured from the content): every column keeps its set width; if they add up to less
+    // than the box, all columns grow by the same share so the table always fills the width
+    const ths = [...$("thead").children], box = tbx ? tbx.clientWidth : 0, sum = LISTW.reduce((p, q) => p + q, 0), k = box > sum ? box / sum : 1;
+    ths.forEach((th, i) => { th.style.width = Math.floor((LISTW[i] || 110) * k) + "px"; th.style.minWidth = ""; });
+    tbl.style.width = Math.max(sum, box) + "px"; tbl.style.tableLayout = "fixed";
   }
   if (tbx && view === lastView){ tbx.scrollLeft = keepX; window.scrollTo(window.scrollX, keepY); }    // sorting / paging: the table stays where it is
   lastView = view;
