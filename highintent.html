@@ -1934,8 +1934,8 @@ function render(){
   $("prevBtn").disabled = pg <= 1; $("nextBtn").disabled = pg >= pages;
   if (view === "summary"){ tbl.style.width = ""; tbl.style.tableLayout = ""; [...$("thead").children].forEach(th => { th.style.width = ""; th.style.minWidth = ""; });
     tbl.style.minWidth = (260 + (head.length - 1) * 110) + "px"; }
-  else tbl.style.minWidth = "";
   else if (window.innerWidth > 720 && rows.length){
+    tbl.style.minWidth = "";
     // fixed, planned widths (not measured from the content): every column keeps its set width; if they add up to less
     // than the box, all columns grow by the same share so the table always fills the width
     const ths = [...$("thead").children], box = tbx ? tbx.clientWidth : 0, sum = LISTW.reduce((p, q) => p + q, 0), k = box > sum ? box / sum : 1;
