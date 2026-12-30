@@ -802,7 +802,7 @@ function statusClass(v){
   if (s1Pending) return "wait";
   if (!s1Forward) return "bad";                                   // rejected at Step 1
   /* Step 2 decides: Approved = Hit; Proof Required or not yet checked = Pending; anything else = Miss */
-  if (s2 === "approved") return "ok";
+  if (s2 === "approved") return s1 === "approved" ? "ok" : "wait";   // Hit only when both steps are Approved (as the sheet counts it); Step 1 still with QA = Pending
   if (!s2 || s2 === s1 || /to be evaluated|pending|proof required|proof submitted|clash|quality assurance/.test(s2)) return "wait";
   return "bad";
 }
