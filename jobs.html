@@ -1154,6 +1154,11 @@ table.jbt td.rem{min-width:220px;overflow-wrap:anywhere}
     <p class="tip" style="margin:0 0 10px">Calls made from the Meritto mobile app on a counselor's own SIM are not in Meritto's API. They are read from Meritto's <b>In-App Call Logs</b> page: automatically at about 9:25 am (again at 11:25 am and 1:25 pm if a day is missing, when the Claude desktop app is open), or with the button below. Only counselor ID, time, in/out, answered and duration are saved.</p>
     <div id="jaDays" class="tip" style="margin-bottom:10px">Checking saved days…</div>
     <div class="jrow"><button type="button" class="csvbtn" id="jaSync">▶ Sync now (In-App calls + NPF counts)</button> <small class="tip" id="jaMsg"></small></div>
+    <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line,#2a3446)">
+      <b>Upload In-App file (with Lead ID)</b>
+      <p class="tip" style="margin:4px 0 8px">Meritto's In-App Call Logs <b>Download</b> file with a <b>Lead ID</b> column added (full 32-character ID). Answered calls with a Lead ID then count as follow-ups on High Intent; all calls count in Productivity. The file is read in this browser: only Lead ID, counselor ID, time, in/out, answered and seconds are saved. Names and mobile numbers are never stored.</p>
+      <div class="jrow"><input type="file" id="jaFile" accept=".xlsx,.xls,.csv"> <small class="tip" id="jaFileMsg"></small></div>
+    </div>
     <details style="margin-top:10px"><summary class="tip" style="cursor:pointer">How it works (one-time setup: the <b>HK sync</b> bookmark)</summary>
       <ol class="tip" style="margin:8px 0 0 18px;line-height:1.6">
         <li>Drag this button to your bookmarks bar (press Ctrl+Shift+B in Chrome if the bar is hidden): <a id="jaBm" class="csvbtn" style="cursor:grab" title="Drag me to your bookmarks bar">HK sync</a></li>
@@ -1398,6 +1403,65 @@ $("jaSync").addEventListener("click", async () => {
     $("jaMsg").innerHTML = "Meritto opened in a new tab. Click your <b>HK sync</b> (In App Call Sync) bookmark there: it reads NPF's counts (notes, leads engaged, WhatsApp, follow-ups; about 1 minute), then the In-App calls. Ticket valid 30 minutes.";
   }catch(e){ $("jaMsg").textContent = "Couldn't start: " + e.message; }
   finally{ b.disabled = false; }
+});
+
+/* In-App file upload (Download from Meritto's In-App Call Logs + a "Lead ID" column). Read here; per call only
+   [uid, unix time, in/out, answered, seconds, Lead ID, mobile] is sent - the server turns Lead ID and mobile into
+   one-way codes at once and stores neither (same as the HK sync bookmark). */
+function jaLoadXlsx(){
+  return window.XLSX ? Promise.resolve() : new Promise((ok, no) => { const sc = document.createElement("script");
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; sc.onload = ok; sc.onerror = () => no(new Error("could not load the Excel reader")); document.head.appendChild(sc); });
+}
+function jaWhen(v){
+  if (v instanceof Date) return Math.floor(v.getTime() / 1000);
+  if (typeof v === "number") return Math.floor((v - 25569) * 86400 - 5.5 * 3600);   // Excel serial (IST wall time)
+  const m = /(\d{1,2})[\/-](\d{1,2})[\/-](\d{4}),?\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?/i.exec(String(v || "")); if (!m) return 0;
+  let h = +m[4]; if (m[6]) h = h % 12 + (/PM/i.test(m[6]) ? 12 : 0);
+  return Math.floor(Date.parse(m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0") + "T" + String(h).padStart(2, "0") + ":" + m[5] + ":00+05:30") / 1000);
+}
+function jaSecs(v){
+  const s = String(v == null ? "" : v), mm = /(\d+)\s*Mins?/i.exec(s), ss = /(\d+)\s*(?:Secs?|s)\b/i.exec(s);
+  if (mm || ss) return (mm ? +mm[1] * 60 : 0) + (ss ? +ss[1] : 0);
+  return Math.max(0, Math.floor(Number(s) || 0));
+}
+$("jaFile").addEventListener("change", async e => {
+  const f = e.target.files[0], msg = $("jaFileMsg"); if (!f) return;
+  try{
+    msg.textContent = "Reading the file…"; await jaLoadXlsx();
+    const wb = XLSX.read(await f.arrayBuffer(), {type: "array", cellDates: true});
+    const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1, raw: true, defval: ""});
+    const hi = aoa.findIndex(r => r.some(c => /user\s*name/i.test(String(c))) && r.some(c => /start\s*time/i.test(String(c))));
+    if (hi < 0) throw new Error("this isn't the In-App Call Logs file (no User Name / Start Time columns)");
+    const H = aoa[hi].map(c => String(c).trim().toLowerCase()), col = re => H.findIndex(h => re.test(h));
+    const c = {mob: col(/mobile/), type: col(/calling\s*type/), user: col(/user\s*name/), st: col(/call\s*status/), start: col(/start\s*time/), dur: col(/duration/), lead: col(/lead\s*id/)};
+    if ([c.type, c.user, c.st, c.start, c.dur].some(x => x < 0)) throw new Error("a column is missing: Calling Type, User Name, Call Status, Start Time and Duration are needed");
+    if (c.lead < 0) throw new Error("no Lead ID column: add one named \"Lead ID\"");
+    const byDay = {}; let noUid = 0, withLead = 0, badLead = 0;
+    for (const r of aoa.slice(hi + 1)){
+      const uid = (/(\d{4,6})\s*$/.exec(String(r[c.user] || "").trim()) || [])[1], at = jaWhen(r[c.start]);
+      if (!uid || !at){ if (String(r[c.user] || "").trim()) noUid++; continue; }
+      let lead = String(r[c.lead] || "").trim().toLowerCase();
+      if (lead && !/^[0-9a-f]{32}$/.test(lead)){ badLead++; lead = ""; } else if (lead) withLead++;
+      const mob = c.mob >= 0 ? String(r[c.mob] || "").replace(/\D/g, "").slice(-10) : "";
+      const day = new Date((at + 5.5 * 3600) * 1000).toISOString().slice(0, 10);
+      (byDay[day] = byDay[day] || []).push([uid, at, /out/i.test(r[c.type]) ? "o" : "i", /answer/i.test(r[c.st]) ? 1 : 0, jaSecs(r[c.dur]), lead, mob.length === 10 ? mob : ""]);
+    }
+    const days = Object.keys(byDay).sort(); if (!days.length) throw new Error("no calls found in the file");
+    msg.textContent = "Getting an upload ticket…";
+    const tk = await api({what: "appTicket"}); if (!tk.ok) throw new Error(tk.message || "no ticket");
+    const out = [];
+    for (const d of days){
+      msg.textContent = "Saving " + d + " (" + fmtN(byDay[d].length) + " calls)…";
+      const res = await (await fetch(API_URL, {method: "POST", body: JSON.stringify({what: "appCallsSave", ticket: tk.ticket, day: d, rows: byDay[d]})})).json();
+      if (!res.ok) throw new Error(d + ": " + (res.message || res.error));
+      out.push(new Date(d + "T12:00:00").toLocaleDateString("en-GB", {day: "numeric", month: "short"}) + ": " + fmtN(res.saved) + " calls (" + fmtN(res.withLead || 0) + " with Lead ID)");
+    }
+    msg.innerHTML = '<b class="okc">Saved ✓</b> ' + esc(out.join(" · ")) +
+      (badLead ? " · " + fmtN(badLead) + " Lead IDs were not 32 characters and were skipped" : "") + (noUid ? " · " + fmtN(noUid) + " rows had no counselor ID" : "") +
+      ". High Intent shows them after a Refresh.";
+    if (typeof loadAppDays === "function") loadAppDays();
+  }catch(err){ msg.textContent = "Couldn't upload: " + err.message; }
+  finally{ e.target.value = ""; }
 });
 
 /* which of our jobs a run belongs to */
