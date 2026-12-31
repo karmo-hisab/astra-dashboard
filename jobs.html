@@ -1159,6 +1159,26 @@ table.jbt td.rem{min-width:220px;overflow-wrap:anywhere}
       <p class="tip" style="margin:4px 0 8px">Meritto's In-App Call Logs <b>Download</b> file with a <b>Lead ID</b> column added (full 32-character ID). Answered calls with a Lead ID then count as follow-ups on High Intent; all calls count in Productivity. The file is read in this browser: only Lead ID, counselor ID, time, in/out, answered and seconds are saved. Names and mobile numbers are never stored.</p>
       <div class="jrow"><input type="file" id="jaFile" accept=".xlsx,.xls,.csv"> <small class="tip" id="jaFileMsg"></small></div>
     </div>
+    <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line,#2a3446)">
+      <b>Upload lead export (fill missing applications + check)</b>
+      <p class="tip" style="margin:4px 0 8px">Meritto lead export, any period. Applications the nightly read missed are added at once (nothing already saved is changed), and month totals are compared with the dashboard. Read in this browser: only Lead ID, payment date, offline (N) flag and admission date of paid leads are sent; names, mobiles and App No are never sent or stored.</p>
+      <details style="margin:0 0 8px"><summary class="tip" style="cursor:pointer"><b>File format</b> (click to see) · <a href="#" id="leTpl">download blank template</a></summary>
+        <table class="tip" style="margin-top:6px;border-collapse:collapse;font-size:12px">
+          <tr><th style="text-align:left;padding:2px 10px 2px 0">Column (exact name)</th><th style="text-align:left;padding:2px 10px 2px 0">Format</th><th style="text-align:left">Needed for</th></tr>
+          <tr><td>Lead Id</td><td>32 letters/digits</td><td>everything (required)</td></tr>
+          <tr><td>User Registration Date</td><td>dd-mm-yyyy hh:mm</td><td>month check (required)</td></tr>
+          <tr><td>Payment date</td><td>dd-mm-yyyy hh:mm (blank = not paid)</td><td>applications (required)</td></tr>
+          <tr><td>App No</td><td>as in Meritto (N… = offline)</td><td>offline flag</td></tr>
+          <tr><td>Admission Date</td><td>dd-mm-yyyy hh:mm (blank = none)</td><td>admissions</td></tr>
+          <tr><td>Lead Owner</td><td>Name (email) as Meritto shows it</td><td>optional</td></tr>
+          <tr><td>First Lead Owner</td><td>Name (email)</td><td>optional</td></tr>
+          <tr><td>Re-assigned On</td><td>dd/mm/yyyy, hh:mm AM</td><td>optional</td></tr>
+        </table>
+        <span class="tip">CSV or Excel. Leave out student name, mobile and email columns. Other columns are ignored.</span>
+      </details>
+      <div class="jrow"><input type="file" id="leFile" accept=".csv,.xlsx,.xls"> <small class="tip" id="leMsg"></small></div>
+      <div id="leCmp"></div>
+    </div>
     <details style="margin-top:10px"><summary class="tip" style="cursor:pointer">How it works (one-time setup: the <b>HK sync</b> bookmark)</summary>
       <ol class="tip" style="margin:8px 0 0 18px;line-height:1.6">
         <li>Drag this button to your bookmarks bar (press Ctrl+Shift+B in Chrome if the bar is hidden): <a id="jaBm" class="csvbtn" style="cursor:grab" title="Drag me to your bookmarks bar">HK sync</a></li>
@@ -1460,6 +1480,57 @@ $("jaFile").addEventListener("change", async e => {
       (badLead ? " · " + fmtN(badLead) + " Lead IDs were not 32 characters and were skipped" : "") + (noUid ? " · " + fmtN(noUid) + " rows had no counselor ID" : "") +
       ". High Intent shows them after a Refresh.";
     if (typeof loadAppDays === "function") loadAppDays();
+  }catch(err){ msg.textContent = "Couldn't upload: " + err.message; }
+  finally{ e.target.value = ""; }
+});
+
+/* Lead export upload: fills applications missing on the dashboard and compares month totals (Productivity.gs leadExportSave_). */
+$("leTpl").addEventListener("click", e => {
+  e.preventDefault();
+  const csv = "Lead Id,User Registration Date,Payment date,App No,Admission Date,Lead Owner,First Lead Owner,Re-assigned On\r\n";
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"})); a.download = "lead-export-template.csv"; a.click();
+});
+function leDate(v){                                                   // -> "yyyy-mm-dd" (dd-mm-yyyy text, Excel date or serial)
+  if (v instanceof Date) return v.getFullYear() + "-" + String(v.getMonth() + 1).padStart(2, "0") + "-" + String(v.getDate()).padStart(2, "0");
+  if (typeof v === "number" && v > 20000) { const d = new Date(Math.round((v - 25569) * 86400000)); return d.toISOString().slice(0, 10); }
+  const m = /(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/.exec(String(v || "")); return m ? m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0") : "";
+}
+$("leFile").addEventListener("change", async e => {
+  const f = e.target.files[0], msg = $("leMsg"); if (!f) return; $("leCmp").innerHTML = "";
+  try{
+    msg.textContent = "Reading the file…"; await jaLoadXlsx();
+    const wb = XLSX.read(await f.arrayBuffer(), /\.csv$/i.test(f.name) ? {type: "array", raw: true} : {type: "array", cellDates: true});   // CSV: keep dd-mm-yyyy as text (no month/day swap)
+    const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1, raw: true, defval: ""});
+    const hi = aoa.findIndex(r => r.some(c => /^lead\s*id$/i.test(String(c).trim())));
+    if (hi < 0) throw new Error("no \"Lead Id\" column (see File format)");
+    const H = aoa[hi].map(c => String(c).trim().toLowerCase()), col = re => H.findIndex(h => re.test(h));
+    const c = {id: col(/^lead\s*id$/), reg: col(/registration\s*date/), pay: col(/^payment\s*date$/), app: col(/^app(lication)?\s*no/), adm: col(/^admission\s*date$/)};
+    if (c.reg < 0 || c.pay < 0) throw new Error("\"User Registration Date\" and \"Payment date\" columns are needed (see File format)");
+    const today = new Date().toISOString().slice(0, 10), months = {}, paid = []; let rows = 0, bad = 0;
+    for (const r of aoa.slice(hi + 1)){
+      const id = String(r[c.id] || "").trim().toLowerCase(); if (!id) continue; rows++;
+      if (!/^[0-9a-f]{32}$/.test(id)) { bad++; continue; }
+      const reg = leDate(r[c.reg]), pd = leDate(r[c.pay]), off = c.app >= 0 && /^n/i.test(String(r[c.app] || "").trim());
+      if (reg && reg >= "2026-09-01" && reg < today && !off){ const ym = reg.slice(0, 7); months[ym] = months[ym] || [0, 0]; months[ym][0]++; if (pd) months[ym][1]++; }
+      if (pd) paid.push([id, pd, off ? 1 : 0, c.adm >= 0 ? leDate(r[c.adm]) : ""]);
+    }
+    msg.textContent = "Getting an upload ticket…";
+    const tk = await api({what: "appTicket"}); if (!tk.ok) throw new Error(tk.message || "no ticket");
+    let added = 0, res = null;
+    for (let i = 0; i < paid.length || i === 0; i += 5000){
+      msg.textContent = "Checking applications " + fmtN(Math.min(i + 5000, paid.length)) + " of " + fmtN(paid.length) + "…";
+      res = await (await fetch(API_URL, {method: "POST", body: JSON.stringify({what: "leadExportSave", ticket: tk.ticket, rows: paid.slice(i, i + 5000), compare: i + 5000 >= paid.length})})).json();
+      if (!res.ok) throw new Error(res.message || res.error); added += res.added || 0;
+    }
+    msg.innerHTML = '<b class="okc">Done ✓</b> ' + fmtN(rows) + " leads read · " + fmtN(paid.length) + " paid · <b>" + fmtN(added) + "</b> missing application" + (added === 1 ? "" : "s") + " added" +
+      (bad ? " · " + fmtN(bad) + " rows with a wrong Lead Id skipped" : "") + (added ? ". Pages show them after a Refresh." : ".");
+    const D = (res && res.months) || {}, yms = Object.keys(months).sort();
+    if (yms.length){
+      const td = (a, b) => { const d = b - a; return '<td style="text-align:right;padding:2px 10px">' + fmtN(a) + '</td><td style="text-align:right;padding:2px 10px">' + fmtN(b) + '</td><td style="text-align:right;padding:2px 10px;' + (Math.abs(d) > Math.max(5, a * 0.03) ? 'color:var(--bad,#e5484d);font-weight:600' : '') + '">' + (d > 0 ? "+" : "") + fmtN(d) + '</td>'; };
+      $("leCmp").innerHTML = '<table class="tip" style="margin-top:8px;border-collapse:collapse;font-size:12px"><tr><th style="text-align:left">Registered in</th><th colspan="3">Leads: file · dashboard · diff</th><th colspan="3">Applications: file · dashboard · diff</th></tr>' +
+        yms.map(ym => { const d = D[ym] || [0, 0]; return '<tr><td>' + esc(new Date(ym + "-15").toLocaleDateString("en-GB", {month: "short", year: "numeric"})) + '</td>' + td(months[ym][0], d[0]) + td(months[ym][1], d[1]) + '</tr>'; }).join("") +
+        '</table><p class="tip" style="margin:4px 0 0">Dashboard credits applications to the owner at payment and includes leads with no owner; the file is as of when it was exported, the dashboard as of the last nightly read. Red = differs by more than 3%.</p>';
+    }
   }catch(err){ msg.textContent = "Couldn't upload: " + err.message; }
   finally{ e.target.value = ""; }
 });
