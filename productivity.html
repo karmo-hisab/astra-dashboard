@@ -1383,7 +1383,7 @@ const hm = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Ma
 const FIRST_DAY = "2026-12-05";
 /* Metrics: k = field in the data; split = has Own / Other leads; own = only own leads exist (Meritto gives no counselor) */
 const MET_ALL = [
-  {k: "eng",   t: "Leads engaged",          tip: "Different students the counselor called, wrote a note on, sent an Echo message or set a follow-up for", split: 1},
+  {k: "eng",   t: "Leads engaged",          tip: "Different students the counselor called (even with no note), wrote a note on, sent an Echo message or set a follow-up for. NPF counts only students with a note or update, so this can be higher than NPF", split: 1},
   {k: "eng2",  t: "Leads engaged two-way",  tip: "Different students who talked back: a connected call, or an Echo reply from the student (own students)", split: 1},
   {k: "out",   t: "Outbound calls",         tip: "Outbound calls made, connected and not connected: Ameyo calls + In-App (SIM) calls", split: 1, app: 1},
   {k: "inb",   t: "Inbound received",       tip: "Inbound calls the counselor received: Ameyo + In-App (SIM)", split: 1, app: 1},
@@ -1769,7 +1769,7 @@ $("pdPdf").addEventListener("click", async () => {
       const wt = keys.map(m => m.time ? 1.7 : 1), unit = free / wt.reduce((x, y) => x + y, 0);
       keys.forEach((m, i) => { cs[1 + i] = {cellWidth: unit * wt[i]}; }); cs[1 + ncol] = {halign: "left", cellWidth: 62, fontSize: 5.8}; return cs; })();
     doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.text("Productivity Report Dated - " + dated, W0 / 2, 24, {align: "center"});
-    doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.text("Own = the lead's current owner is the counselor. Calls: A = Ameyo, App = In-App (SIM).  Green row: talk time 1h30m+ or 80+ leads engaged.  Yellow row: talk time over 1h or 65-79 leads engaged.", W0 / 2, 34, {align: "center"});
+    doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.text("Own = the lead's current owner is the counselor. Calls: A = Ameyo, App = In-App (SIM).  Leads engaged includes leads called without a note.  Green row: talk time 1h30m+ or 80+ leads engaged.  Yellow row: talk time over 1h or 65-79 leads engaged.", W0 / 2, 34, {align: "center"});
     let y = 40;
     for (const c of VIEWD.list){
       const people = [];
