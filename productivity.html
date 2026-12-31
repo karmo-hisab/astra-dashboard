@@ -1382,7 +1382,7 @@ const teamName = c => c.startsWith("(") ? c : c + " Team";
 const hm = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return h ? h + "h " + String(m).padStart(2, "0") + "m" : m + "m"; };
 const FIRST_DAY = "2026-12-05";
 /* Metrics: k = field in the data; split = has Own / Other leads; own = only own leads exist (Meritto gives no counselor) */
-const MET = [
+const MET_ALL = [
   {k: "eng",   t: "Leads engaged",          tip: "Different students the counselor called, wrote a note on, sent an Echo message or set a follow-up for", split: 1},
   {k: "eng2",  t: "Leads engaged two-way",  tip: "Different students who talked back: a connected call, or an Echo reply from the student (own students)", split: 1},
   {k: "out",   t: "Outbound calls",         tip: "Outbound calls made, connected and not connected: Ameyo calls + In-App (SIM) calls", split: 1, app: 1},
@@ -1396,6 +1396,16 @@ const MET = [
   // hidden until Email/SMS sync is ready:   {k: "sms",   t: "SMS sent",               tip: "SMS sent by the counselor from Meritto (automatic, OTP and login SMS not counted)", split: 1},
   {k: "reply", t: "Echo replies",           tip: "Replies from students on Echo, on the counselor's own students (counted for the student's counselor)", own: 1},
   {k: "miss",  t: "Inbound missed",         tip: "Inbound calls missed on the counselor's own leads (Meritto does not record who missed them)", own: 1}];
+/* Until the In-App file with Lead ID is uploaded for every day shown, only the hourly numbers (Echo replies, Inbound missed)
+   are shown: the others would change after the upload and confuse (owner's rule, 31 Dec). */
+let MET = MET_ALL, PENDING = [];
+function setPending(j){
+  const have = new Set(j.appLead || []), out = [];
+  for (let d = parseDay(j.from); d <= parseDay(j.to); d.setDate(d.getDate() + 1)){
+    const k = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); if (!have.has(k)) out.push(k); }
+  PENDING = j.appLead ? out : [];                                    // older service without appLead: show everything
+  MET = PENDING.length ? MET_ALL.filter(m => m.k === "reply" || m.k === "miss") : MET_ALL;
+}
 let OPEN = (() => { try { return new Set(JSON.parse(localStorage.getItem("hk_prod_open") || "[]")); } catch (_) { return new Set(); } })();
 const saveOpen = () => { try { localStorage.setItem("hk_prod_open", JSON.stringify([...OPEN])); } catch (_) {} };
 const openC = new Set(), openT = new Set();
@@ -1433,7 +1443,7 @@ async function load(isBackground){
       if (j.error === "noaccess"){ showNotice("", ""); $("pdMain").hidden = true; $("accessNote").innerHTML = '<div class="accnote">🔒 ' + esc(j.message || "This page is not open yet.") + '</div>'; setUpdated("–", false); return; }
       throw new Error(j.message || "service error");
     }
-    PD = j; W = new Map(); const names = new Map(), tlOf = new Set();
+    PD = j; setPending(j); W = new Map(); const names = new Map(), tlOf = new Set();
     (j.roster || []).forEach(r => { names.set(String(r[0]), r[1]); if (r[4] && String(r[4]) !== String(r[0])) tlOf.add(String(r[4])); });
     (j.roster || []).forEach(r => {
       const uid = String(r[0]), role = String(r[2] || ""), tlUid = String(r[4] || "");
@@ -1450,7 +1460,8 @@ async function load(isBackground){
     $("pdSync").innerHTML = '<b>Calls, missed calls & Echo:</b> up to ' + esc(j.cbUpto || j.upto || "–") + ' (every hour)' +
       (j.npfUsed ? ' · <b>Notes, WhatsApp, follow-ups & leads engaged:</b> from NPF\'s productivity report' : ' · <b>Notes, WhatsApp & follow-ups:</b> up to yesterday (read every night)') +
       ' · <b>Ameyo (upload):</b> up to ' + (amLast ? dLbl(amLast) : "–") +
-      ' · <b>SIM calls:</b> up to ' + esc(j.appUpto || "–");
+      ' · <b>SIM calls:</b> up to ' + esc(j.appUpto || "–") +
+      (PENDING.length ? '<br><b class="bad">In-App file with Lead ID not uploaded yet for ' + esc(PENDING.map(d => dLbl(d)).join(", ")) + ':</b> only the hourly numbers (Echo replies, Inbound missed) are shown. The rest appear after the upload on the Jobs page.' : "");
   }catch(e){
     setUpdated("Not updated", false);
     if (e.auth){ clearToken(); showGate("Your sign-in has expired. Please sign in again."); return; }
@@ -1544,7 +1555,7 @@ function render(){
   fillSelect("fPerson", [...o.p.entries()].sort((a, b) => a[1].localeCompare(b[1])), "All counselors");
   $("pdHead").textContent = "Productivity · " + VIEWD.head + " · " + fmt(T.n) + " people";
   const K = [["eng", "kEng"], ["eng2", "kEng2"], ["out", "kOut"], ["con", "kCon"], ["talk", "kTalk"], ["notes", "kNotes"], ["wa", "kWa"]];
-  for (const [k, id] of K){ const m = MET.find(x => x.k === k); $(id).textContent = show(m, T[k]); $(id + "S").textContent = (m.time ? hm(T[k + "_o"]) : fmt(T[k + "_o"])) + " on own leads"; }
+  for (const [k, id] of K){ const m = MET.find(x => x.k === k); if (!m){ $(id).textContent = "–"; $(id + "S").textContent = "after In-App upload"; continue; } $(id).textContent = show(m, T[k]); $(id + "S").textContent = (m.time ? hm(T[k + "_o"]) : fmt(T[k + "_o"])) + " on own leads"; }
   if (VIEWD.list.length === 1) openC.add(VIEWD.list[0].name);
   const arrow = k => SORT.k === k ? (SORT.dir < 0 ? " ▼" : " ▲") : "";
   let h = '<thead><tr class="grp"><th class="cn srt" rowspan="2" data-sort="name" title="Sort by name">Team / Team leader / Counselor' + arrow("name") + '</th>' +
