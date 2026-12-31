@@ -1612,7 +1612,7 @@ function remLatest(uid){                                     // newest saved rem
   return best && best[2] ? best : null;
 }
 function remText(r){ const uid = r && r.a && r.a.uid; if (!uid || r.kind === "c" || r.kind === "g") return ""; const x = remLatest(uid);
-  return x ? x[2] + " (" + x[3] + ", " + dLbl(x[0]) + ")" : ""; }
+  return x ? x[2] + " (" + dLbl(x[0]) + ")" : ""; }                 // PDF / Excel: remark and its date only (no name of who wrote it)
 function remCell(uid, name, coord){
   if (!uid) return '<td class="rm"></td>';
   const x = remLatest(uid), can = remCan(coord), a = ' data-rm="' + esc(uid) + '" data-rmn="' + esc(name) + '" data-rmc="' + esc(coord) + '"';
