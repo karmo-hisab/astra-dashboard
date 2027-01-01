@@ -663,7 +663,7 @@ td{border-color:var(--line-2)}
 .pvbar.on{border-style:solid;border-color:var(--accent);background:color-mix(in srgb, var(--accent) 7%, var(--card));color:var(--ink)}
 .pvbar.on button{border-color:var(--accent);color:var(--accent)}
 .pverr{color:var(--bad);font-weight:600}
-.clmp{font-size:12px;font-weight:600;color:var(--wait)}
+.clmp{font-size:12px;color:var(--faint)}
 </style>
 <script>
   /* Google's sign-in library may finish loading before the page code; start it whenever both are ready */
@@ -1466,7 +1466,9 @@ function claimsCell(x, posTxt, peerLine){
     else if (x.score !== null && x.score !== undefined){ const b = CLAIM_PEER[band(x.score).key]; peer = '<span class="vsl ' + b[1] + '">' + b[0] + '</span>'; }
     else peer = '<span class="vsl eq">Not compared yet</span>';
   }
-  return '<div class="clm"><div><b class="clmn">' + fmt(tot) + '</b> approved' + (x.wait ? ' <span class="clmp" title="' + fmt(x.wait) + ' claims still being verified. Expected = approved + pending × ' + Math.round((x.rate || 0) * 100) + '% approval (last 60 days). Ranks use expected hits.">+' + fmt(x.wait) + ' pending' + (x._exp !== undefined ? ' · ≈ ' + fmt(x._exp) + ' expected' : '') + '</span>' : '') + (posTxt ? ' <small class="faint">· ' + esc(posTxt) + '</small>' : "") + '</div>' + peer +
+  return '<div class="clm"><div>' + (x.wait && x._exp !== undefined
+      ? '<b class="clmn" title="Achieved = approved + pending × approval % (last 60 days), as on Conversions">~' + fmt(Math.round(x._exp)) + '</b> achieved <span class="clmp">(' + fmt(tot) + ' approved + ' + fmt(Math.max(0, Math.round(x._exp) - tot)) + ' likely from ' + fmt(x.wait) + ' pending × ' + Math.round((x.rate || 0) * 100) + '%)</span>'
+      : '<b class="clmn">' + fmt(tot) + '</b> approved') + (posTxt ? ' <small class="faint">· ' + esc(posTxt) + '</small>' : "") + '</div>' + peer +
     '<div class="clmb">Applications <b>' + fmt(h.app) + '</b> · Admissions <b>' + fmt(h.adm) + '</b> · Hostel <b>' + fmt(h.hostel || 0) + '</b> · Mess <b>' + fmt(h.mess || 0) + '</b></div>' +
     (h.other ? '<div class="clmb" title="Approved claims where the Lead Owner UID written on the claim is someone else. See the Claim check sheet in the Counselor report (Excel).">' +
       '<b class="bad">' + fmt(h.other) + '</b> of these on another counselor\'s lead</div>' : "") +
@@ -2098,7 +2100,7 @@ function render(){
   // gap versus the peer average, in percentage points (negative = below); for sorting the weakest first
   const convGap = (t, g, f) => (!t || !g || !t.l || !g.l || t.l < MIN_LEADS) ? null : ((f === "c" ? t.c : t.a) / t.l - (f === "c" ? g.c : g.a) / g.l) * 100;
   if (view === "people"){
-    head = [["rank", canRank() ? "Rank" : "Peer level"],["name","Counselor"],["hits","Approved claims"],["conv","Lead → Application"],["adm","Lead → Admission"]];
+    head = [["rank", canRank() ? "Rank" : "Peer level"],["name","Counselor"],["hits","Achieved"],["conv","Lead → Application"],["adm","Lead → Admission"]];
     rows = L.people.filter(p => (!q || (p.name + " " + p.uid).toLowerCase().includes(q)) && bandOk(p.score) && actOk(isIdle(p) ? 1 : 0));
     baseN = rows.length;
     rows = rows.filter(p => showOk(p, pLead(p), pPeer(p), true, isIdle(p)));
@@ -2125,7 +2127,7 @@ function render(){
         td("Lead → Admission", convCell(pLead(p), pPeer(p), "a", "peers")) + '</tr>';
     };
   } else if (view === "teams"){
-    head = [["rank", canRank() ? "Rank" : "Peer level"],["name","Team leader"],["hits","Approved claims"],["conv","Lead → Application"],["adm","Lead → Admission"]];
+    head = [["rank", canRank() ? "Rank" : "Peer level"],["name","Team leader"],["hits","Achieved"],["conv","Lead → Application"],["adm","Lead → Admission"]];
     rows = L.teams.filter(t => (!q || (t.name + " " + t.uid).toLowerCase().includes(q)) && bandOk(t.score) && actOk(teamIdle(t)));
     baseN = rows.length;
     rows = rows.filter(t => showOk(t, tLead(t), tPeer(t), true, isIdle({uid: t.uid})));
@@ -2143,7 +2145,7 @@ function render(){
         td("Lead → Admission", convCell(tLead(t), tPeer(t), "a", "peers")) + '</tr>';
     };
   } else {
-    head = [["name","Coordinator"],["hits","Approved claims"],["conv","Lead → Application"],["adm","Lead → Admission"]];
+    head = [["name","Coordinator"],["hits","Achieved"],["conv","Lead → Application"],["adm","Lead → Admission"]];
     rows = L.coords.filter(c => members(c) > 0 &&                  // nobody under them (e.g. an admin listed as someone's coordinator): not shown
       (!q || c.name.toLowerCase().includes(q)) && actOk(coordIdle(c))).sort((a, b) => a.name.localeCompare(b.name));
     baseN = rows.length;

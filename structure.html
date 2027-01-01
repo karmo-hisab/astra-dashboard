@@ -400,7 +400,9 @@ tbody tr.hl td b{color:var(--ink)}
 .hbnum b{font-family:var(--serif);font-size:22px;line-height:1.2;color:var(--ink)}
 .hbmini{display:flex;flex-wrap:wrap;gap:0 10px;font-size:11.5px;color:var(--faint);white-space:nowrap}
 .hbmini b{color:var(--muted)}
-.pend{font-size:11.5px;font-weight:600;color:var(--wait)}
+.pend{font-size:11.5px;font-weight:500;color:var(--faint)}
+.hbsub{font-size:11.5px;color:var(--faint)}
+.ch b{color:var(--ink)}
 .tlhb{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line-2)}
 .tlhb .hb{margin-top:0}
 /* Multi-select dropdowns */
@@ -822,7 +824,7 @@ td{border-color:var(--line-2)}
     <span><i class="lg-dot y"></i>Below median</span>
     <span><i class="lg-dot r"></i>Needs attention</span>
     <span><i class="lg-dot n"></i>Not ranked yet</span>
-    <span class="lg-note">Peer levels and ranks use expected hits (approved + pending × approval %, as on Conversions). Everyone is compared only with their peers: team leaders within their skill, counselors within their skill and SIM/Normal group. Coordinators are not ranked.</span>
+    <span class="lg-note">Achieved = approved + pending × approval % (last 60 days), as on Conversions; peer levels and ranks use it. Everyone is compared only with their peers: team leaders within their skill, counselors within their skill and SIM/Normal group. Coordinators are not ranked.</span>
   </div>
   <div id="zeroNote"></div>
 
@@ -1447,9 +1449,13 @@ const rankBadge = (i, n, s, suffix) => (s === null || s === undefined)
   : '<span class="rb ' + colorOf(s) + '" title="' + band(s).label + ' in their peer group">' + (i < 3 ? MEDALS[i] + " " : "#") + (i + 1) + ' of ' + n + (suffix ? " " + suffix : "") + '</span>';
 
 /* Hits box: big approved count, pending (still being verified) beside it, and the split by claim type */
-const pendTxt = x => x && x.wait ? '<span class="pend" title="' + fmt(x.wait) + ' claims still being verified. Expected = approved + pending × ' + Math.round((x.rate || 0) * 100) + '% approval (last 60 days). Ranks use expected hits.">+' + fmt(x.wait) + ' pending · ≈ ' + fmt(x._exp) + ' expected</span>' : '';
+/* Achieved (one number, as on Conversions) = approved + pending × approval % (last 60 days); ranks use it */
+const apprOf = x => Math.round((x._exp || 0) - (x.wait || 0) * (x.rate || 0));
+const achNum = x => x && x.wait ? "~" + fmt(Math.round(x._exp)) : fmt(x ? apprOf(x) : 0);
+const achTip = x => x && x.wait ? ' title="Achieved = ' + fmt(apprOf(x)) + ' approved + ' + fmt(Math.round(x._exp) - apprOf(x)) + ' likely (' + fmt(x.wait) + ' pending × ' + Math.round((x.rate || 0) * 100) + '% approval, last 60 days)"' : ' title="Approved claims"';
+const pendTxt = x => x && x.wait ? '<span class="pend"' + achTip(x) + '>' + fmt(apprOf(x)) + ' approved + ' + fmt(Math.round(x._exp) - apprOf(x)) + ' likely (' + fmt(x.wait) + ' pending × ' + Math.round((x.rate || 0) * 100) + '%)</span>' : '';
 const hitBox = (label, x, tip) => '<div class="hitbox" title="' + tip + '"><div class="hblabel">' + label + '</div>' +
-  '<div class="hbnum"><b>' + fmt(x.ok) + '</b>' + pendTxt(x) + '</div>' +
+  '<div class="hbnum"><b' + achTip(x) + '>' + achNum(x) + '</b></div>' + (x.wait ? '<div class="hbsub">' + pendTxt(x) + '</div>' : '') +
   '<div class="hbmini"><span title="Arrow (LPUNEST Application)">🎯 <b>' + fmt(x.h.app) + '</b></span><span title="Brahmastra (Admission)">🏹 <b>' + fmt(x.h.adm) + '</b></span><span title="Naga Pasha (Hostel) + Akshaya Patra (Mess)">🐍🍜 <b>' + fmt(x.h.post) + '</b></span></div></div>';
 const PEER_TXT = {ok:"Top in peers", okl:"Above median in peers", wait:"Below median in peers", bad:"Needs attention"};
 const bandChip = (s, zero) => (s === null || s === undefined)
@@ -1534,7 +1540,7 @@ function render(){
         return 'Coordinator · ' + pl(nT, "team") + ' · <b class="cmem">' + pl(nT + nC, "member") + '</b> <span class="cmemx">(' + pl(nT, "team leader") + ' + ' + pl(nC, "counselor") + ')</span>';
       })() + '</span>' + skillsLine + '</span>' +
       '<span class="cstats">' +
-      '<span class="stat-i hitsbox"><span><b>' + fmt(c.ok) + '</b> hits' + (c.wait ? ' ' + pendTxt(c) : '') + '</span><small class="hb">' +
+      '<span class="stat-i hitsbox"><span' + achTip(c) + '><b>' + achNum(c) + '</b> achieved</span>' + (c.wait ? '<small class="hbsub">' + pendTxt(c) + '</small>' : '') + '<small class="hb">' +
         '<span title="Arrow (LPUNEST Application)">🎯 App <b>' + fmt(c.h.app) + '</b></span>' +
         '<span title="Brahmastra (Admission)">🏹 Adm <b>' + fmt(c.h.adm) + '</b></span>' +
         '<span title="Naga Pasha (Hostel) + Akshaya Patra (Mess)">🐍🍜 Post <b>' + fmt(c.h.post) + '</b></span></small></span>' +
@@ -1548,9 +1554,9 @@ function render(){
             '<div class="tlname">' + esc(t.name) + (isIdle({uid: t.uid}) ? ' <span class="mini idle" title="No claims of their own in the last 7 days">Idle 7d</span>' : '') + '</div><div class="tlsub">UID ' + esc(t.uid) + ', ' + esc(t.skill || "–") + '</div>' +
             '<div class="tlstats">' + (canRank ? (tRank.has(t.uid) ? rankBadge(tRank.get(t.uid), tN.get(t.uid), t.score, "in skill") : rankBadge(0, 0, null)) + ((t.score ?? null) !== null ? bandChip(t.score) : '') : bandChip(t.score, t.zero)) +
             '</div>' +
-            '<div class="hitpair">' + hitBox("Team hits", t, "Approved claims of the whole team, including the team leader\'s own") + '</div>' +
-            (() => { const o = d.people.get(String(t.uid)) || blank(); return '<div class="ownline" title="Approved claims made by the team leader personally"><span>Own hits <b>' + fmt(o.ok) + '</b></span>' +
-              '<span title="Arrow (LPUNEST Application)">🎯 ' + fmt(o.h.app) + '</span><span title="Brahmastra (Admission)">🏹 ' + fmt(o.h.adm) + '</span><span title="Naga Pasha (Hostel) + Akshaya Patra (Mess)">🐍🍜 ' + fmt(o.h.post) + '</span>' + pendTxt(o) + '</div>'; })() +
+            '<div class="hitpair">' + hitBox("Team achieved", t, "Approved claims of the whole team, including the team leader\'s own") + '</div>' +
+            (() => { const o = d.people.get(String(t.uid)) || blank(); return '<div class="ownline"><span' + achTip(o) + '>Own achieved <b>' + achNum(o) + '</b></span>' +
+              '<span title="Arrow (LPUNEST Application)">🎯 ' + fmt(o.h.app) + '</span><span title="Brahmastra (Admission)">🏹 ' + fmt(o.h.adm) + '</span><span title="Naga Pasha (Hostel) + Akshaya Patra (Mess)">🐍🍜 ' + fmt(o.h.post) + '</span>' + (o.wait ? '<span class="hbsub">' + pendTxt(o) + '</span>' : '') + '</div>'; })() +
             '<div class="tlstats"><span class="stat-i"><b>' + fmt(members.length) + '</b> counselors</span>' + (members.length < 3 ? '<span class="flag" title="Fewer than 3 counselors">Small team</span>' : '') + '</div></div>'
         : '<div class="tlcard n"><div class="tlname">No team leader</div><div class="tlsub">Counselors not assigned to a current team leader</div></div>';
       const list = members.map(p => '<li class="' + colorOf(p.score) + (hit(p.name, p.uid) ? " match" : "") + '" title="' + esc(p.name) + ', UID ' + esc(p.uid) + (p.score !== null ? ", " + band(p.score).label.toLowerCase() + " in peer group" : "") + '">' +
@@ -1559,9 +1565,9 @@ function render(){
           (t && t.skill && p.skill !== t.skill ? ' <span class="mini diff">Different skill</span>' : '') + '</span><span class="cmeta">' +
           (canRank && p.score !== null ? '<span class="cr">' + (p.groupRank <= 3 ? MEDALS[p.groupRank - 1] + " " : "") + p.groupRank + " of " + p.groupSize + '</span>' : '') +
           '<span class="cband">' + (p.score === null ? (p.zero ? "No hits yet" : "Not ranked yet") : PEER_TXT[band(p.score).key]) + '</span>' +
-          '<span class="ch">' + fmt(p.h.app + p.h.adm + p.h.post) + ' hits' +
+          '<span class="ch"><span' + achTip(p) + '><b>' + achNum(p) + '</b> achieved</span>' +
             ((p.h.app + p.h.adm + p.h.post) ? ' · ' + [["🎯", p.h.app, "Arrow (LPUNEST Application)"], ["🏹", p.h.adm, "Brahmastra (Admission)"], ["🐍🍜", p.h.post, "Naga Pasha + Akshaya Patra"]]
-              .filter(x => x[1] > 0).map(x => '<span title="' + x[2] + '">' + x[0] + ' ' + fmt(x[1]) + '</span>').join(" ") : '') + (p.wait ? ' ' + pendTxt(p) : '') + '</span>' +
+              .filter(x => x[1] > 0).map(x => '<span title="' + x[2] + '">' + x[0] + ' ' + fmt(x[1]) + '</span>').join(" ") : '') + (p.wait ? ' <span class="hbsub">(' + fmt(apprOf(p)) + ' approved + ' + fmt(Math.round(p._exp) - apprOf(p)) + ' likely)</span>' : '') + '</span>' +
           (p.post ? '<span class="mini">Post-adm</span>' : p.sim ? '<span class="mini sim">SIM</span>' : '') + (isIdle(p) ? '<span class="mini idle">Idle</span>' : '') +
           '</span></span></li>').join("") || '<li class="n"><span class="cn" style="color:var(--faint)">No counselors listed</span></li>';
       return '<div class="tlcol">' + card + '<ul class="clist">' + list + '</ul></div>';
