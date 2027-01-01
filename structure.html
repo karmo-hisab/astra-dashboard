@@ -359,6 +359,9 @@ tbody tr.hl td b{color:var(--ink)}
 .cn{color:var(--ink);font-weight:600;line-height:1.3;overflow-wrap:anywhere}
 .cmeta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
 .cr{font-size:11.5px;font-weight:700;color:var(--c);white-space:nowrap}
+.cband{font-size:11.5px;font-weight:600;color:var(--c);white-space:nowrap}
+.tlbreak{flex-basis:100%;height:0}
+.tlrole{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);margin-bottom:1px}
 .ch{font-size:11.5px;color:var(--faint);white-space:nowrap}
 .mini{font-size:10px;font-weight:700;border-radius:3px;padding:0 4px;border:1px solid var(--line);color:var(--faint)}
 .mini.sim{color:var(--navy-2);border-color:var(--navy-2)}
@@ -789,7 +792,9 @@ td{border-color:var(--line-2)}
       <label class="f">Skill<select id="fSkill"></select></label>
       <label class="f">Coordinator<select id="fCoord"></select></label>
       <label class="f">Counselor type<select id="fSim"><option value="">All</option><option value="SIM">SIM</option><option value="Normal">Normal</option></select></label>
-      <label class="f">Period<select id="fPeriod"><option value="">Whole session</option><option value="week">This week</option><option value="month">This month</option><option value="30d">Last 30 days</option></select></label>
+      <label class="f">Period<select id="fPeriod"><option value="">Till date</option><option value="today">Today</option><option value="yday">Yesterday</option><option value="week">This week</option><option value="7d">Last 7 days</option><option value="month">This month</option><option value="lmonth">Last month</option><option value="30d">Last 30 days</option><option value="custom">Custom range…</option></select></label>
+      <label class="f" id="pFromWrap" hidden>From<input id="pFrom" type="date"></label>
+      <label class="f" id="pToWrap" hidden>To<input id="pTo" type="date"></label>
       <label class="f">Search<input id="q" type="search" placeholder="Find a name, UID or skill" autocomplete="off"></label>
       <select id="fMonth" hidden aria-hidden="true" tabindex="-1"></select>
     </div>
@@ -807,7 +812,7 @@ td{border-color:var(--line-2)}
     <span><i class="lg-dot y"></i>Below median</span>
     <span><i class="lg-dot r"></i>Needs attention</span>
     <span><i class="lg-dot n"></i>Not ranked yet</span>
-    <span class="lg-note">Rank badges compare each person only with their peers: team leaders within their skill, counselors within their skill and SIM/Normal group. Coordinators are not ranked.</span>
+    <span class="lg-note">Everyone is compared only with their peers: team leaders within their skill, counselors within their skill and SIM/Normal group. Coordinators are not ranked.</span>
   </div>
   <div id="zeroNote"></div>
 
@@ -971,7 +976,11 @@ let staleCopy = false;
 let forceFresh = false;                       // set by the Refresh button: ask the data service to rebuild from the sheets
 document.addEventListener("click", e => { if (e.target.closest("#refreshBtn")) forceFresh = true; }, true);
 /* Which claim application numbers this person sees in full (decided by the data service) */
+let ACCESS_ROLE = "";
+/* Rank positions (1 of 35 …) only for admins, coaches and coordinators; everyone sees the band (Top, Above median …) */
+const showRanks = () => /admin|owner|coach|coordinator|dronacharya/i.test(ACCESS_ROLE);
 function showClaimAccess(acc){
+  ACCESS_ROLE = (acc && acc.role) || ACCESS_ROLE;
   const el = document.getElementById("claimAccessNote"); if (!el) return;
   el.innerHTML = acc && acc.masked ? '<div class="accnote">🔒 Signed in as <b>' + esc(acc.role) + '</b>. Application numbers of ' +
     (acc.role === "Counselor" || acc.role === "Viewer" ? "other people\u2019s claims" : "claims outside your team" + (acc.teams > 1 ? "s" : "")) + ' are partly hidden (e.g. C2*****43). Counts and other details are shown for everyone.</div>' : "";
@@ -1128,6 +1137,13 @@ function periodWindow(kind){
     const m = new Date(d0.getFullYear(), d0.getMonth(), 1).getTime(), pm = new Date(d0.getFullYear(), d0.getMonth() - 1, 1).getTime();
     return {cur:{from:m, to:null}, prev:{from:pm, to:m}, prevLabel:"last month"};
   }
+  if (kind === "today") return {cur:{from:d0.getTime(), to:null}, prev:{from:d0.getTime() - DAY, to:d0.getTime()}, prevLabel:"yesterday"};
+  if (kind === "yday") return {cur:{from:d0.getTime() - DAY, to:d0.getTime()}, prev:{from:d0.getTime() - 2 * DAY, to:d0.getTime() - DAY}, prevLabel:"the day before"};
+  if (kind === "7d") return {cur:{from:d0.getTime() - 6 * DAY, to:null}, prev:{from:d0.getTime() - 13 * DAY, to:d0.getTime() - 6 * DAY}, prevLabel:"the 7 days before"};
+  if (kind === "lmonth"){
+    const m = new Date(d0.getFullYear(), d0.getMonth() - 1, 1).getTime(), e = new Date(d0.getFullYear(), d0.getMonth(), 1).getTime(), pm = new Date(d0.getFullYear(), d0.getMonth() - 2, 1).getTime();
+    return {cur:{from:m, to:e}, prev:{from:pm, to:m}, prevLabel:"the month before"};
+  }
   if (kind === "30d") return {cur:{from:now - 30 * DAY, to:null}, prev:{from:now - 60 * DAY, to:now - 30 * DAY}, prevLabel:"previous 30 days"};
   if (kind === "custom"){                                   // From / To dates (both days included)
     const f = $("pFrom").value ? new Date($("pFrom").value + "T00:00:00").getTime() : null;
@@ -1195,8 +1211,9 @@ function compute(opts){
 
   for (const r of ALL){
     if (!opts.ignoreMonth && f.month && r.month !== f.month) continue;
-    if (opts.from !== null && opts.from !== undefined && r._ts < opts.from) continue;
-    if (opts.to !== null && opts.to !== undefined && r._ts >= opts.to) continue;
+    const when = r._res === "wait" ? r._ts : (r.s2d || r.s1d || r._ts);   // decided claims count on their verification date, pending ones on the submission date
+    if (opts.from !== null && opts.from !== undefined && when < opts.from) continue;
+    if (opts.to !== null && opts.to !== undefined && when >= opts.to) continue;
     const p = byUid.get(String(r.uid));
     if ((f.skills.length || f.sim) && !personOk(p)) continue;
     const ck = coordOf(r.drona); add(getCoord(ck), r);
@@ -1341,7 +1358,7 @@ function periodText(){
     const f = $("pFrom").value ? new Date($("pFrom").value + "T00:00:00") : null, t = $("pTo").value ? new Date($("pTo").value + "T00:00:00") : null;
     return f && t ? f.toLocaleDateString("en-IN", o) + " – " + t.toLocaleDateString("en-IN", o) : f ? "from " + f.toLocaleDateString("en-IN", o) : t ? "until " + t.toLocaleDateString("en-IN", o) : "custom dates";
   }
-  return ({week: "this week", month: "this month", "30d": "last 30 days"})[v] || "session 2027";
+  return ({today: "today", yday: "yesterday", week: "this week", "7d": "last 7 days", month: "this month", lmonth: "last month", "30d": "last 30 days"})[v] || "till date";
 }
 function leadTotals(from, to){
   const m = new Map();
@@ -1392,11 +1409,16 @@ const rankBadge = (i, n, s, suffix) => (s === null || s === undefined)
   ? '<span class="rb n" title="Not ranked yet">Not ranked</span>'
   : '<span class="rb ' + colorOf(s) + '" title="' + band(s).label + ' in their peer group">' + (i < 3 ? MEDALS[i] + " " : "#") + (i + 1) + ' of ' + n + (suffix ? " " + suffix : "") + '</span>';
 
+const PEER_TXT = {ok:"Top in peers", okl:"Above median in peers", wait:"Below median in peers", bad:"Needs attention"};
+const bandChip = (s, zero) => (s === null || s === undefined)
+  ? '<span class="rb n">' + (zero ? "No hits yet" : "Not ranked yet") + '</span>'
+  : '<span class="rb ' + colorOf(s) + '">' + PEER_TXT[band(s).key] + '</span>';
 function render(){
   if (!ALL.length && !ROSTER.length) return;
   if (ALL !== lastAllRef){ lastAllRef = ALL; dataStamp++; }
   const P = periodWindow($("fPeriod").value);
   const d = cached("cur", [dataStamp, msVals("fSkill").join(","), $("fSim").value, JSON.stringify(P.cur)].join("|"), () => compute(P.cur));
+  const canRank = showRanks();
   const lastClaim = cached("last", String(dataStamp), () => { const m = new Map(); for (const r of ALL){ const u = String(r.uid); if (!m.has(u) || m.get(u) < r._ts) m.set(u, r._ts); } return m; });
   const isIdle = p => !(lastClaim.get(String(p.uid)) >= Date.now() - 7 * DAY);
   $("rosterWarn").innerHTML = d.haveRoster ? "" : '<div class="notice err"><b>The team list (TL Bifurcation) couldn\'t be read.</b><br>The structure needs the team list.</div>';
@@ -1480,9 +1502,11 @@ function render(){
     const tlCols = cols.map(({t, members}) => {
       const card = t
         ? '<div class="tlcard ' + colorOf(t.score) + (hit(t.name, t.uid) ? " match" : "") + '">' +
+            '<div class="tlrole">Team leader</div>' +
             '<div class="tlname">' + esc(t.name) + (isIdle({uid: t.uid}) ? ' <span class="mini idle" title="No claims of their own in the last 7 days">Idle 7d</span>' : '') + '</div><div class="tlsub">UID ' + esc(t.uid) + ', ' + esc(t.skill || "–") + '</div>' +
-            '<div class="tlstats">' + (tRank.has(t.uid) ? rankBadge(tRank.get(t.uid), tN.get(t.uid), t.score, "in skill") : rankBadge(0, 0, null)) +
-            '<span class="stat-i"><b>' + fmt(t.ok) + '</b> hits</span>' +
+            '<div class="tlstats">' + (canRank ? (tRank.has(t.uid) ? rankBadge(tRank.get(t.uid), tN.get(t.uid), t.score, "in skill") : rankBadge(0, 0, null)) + ((t.score ?? null) !== null ? bandChip(t.score) : '') : bandChip(t.score, t.zero)) +
+            '<span class="tlbreak"></span><span class="stat-i" title="Approved claims of the whole team, including the team leader\'s own"><b>' + fmt(t.ok) + '</b> team hits</span>' +
+            '<span class="stat-i" title="Approved claims made by the team leader personally"><b>' + fmt((d.people.get(String(t.uid)) || {ok:0}).ok) + '</b> own hits</span>' +
             '<span class="stat-i"><b>' + fmt(members.length) + '</b> counselors</span>' + (members.length < 3 ? '<span class="flag" title="Fewer than 3 counselors">Small team</span>' : '') + '</div>' +
             '<div class="tlhb">' + hitsBreak(t.h) + '</div></div>'
         : '<div class="tlcard n"><div class="tlname">No team leader</div><div class="tlsub">Counselors not assigned to a current team leader</div></div>';
@@ -1490,7 +1514,8 @@ function render(){
           '<span class="cdot"></span><span class="cbody"><span class="cn">' + esc(p.name) + '</span>' +
           '<span class="csk' + (t && t.skill && p.skill !== t.skill ? ' diff" title="Different skill from the team leader (' + esc(t.skill) + ')' : '') + '"><span class="cuid">UID ' + esc(p.uid) + ',</span> ' + esc(p.skill) +
           (t && t.skill && p.skill !== t.skill ? ' <span class="mini diff">Different skill</span>' : '') + '</span><span class="cmeta">' +
-          '<span class="cr">' + (p.score === null ? (p.zero ? "No hits yet" : "Not ranked") : (p.groupRank <= 3 ? MEDALS[p.groupRank - 1] + " " : "") + p.groupRank + " of " + p.groupSize) + '</span>' +
+          (canRank && p.score !== null ? '<span class="cr">' + (p.groupRank <= 3 ? MEDALS[p.groupRank - 1] + " " : "") + p.groupRank + " of " + p.groupSize + '</span>' : '') +
+          '<span class="cband">' + (p.score === null ? (p.zero ? "No hits yet" : "Not ranked yet") : PEER_TXT[band(p.score).key]) + '</span>' +
           '<span class="ch">' + fmt(p.h.app + p.h.adm + p.h.post) + ' hits' +
             ((p.h.app + p.h.adm + p.h.post) ? ' · ' + [["🎯", p.h.app, "Arrow (LPUNEST Application)"], ["🏹", p.h.adm, "Brahmastra (Admission)"], ["🐍🍜", p.h.post, "Naga Pasha + Akshaya Patra"]]
               .filter(x => x[1] > 0).map(x => '<span title="' + x[2] + '">' + x[0] + ' ' + fmt(x[1]) + '</span>').join(" ") : '') + '</span>' +
@@ -1508,10 +1533,13 @@ function render(){
 }
 
 /* Events */
-["fSkill","fSim","fPeriod"].forEach(id => $(id).addEventListener("change", () => { autoOpen = true; render(); }));
+["fSkill","fSim","fPeriod","pFrom","pTo"].forEach(id => $(id).addEventListener("change", () => {
+  $("pFromWrap").hidden = $("pToWrap").hidden = $("fPeriod").value !== "custom";
+  autoOpen = true; render();
+}));
 $("fCoord").addEventListener("change", () => { autoOpen = true; render(); });
 let qt; $("q").addEventListener("input", () => { clearTimeout(qt); qt = setTimeout(render, 250); });
-$("resetBtn").addEventListener("click", () => { ["fSkill","fCoord","fSim","fPeriod","q"].forEach(id => $(id).value = ""); expanded.clear(); autoOpen = true; render(); });
+$("resetBtn").addEventListener("click", () => { ["fSkill","fCoord","fSim","fPeriod","q","pFrom","pTo"].forEach(id => $(id).value = ""); $("pFromWrap").hidden = $("pToWrap").hidden = true; expanded.clear(); autoOpen = true; render(); });
 $("refreshBtn").addEventListener("click", () => load(false));
 $("tree").addEventListener("click", e => {
   const h = e.target.closest(".chead"); if (!h) return;

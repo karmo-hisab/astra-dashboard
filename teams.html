@@ -795,7 +795,7 @@ td{border-color:var(--line-2)}
       <label class="f">Counselor<select id="fPerson"></select></label>
       <label class="f">Skill<select id="fSkill"></select></label>
       <label class="f">Counselor type<select id="fSim"><option value="">All</option><option value="SIM">SIM</option><option value="Normal">Normal</option></select></label>
-      <label class="f">Period<select id="fPeriod"><option value="">Whole session</option><option value="week">This week</option><option value="month">This month</option><option value="30d">Last 30 days</option><option value="custom">Custom dates…</option></select></label>
+      <label class="f">Period<select id="fPeriod"><option value="">Till date</option><option value="today">Today</option><option value="yday">Yesterday</option><option value="week">This week</option><option value="7d">Last 7 days</option><option value="month">This month</option><option value="lmonth">Last month</option><option value="30d">Last 30 days</option><option value="custom">Custom range…</option></select></label>
       <label class="f">Show<select id="fShow" title="Show only people who are behind their peers">
         <option value="">All</option>
         <option value="hits">Approved claims below peers</option>
@@ -1234,6 +1234,13 @@ function periodWindow(kind){
     const m = new Date(d0.getFullYear(), d0.getMonth(), 1).getTime(), pm = new Date(d0.getFullYear(), d0.getMonth() - 1, 1).getTime();
     return {cur:{from:m, to:null}, prev:{from:pm, to:m}, prevLabel:"last month"};
   }
+  if (kind === "today") return {cur:{from:d0.getTime(), to:null}, prev:{from:d0.getTime() - DAY, to:d0.getTime()}, prevLabel:"yesterday"};
+  if (kind === "yday") return {cur:{from:d0.getTime() - DAY, to:d0.getTime()}, prev:{from:d0.getTime() - 2 * DAY, to:d0.getTime() - DAY}, prevLabel:"the day before"};
+  if (kind === "7d") return {cur:{from:d0.getTime() - 6 * DAY, to:null}, prev:{from:d0.getTime() - 13 * DAY, to:d0.getTime() - 6 * DAY}, prevLabel:"the 7 days before"};
+  if (kind === "lmonth"){
+    const m = new Date(d0.getFullYear(), d0.getMonth() - 1, 1).getTime(), e = new Date(d0.getFullYear(), d0.getMonth(), 1).getTime(), pm = new Date(d0.getFullYear(), d0.getMonth() - 2, 1).getTime();
+    return {cur:{from:m, to:e}, prev:{from:pm, to:m}, prevLabel:"the month before"};
+  }
   if (kind === "30d") return {cur:{from:now - 30 * DAY, to:null}, prev:{from:now - 60 * DAY, to:now - 30 * DAY}, prevLabel:"previous 30 days"};
   if (kind === "custom"){                                   // From / To dates (both days included)
     const f = $("pFrom").value ? new Date($("pFrom").value + "T00:00:00").getTime() : null;
@@ -1302,8 +1309,9 @@ function compute(opts){
   const byOthers = new Map();                                  // lead owner UID -> approved claims made by OTHER people on their leads
   for (const r of ALL){
     if (!opts.ignoreMonth && f.months.length && !f.months.includes(r.month)) continue;
-    if (opts.from !== null && opts.from !== undefined && r._ts < opts.from) continue;
-    if (opts.to !== null && opts.to !== undefined && r._ts >= opts.to) continue;
+    const when = r._res === "wait" ? r._ts : (r.s2d || r.s1d || r._ts);   // decided claims count on their verification date, pending ones on the submission date
+    if (opts.from !== null && opts.from !== undefined && when < opts.from) continue;
+    if (opts.to !== null && opts.to !== undefined && when >= opts.to) continue;
     if (r._res === "ok" && onOtherLead(r)){ const L = byOthers.get(r.lowner) || []; L.push(r); byOthers.set(r.lowner, L); }   // whatever the filters
     const p = byUid.get(String(r.uid));
     if ((f.skills.length || f.sim) && !personOk(p)) continue;
@@ -1687,7 +1695,7 @@ function periodText(){
     const f = $("pFrom").value ? new Date($("pFrom").value + "T00:00:00") : null, t = $("pTo").value ? new Date($("pTo").value + "T00:00:00") : null;
     return f && t ? f.toLocaleDateString("en-IN", o) + " – " + t.toLocaleDateString("en-IN", o) : f ? "from " + f.toLocaleDateString("en-IN", o) : t ? "until " + t.toLocaleDateString("en-IN", o) : "custom dates";
   }
-  return ({week: "this week", month: "this month", "30d": "last 30 days"})[v] || "session 2027";
+  return ({today: "today", yday: "yesterday", week: "this week", "7d": "last 7 days", month: "this month", lmonth: "last month", "30d": "last 30 days"})[v] || "till date";
 }
 /* Credit applications to: "cur" = current lead owner, "pay" = owner before the LPUNEST payment */
 let CREDIT = "pay";   // owner at payment (24 Dec 2026): a paid lead (and its application) counts for whoever owned it when it was paid; other leads: current owner
