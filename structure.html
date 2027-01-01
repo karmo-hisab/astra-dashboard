@@ -391,6 +391,14 @@ tbody tr.hl td b{color:var(--ink)}
 @media (max-width: 720px){ .hitsbox{align-items:flex-start} }
 .hitsbox .hb{justify-content:flex-end}
 @media (max-width: 720px){ .hitsbox .hb{justify-content:flex-start} }
+.hitpair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:8px}
+.hitbox{min-width:0;border:1px solid var(--line-2);border-radius:6px;padding:5px 8px;background:var(--paper)}
+.hblabel{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}
+.hbnum{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.hbnum b{font-family:var(--serif);font-size:22px;line-height:1.2;color:var(--ink)}
+.hbmini{display:flex;flex-wrap:wrap;gap:0 7px;font-size:11.5px;color:var(--faint);white-space:nowrap}
+.hbmini b{color:var(--muted)}
+.pend{font-size:11.5px;font-weight:600;color:var(--wait)}
 .tlhb{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line-2)}
 .tlhb .hb{margin-top:0}
 /* Multi-select dropdowns */
@@ -1211,9 +1219,9 @@ function compute(opts){
 
   for (const r of ALL){
     if (!opts.ignoreMonth && f.month && r.month !== f.month) continue;
-    const when = r._res === "wait" ? r._ts : (r.s2d || r.s1d || r._ts);   // decided claims count on their verification date, pending ones on the submission date
-    if (opts.from !== null && opts.from !== undefined && when < opts.from) continue;
-    if (opts.to !== null && opts.to !== undefined && when >= opts.to) continue;
+    // Period = claims made in that period (submission date); ones still being verified show as pending
+    if (opts.from !== null && opts.from !== undefined && r._ts < opts.from) continue;
+    if (opts.to !== null && opts.to !== undefined && r._ts >= opts.to) continue;
     const p = byUid.get(String(r.uid));
     if ((f.skills.length || f.sim) && !personOk(p)) continue;
     const ck = coordOf(r.drona); add(getCoord(ck), r);
@@ -1409,6 +1417,11 @@ const rankBadge = (i, n, s, suffix) => (s === null || s === undefined)
   ? '<span class="rb n" title="Not ranked yet">Not ranked</span>'
   : '<span class="rb ' + colorOf(s) + '" title="' + band(s).label + ' in their peer group">' + (i < 3 ? MEDALS[i] + " " : "#") + (i + 1) + ' of ' + n + (suffix ? " " + suffix : "") + '</span>';
 
+/* Hits box: big approved count, pending (still being verified) beside it, and the split by claim type */
+const pendTxt = n => n ? '<span class="pend" title="Claims still being verified: they may still become hits">+' + fmt(n) + ' pending</span>' : '';
+const hitBox = (label, x, tip) => '<div class="hitbox" title="' + tip + '"><div class="hblabel">' + label + '</div>' +
+  '<div class="hbnum"><b>' + fmt(x.ok) + '</b>' + pendTxt(x.wait) + '</div>' +
+  '<div class="hbmini"><span title="Arrow (LPUNEST Application)">🎯 <b>' + fmt(x.h.app) + '</b></span><span title="Brahmastra (Admission)">🏹 <b>' + fmt(x.h.adm) + '</b></span><span title="Naga Pasha (Hostel) + Akshaya Patra (Mess)">🐍🍜 <b>' + fmt(x.h.post) + '</b></span></div></div>';
 const PEER_TXT = {ok:"Top in peers", okl:"Above median in peers", wait:"Below median in peers", bad:"Needs attention"};
 const bandChip = (s, zero) => (s === null || s === undefined)
   ? '<span class="rb n">' + (zero ? "No hits yet" : "Not ranked yet") + '</span>'
@@ -1492,7 +1505,7 @@ function render(){
         return 'Coordinator · ' + pl(nT, "team") + ' · <b class="cmem">' + pl(nT + nC, "member") + '</b> <span class="cmemx">(' + pl(nT, "team leader") + ' + ' + pl(nC, "counselor") + ')</span>';
       })() + '</span>' + skillsLine + '</span>' +
       '<span class="cstats">' +
-      '<span class="stat-i hitsbox"><span><b>' + fmt(c.ok) + '</b> hits</span><small class="hb">' +
+      '<span class="stat-i hitsbox"><span><b>' + fmt(c.ok) + '</b> hits' + (c.wait ? ' ' + pendTxt(c.wait) : '') + '</span><small class="hb">' +
         '<span title="Arrow (LPUNEST Application)">🎯 App <b>' + fmt(c.h.app) + '</b></span>' +
         '<span title="Brahmastra (Admission)">🏹 Adm <b>' + fmt(c.h.adm) + '</b></span>' +
         '<span title="Naga Pasha (Hostel) + Akshaya Patra (Mess)">🐍🍜 Post <b>' + fmt(c.h.post) + '</b></span></small></span>' +
@@ -1505,10 +1518,10 @@ function render(){
             '<div class="tlrole">Team leader</div>' +
             '<div class="tlname">' + esc(t.name) + (isIdle({uid: t.uid}) ? ' <span class="mini idle" title="No claims of their own in the last 7 days">Idle 7d</span>' : '') + '</div><div class="tlsub">UID ' + esc(t.uid) + ', ' + esc(t.skill || "–") + '</div>' +
             '<div class="tlstats">' + (canRank ? (tRank.has(t.uid) ? rankBadge(tRank.get(t.uid), tN.get(t.uid), t.score, "in skill") : rankBadge(0, 0, null)) + ((t.score ?? null) !== null ? bandChip(t.score) : '') : bandChip(t.score, t.zero)) +
-            '<span class="tlbreak"></span><span class="stat-i" title="Approved claims of the whole team, including the team leader\'s own"><b>' + fmt(t.ok) + '</b> team hits</span>' +
-            '<span class="stat-i" title="Approved claims made by the team leader personally"><b>' + fmt((d.people.get(String(t.uid)) || {ok:0}).ok) + '</b> own hits</span>' +
-            '<span class="stat-i"><b>' + fmt(members.length) + '</b> counselors</span>' + (members.length < 3 ? '<span class="flag" title="Fewer than 3 counselors">Small team</span>' : '') + '</div>' +
-            '<div class="tlhb">' + hitsBreak(t.h) + '</div></div>'
+            '</div>' +
+            '<div class="hitpair">' + hitBox("Team hits", t, "Approved claims of the whole team, including the team leader\'s own") +
+              hitBox("Own hits", d.people.get(String(t.uid)) || blank(), "Approved claims made by the team leader personally") + '</div>' +
+            '<div class="tlstats"><span class="stat-i"><b>' + fmt(members.length) + '</b> counselors</span>' + (members.length < 3 ? '<span class="flag" title="Fewer than 3 counselors">Small team</span>' : '') + '</div></div>'
         : '<div class="tlcard n"><div class="tlname">No team leader</div><div class="tlsub">Counselors not assigned to a current team leader</div></div>';
       const list = members.map(p => '<li class="' + colorOf(p.score) + (hit(p.name, p.uid) ? " match" : "") + '" title="' + esc(p.name) + ', UID ' + esc(p.uid) + (p.score !== null ? ", " + band(p.score).label.toLowerCase() + " in peer group" : "") + '">' +
           '<span class="cdot"></span><span class="cbody"><span class="cn">' + esc(p.name) + '</span>' +
@@ -1516,7 +1529,7 @@ function render(){
           (t && t.skill && p.skill !== t.skill ? ' <span class="mini diff">Different skill</span>' : '') + '</span><span class="cmeta">' +
           (canRank && p.score !== null ? '<span class="cr">' + (p.groupRank <= 3 ? MEDALS[p.groupRank - 1] + " " : "") + p.groupRank + " of " + p.groupSize + '</span>' : '') +
           '<span class="cband">' + (p.score === null ? (p.zero ? "No hits yet" : "Not ranked yet") : PEER_TXT[band(p.score).key]) + '</span>' +
-          '<span class="ch">' + fmt(p.h.app + p.h.adm + p.h.post) + ' hits' +
+          '<span class="ch">' + fmt(p.h.app + p.h.adm + p.h.post) + ' hits' + (p.wait ? ' ' + pendTxt(p.wait) : '') +
             ((p.h.app + p.h.adm + p.h.post) ? ' · ' + [["🎯", p.h.app, "Arrow (LPUNEST Application)"], ["🏹", p.h.adm, "Brahmastra (Admission)"], ["🐍🍜", p.h.post, "Naga Pasha + Akshaya Patra"]]
               .filter(x => x[1] > 0).map(x => '<span title="' + x[2] + '">' + x[0] + ' ' + fmt(x[1]) + '</span>').join(" ") : '') + '</span>' +
           (p.post ? '<span class="mini">Post-adm</span>' : p.sim ? '<span class="mini sim">SIM</span>' : '') + (isIdle(p) ? '<span class="mini idle">Idle</span>' : '') +

@@ -663,6 +663,7 @@ td{border-color:var(--line-2)}
 .pvbar.on{border-style:solid;border-color:var(--accent);background:color-mix(in srgb, var(--accent) 7%, var(--card));color:var(--ink)}
 .pvbar.on button{border-color:var(--accent);color:var(--accent)}
 .pverr{color:var(--bad);font-weight:600}
+.clmp{font-size:12px;font-weight:600;color:var(--wait)}
 </style>
 <script>
   /* Google's sign-in library may finish loading before the page code; start it whenever both are ready */
@@ -1311,9 +1312,9 @@ function compute(opts){
   const byOthers = new Map();                                  // lead owner UID -> approved claims made by OTHER people on their leads
   for (const r of ALL){
     if (!opts.ignoreMonth && f.months.length && !f.months.includes(r.month)) continue;
-    const when = r._res === "wait" ? r._ts : (r.s2d || r.s1d || r._ts);   // decided claims count on their verification date, pending ones on the submission date
-    if (opts.from !== null && opts.from !== undefined && when < opts.from) continue;
-    if (opts.to !== null && opts.to !== undefined && when >= opts.to) continue;
+    // Period = claims made in that period (submission date); ones still being verified show as pending
+    if (opts.from !== null && opts.from !== undefined && r._ts < opts.from) continue;
+    if (opts.to !== null && opts.to !== undefined && r._ts >= opts.to) continue;
     if (r._res === "ok" && onOtherLead(r)){ const L = byOthers.get(r.lowner) || []; L.push(r); byOthers.set(r.lowner, L); }   // whatever the filters
     const p = byUid.get(String(r.uid));
     if ((f.skills.length || f.sim) && !personOk(p)) continue;
@@ -1438,7 +1439,7 @@ function claimsCell(x, posTxt, peerLine){
     else if (x.score !== null && x.score !== undefined){ const b = CLAIM_PEER[band(x.score).key]; peer = '<span class="vsl ' + b[1] + '">' + b[0] + '</span>'; }
     else peer = '<span class="vsl eq">Not compared yet</span>';
   }
-  return '<div class="clm"><div><b class="clmn">' + fmt(tot) + '</b> approved' + (posTxt ? ' <small class="faint">· ' + esc(posTxt) + '</small>' : "") + '</div>' + peer +
+  return '<div class="clm"><div><b class="clmn">' + fmt(tot) + '</b> approved' + (x.wait ? ' <span class="clmp" title="Claims still being verified: they may still become approved">+' + fmt(x.wait) + ' pending</span>' : '') + (posTxt ? ' <small class="faint">· ' + esc(posTxt) + '</small>' : "") + '</div>' + peer +
     '<div class="clmb">Applications <b>' + fmt(h.app) + '</b> · Admissions <b>' + fmt(h.adm) + '</b> · Hostel <b>' + fmt(h.hostel || 0) + '</b> · Mess <b>' + fmt(h.mess || 0) + '</b></div>' +
     (h.other ? '<div class="clmb" title="Approved claims where the Lead Owner UID written on the claim is someone else. See the Claim check sheet in the Counselor report (Excel).">' +
       '<b class="bad">' + fmt(h.other) + '</b> of these on another counselor\'s lead</div>' : "") +
