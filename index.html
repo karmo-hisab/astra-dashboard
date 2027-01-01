@@ -177,7 +177,7 @@ html.nav-mini .sidenav span.two{display:none}
 .vprog{padding:6px 18px;margin-bottom:22px}
 .vrow{display:flex;gap:18px;align-items:flex-start;padding:12px 0}
 .vrow + .vrow{border-top:1px solid var(--line-2)}
-.vlabel{flex:none;width:180px;display:flex;flex-direction:column}
+.vlabel{flex:none;width:220px;display:flex;flex-direction:column}
 .vlabel b{font-family:var(--serif);font-size:16px}
 .vlabel small{font-size:12px;color:var(--faint)}
 .vmain{flex:1;min-width:0}
@@ -1276,8 +1276,8 @@ function renderProgress(f){
   }
   const s1Done = list.length - c.s1p, s2Total = c.s2p + c.prq + c.psb + c.done2;
   const dTxt = v => { if (v === null) return "–"; if (v < 1){ const h = Math.round(v * 24); return h + " hr" + (h === 1 ? "" : "s"); } const d = Math.round(v * 10) / 10; return d + " day" + (d === 1 ? "" : "s"); };
-  const tat = (a, step) => { if (!a.length) return ""; const b = [...a].sort((x, y) => x - y), avg = b.reduce((x, y) => x + y, 0) / b.length, p90 = b[Math.ceil(b.length * 0.9) - 1];
-    return '<span class="vtat" title="' + step + ' turnaround time over ' + fmt(b.length) + ' checked claims: average ' + dTxt(avg) + ', and 90% were checked within ' + dTxt(p90) + '">TAT <b>' + dTxt(avg) + '</b> · 90% in <b>' + dTxt(p90) + '</b></span>'; };
+  const tat = (a, step) => { if (!a.length) return ""; const b = [...a].sort((x, y) => x - y), k = Math.floor(b.length / 2), med = b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2, p90 = b[Math.ceil(b.length * 0.9) - 1];
+    return '<span class="vtat" title="' + step + ' turnaround time over ' + fmt(b.length) + ' checked claims: half were checked within ' + dTxt(med) + ' (median), and 90% within ' + dTxt(p90) + '">TAT <b>' + dTxt(med) + '</b> median · 90% in <b>' + dTxt(p90) + '</b></span>'; };
   const pc = (a, b) => b ? Math.round(a * 100 / b) : 0;
   $("vmini").innerHTML = '<b>Step 1:</b> ' + pc(s1Done, list.length) + '% done, ' + fmt(c.s1p) + ' pending <span class="vsep">|</span> <b>Step 2:</b> ' +
     pc(c.done2, s2Total) + '% done, ' + fmt(c.s2p + c.prq + c.psb) + ' pending';
