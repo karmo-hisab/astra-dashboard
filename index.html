@@ -334,7 +334,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .type h3 .ic{color:var(--muted)}
 .type .row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .type .big{font-family:var(--serif);font-size:22px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums lining-nums}
+.type .big{color:var(--ok)}
+.type .biglbl{margin-left:6px;font-size:12.5px;font-weight:600;color:var(--ok)}
 .type .rate{font-size:12.5px;color:var(--ok);font-weight:600}
+.type .sub b{font-weight:600;color:var(--muted)}
 .type .sub{font-size:12px;color:var(--faint);margin-top:2px}
 .meter{height:4px;border-radius:2px;background:var(--line-2);margin-top:6px;overflow:hidden}
 .stat h2 .ic,.type h3 .ic{width:20px;height:20px}
@@ -1221,9 +1224,9 @@ function apply(resetPage = true){
     let n = 0, h = 0;
     for (const r of VIEW){ if (t.match.test(r.claim)){ n++; if (r._res === "ok") h++; } }
     return '<div class="type"><div class="head"><h3>' + icon(t.icon) + t.label + '</h3><span class="astra">' + t.emoji + ' ' + t.astra + '</span></div>' +
-           '<div class="row"><span class="big">' + fmt(n) + '</span><span class="rate">' + pct(h, n) + ' hit</span></div>' +
+           '<div class="row"><span><span class="big">' + fmt(h) + '</span><span class="biglbl">Hit</span></span><span class="rate">' + pct(h, n) + ' hit</span></div>' +
            '<div class="meter"><span style="width:' + (n ? h * 100 / n : 0) + '%"></span></div>' +
-           '<div class="sub">' + fmt(h) + ' of ' + fmt(n) + ' claims verified as Hit</div></div>';
+           '<div class="sub">out of <b>' + fmt(n) + '</b> claims filed</div></div>';
   }).join("");
 
   // Active filter count
@@ -1590,7 +1593,7 @@ window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; $
 (function(){
   const panel = document.querySelector(".filterpanel"), head = panel && panel.querySelector(".filterhead");
   if (!head) return;
-  const key = "hk_filters_" + ((location.pathname.split("/").pop() || "index.html").replace(".html", "") || "index");
+  const key = "hk_fpanel_" + ((location.pathname.split("/").pop() || "index.html").replace(".html", "") || "index");
   const reset = head.querySelector("#resetBtn");
   const box = document.createElement("div"); box.className = "fbtns";
   const btn = document.createElement("button"); btn.type = "button"; btn.className = "ftoggle";
@@ -1601,7 +1604,7 @@ window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; $
     btn.setAttribute("aria-expanded", c ? "false" : "true");
     btn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>' + (c ? "Show filters" : "Hide filters");
   };
-  let c = false; try{ c = localStorage.getItem(key) === "1"; }catch(_){}
+  let c = true; try{ c = localStorage.getItem(key) !== "0"; }catch(_){}   // hidden unless the user opened it
   set(c);
   btn.addEventListener("click", () => { c = !panel.classList.contains("fcollapsed"); set(c); try{ localStorage.setItem(key, c ? "1" : "0"); }catch(_){} });
 })();

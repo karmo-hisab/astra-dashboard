@@ -1932,7 +1932,7 @@ window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; $
 (function(){
   const panel = document.querySelector(".filterpanel"), head = panel && panel.querySelector(".filterhead");
   if (!head) return;
-  const key = "hk_filters_" + ((location.pathname.split("/").pop() || "index.html").replace(".html", "") || "index");
+  const key = "hk_fpanel_" + ((location.pathname.split("/").pop() || "index.html").replace(".html", "") || "index");
   const reset = head.querySelector("#resetBtn");
   const box = document.createElement("div"); box.className = "fbtns";
   const btn = document.createElement("button"); btn.type = "button"; btn.className = "ftoggle";
@@ -1943,7 +1943,7 @@ window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; $
     btn.setAttribute("aria-expanded", c ? "false" : "true");
     btn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>' + (c ? "Show filters" : "Hide filters");
   };
-  let c = false; try{ c = localStorage.getItem(key) === "1"; }catch(_){}
+  let c = true; try{ c = localStorage.getItem(key) !== "0"; }catch(_){}   // hidden unless the user opened it
   set(c);
   btn.addEventListener("click", () => { c = !panel.classList.contains("fcollapsed"); set(c); try{ localStorage.setItem(key, c ? "1" : "0"); }catch(_){} });
 })();
