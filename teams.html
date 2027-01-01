@@ -1050,6 +1050,8 @@ document.addEventListener("click", e => { if (e.target.closest("#refreshBtn")) f
 /* The lead totals card (Total leads, applications, admissions) is only for admins (heads). */
 let PAGE_ROLE = "";
 const seesLeadTotals = () => PAGE_ROLE === "Admin";
+/* Rank positions (1st of 12 …) only for admins, coaches and coordinators; counselors and team leaders see the peer level (Top, Above median …) */
+const canRank = () => /admin|owner|coach|coordinator|dronacharya/i.test(PAGE_ROLE);
 function showClaimAccess(acc){
   PAGE_ROLE = acc && acc.role || "";
   const pv = acc && acc.preview, bar = document.getElementById("previewBar");
@@ -1491,7 +1493,7 @@ const moveTag = m => m === null || m === undefined ? "" :
   m > 0 ? '<small class="move up" title="Up ' + m + ' since the previous period">▲' + m + '</small>' :
   m < 0 ? '<small class="move down" title="Down ' + (-m) + ' since the previous period">▼' + (-m) + '</small>' :
   '';                                                              // same position: show nothing
-const rankWithMove = (i, score, move) => '<span class="rankbox">' + rankCell(i, score) + moveTag(move) + '</span>';
+const rankWithMove = (i, score, move) => canRank() ? '<span class="rankbox">' + rankCell(i, score) + moveTag(move) + '</span>' : bandTag(score);
 
 /* Small 8-week line of Hits */
 function spark(wk){
@@ -2068,7 +2070,7 @@ function render(){
   // gap versus the peer average, in percentage points (negative = below); for sorting the weakest first
   const convGap = (t, g, f) => (!t || !g || !t.l || !g.l || t.l < MIN_LEADS) ? null : ((f === "c" ? t.c : t.a) / t.l - (f === "c" ? g.c : g.a) / g.l) * 100;
   if (view === "people"){
-    head = [["rank","Rank"],["name","Counselor"],["hits","Approved claims"],["conv","Lead → Application"],["adm","Lead → Admission"]];
+    head = [["rank", canRank() ? "Rank" : "Peer level"],["name","Counselor"],["hits","Approved claims"],["conv","Lead → Application"],["adm","Lead → Admission"]];
     rows = L.people.filter(p => (!q || (p.name + " " + p.uid).toLowerCase().includes(q)) && bandOk(p.score) && actOk(isIdle(p) ? 1 : 0));
     baseN = rows.length;
     rows = rows.filter(p => showOk(p, pLead(p), pPeer(p), true, isIdle(p)));
@@ -2081,9 +2083,10 @@ function render(){
     toRow = p => {
       const tag = p.post ? '<span class="simtag post">Post-adm</span>' : '<span class="simtag' + (p.sim ? " on" : "") + '">' + (p.sim ? "SIM" : "Normal") + '</span>';
       const t = d.teams.get(p.teamUid), idle = isIdle(p);
-      const pos = p.score === null || p.score === undefined ? (p.zero && !p.noHits ? "" : null) : ord(p.groupRank) + " of " + p.groupSize + (p.wider ? " in skill" : " in group");
+      let pos = p.score === null || p.score === undefined ? (p.zero && !p.noHits ? "" : null) : ord(p.groupRank) + " of " + p.groupSize + (p.wider ? " in skill" : " in group");
+      if (!canRank() && pos) pos = "";
       const lw = LOW.get(p.uid);
-      return '<tr class="click' + (p._rank < 3 && p.score !== null ? " podium" : "") + (hl.people(p) ? " hl" : "") + (lw ? " lowrow" : "") + '" data-person="' + esc(p.uid) + '" tabindex="0" title="Compare this counselor with their peers">' +
+      return '<tr class="click' + (canRank() && p._rank < 3 && p.score !== null ? " podium" : "") + (hl.people(p) ? " hl" : "") + (lw ? " lowrow" : "") + '" data-person="' + esc(p.uid) + '" tabindex="0" title="Compare this counselor with their peers">' +
         td("Rank", rankWithMove(p._rank, p.score, movement(prevPeople, p.uid, p._rank, p.score))) +
         td("Counselor", '<span class="who"><b>' + esc(p.name) + (lw ? '<span class="lowtag" title="' + esc(lw.flag.replace(/^LOW PERFORMER: /, "")) + '">Low performer</span>' : '') + (idle ? '<span class="idle" title="No claims in the last 7 days">Idle 7d</span>' : '') + '</b>' +
           '<small>' + skillShort(p.skill) + ' ' + tag + '</small>' +
@@ -2094,14 +2097,14 @@ function render(){
         td("Lead → Admission", convCell(pLead(p), pPeer(p), "a", "peers")) + '</tr>';
     };
   } else if (view === "teams"){
-    head = [["rank","Rank"],["name","Team leader"],["hits","Approved claims"],["conv","Lead → Application"],["adm","Lead → Admission"]];
+    head = [["rank", canRank() ? "Rank" : "Peer level"],["name","Team leader"],["hits","Approved claims"],["conv","Lead → Application"],["adm","Lead → Admission"]];
     rows = L.teams.filter(t => (!q || (t.name + " " + t.uid).toLowerCase().includes(q)) && bandOk(t.score) && actOk(teamIdle(t)));
     baseN = rows.length;
     rows = rows.filter(t => showOk(t, tLead(t), tPeer(t), true, isIdle({uid: t.uid})));
     sortVals = {name: t => t.name, hits: t => t.ok, conv: t => leadRate(tLead(t)), adm: t => { const x = tLead(t); return x && x.l ? x.a / x.l : -1; }};
     toRow = t => {
       const n = teamIdle(t);
-      const pos = t.score !== null && t.score !== undefined ? ord(t.groupRank) + " of " + t.groupSize + " TLs in skill" : t.groupSize < 2 ? "only TL in skill" : "";
+      const pos = !canRank() ? "" : t.score !== null && t.score !== undefined ? ord(t.groupRank) + " of " + t.groupSize + " TLs in skill" : t.groupSize < 2 ? "only TL in skill" : "";
       return '<tr class="click' + (hl.teams(t) ? " hl" : "") + '" data-team="' + esc(t.uid) + '" data-coord="' + esc(t.coordKey) + '" tabindex="0" title="Show this team\'s counselors">' +
         td("Rank", rankWithMove(t._rank, t.score, movement(prevTeams, t.uid, t._rank, t.score))) +
         td("Team leader", '<span class="who"><b>' + esc(t.name) + (isIdle({uid: t.uid}) ? '<span class="idle" title="No claims of their own in the last 7 days">Idle 7d</span>' : '') + '</b>' +
@@ -2125,7 +2128,7 @@ function render(){
         td("Coordinator", '<span class="who"><b>' + esc(c.name) + '</b>' + (coachesOf(c.name).length ? '<small>Coach: ' + esc(coachesOf(c.name).join(", ")) + '</small>' : "") + '<small>' + fmt(c.teamCount) + ' team leaders · ' + fmt(c.counselors) + ' counselors</small>' +
           (n || nTL ? '<small><span class="idletxt">' + [n ? fmt(n) + " counselors" : "", nTL ? fmt(nTL) + " TL" + (nTL === 1 ? "" : "s") : ""].filter(Boolean).join(", ") + ' idle 7d</span></small>' : "") +
           (sk ? '<button type="button" class="skbtn" data-sk="' + esc(c.key) + '" aria-expanded="false">By skill ▸</button>' : "") + '<small class="drl">Open team leaders ›</small></span>') +
-        td("Approved claims", claimsCell(c, pcRank.has(c.key) ? ord(pcRank.get(c.key)) + " of " + pcAll.length + " coordinators" : "", coordClaimsLine(c))) +
+        td("Approved claims", claimsCell(c, canRank() && pcRank.has(c.key) ? ord(pcRank.get(c.key)) + " of " + pcAll.length + " coordinators" : "", coordClaimsLine(c))) +
         td("Lead → Application", convCell(cLead(c), divBase && divBase.all, "c", "division")) +
         td("Lead → Admission", convCell(cLead(c), divBase && divBase.all, "a", "division")) + '</tr>' +
         (sk ? '<tr class="skrow" data-skfor="' + esc(c.key) + '" hidden><td colspan="4">' + sk + '</td></tr>' : "");
@@ -2148,6 +2151,9 @@ function render(){
       const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, {numeric:true, sensitivity:"base"});
       return (c * sv.dir) || (a._rank - b._rank);
     });
+  } else if (!canRank() && view !== "coords"){
+    const lvl = x => x.score === null || x.score === undefined ? 9 : ({ok:0, okl:1, wait:2, bad:3})[band(x.score).key];
+    rows = [...rows].sort((a, b) => (lvl(a) - lvl(b)) * (sv.dir === -1 ? -1 : 1) || String(a.name).localeCompare(String(b.name)));
   } else if (sv.key === "rank" && sv.dir === -1) rows = [...rows].reverse();
   const size = pageSize(), pages = Math.max(1, Math.ceil(rows.length / size));
   if (jumpToHighlight && level){ const at = rows.findIndex(hlFn); if (at >= 0) pg = Math.floor(at / size) + 1; }
@@ -2179,7 +2185,7 @@ function render(){
   }
   const noun = view === "people" ? "counselor" : view === "teams" ? "team" : "coordinator";
   const nHl = level ? rows.filter(hlFn).length : 0;
-  $("repBox").hidden = !REPORT;
+  $("repBox").hidden = !REPORT || !canRank();       // the report lists ranks
   $("viewCount").textContent = (showF ? fmt(rows.length) + " of " + fmt(baseN) : fmt(rows.length)) + " " + noun + (rows.length === 1 && !showF ? "" : "s") +
     (showF ? " " + ({hits: "below peers on approved claims", app: "below peers on Lead → Application", adm: "below peers on Lead → Admission", idle: "idle 7 days"})[showF] : "") +
     (nHl ? ", " + fmt(nHl) + " highlighted" : "");
@@ -2220,14 +2226,14 @@ function render(){
     const bH = best(full, hits), bS = best(full, x => x.score);
     const nm = x => view === "coords" ? x.name : x.name;
     const scored = full.filter(x => x.score !== null && x.score !== undefined).length;
-    const rankTxt = H[0].score === null || H[0].score === undefined ? "Not ranked yet" : ord(H[0]._rank + 1) + " of " + scored;
+    const rankTxt = H[0].score === null || H[0].score === undefined ? "Not ranked yet" : canRank() ? ord(H[0]._rank + 1) + " of " + scored : band(H[0].score).label;
     const val = (v, unit) => v === null || v === undefined ? "–" : '<b>' + v + '</b>' + (unit || "");
     const selHits = H.length === 1 ? hits(H[0]) : mean(H, hits), selScore = H.length === 1 ? H[0].score : mean(H, x => x.score);
     const lbl = H.length === 1 ? "" : '<small class="subl">average of ' + H.length + '</small>';
     $("cmpBox").innerHTML = '<div class="cmp panel"><div class="cmphead"><b>' + esc(selName) + '</b> compared with ' + esc(peerLabel[view === "people" ? "people" : view === "teams" ? "teams" : "coords"]) + ' (' + fmt(full.length) + ')</div>' +
       '<div class="tablebox"><table><thead><tr><th>Measure</th><th>Selected</th><th>Peer average</th><th>Best among peers</th></tr></thead><tbody>' +
-      '<tr>' + td("Measure", "Position in group") + td("Selected", '<b>' + rankTxt + '</b>') + td("Peer average", "–") + td("Best among peers", bS && bS.score !== null ? esc(nm(full[0])) : "–") + '</tr>' +
-      '<tr>' + td("Measure", "Approved claims") + td("Selected", val(selHits) + lbl, "num") + td("Peer average", val(mean(full, hits)), "num") + td("Best among peers", bH && hits(bH) > 0 ? val(hits(bH)) + '<small class="subl">' + esc(nm(bH)) + '</small>' : "–", "num") + '</tr>' +
+      '<tr>' + td("Measure", "Position in group") + td("Selected", '<b>' + rankTxt + '</b>') + td("Peer average", "–") + td("Best among peers", canRank() && bS && bS.score !== null ? esc(nm(full[0])) : "–") + '</tr>' +
+      '<tr>' + td("Measure", "Approved claims") + td("Selected", val(selHits) + lbl, "num") + td("Peer average", val(mean(full, hits)), "num") + td("Best among peers", bH && hits(bH) > 0 ? val(hits(bH)) + (canRank() ? '<small class="subl">' + esc(nm(bH)) + '</small>' : '') : "–", "num") + '</tr>' +
       '</tbody></table></div></div>';
   } else $("cmpBox").innerHTML = "";
   $("pageInfo").textContent = rows.length ? "Showing " + fmt(start + 1) + "–" + fmt(start + items.length) + " of " + fmt(rows.length) : "";
