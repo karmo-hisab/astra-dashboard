@@ -1025,7 +1025,8 @@ async function fetchClaims(useShared){
     fired: D.fired[r[F.fired]], sarathi: D.sarathi[r[F.sarathi]], month: D.month[r[F.month]],
     rebuttal: F.rebuttal !== undefined && D.rebuttal ? String(D.rebuttal[r[F.rebuttal]] || "").trim() : "",
     s1d: F.s1date !== undefined ? r[F.s1date] || 0 : 0, s2d: F.s2date !== undefined ? r[F.s2date] || 0 : 0,
-    mode: F.mode !== undefined && D.mode ? String(D.mode[r[F.mode]] || "").trim() : ""
+    mode: F.mode !== undefined && D.mode ? String(D.mode[r[F.mode]] || "").trim() : "",
+    _cdTs: F.cdateTs !== undefined ? r[F.cdateTs] || 0 : 0
   }));
   const RF = {}; (data.rosterFields || []).forEach((f, i) => RF[f] = i);
   setCoaches(data.coaches);
@@ -1165,6 +1166,7 @@ function periodWindow(kind){
 const TREND_WEEKS = 8;
 const weekIndex = (t, start) => { const i = Math.floor((t - start) / WEEK); return i >= 0 && i < TREND_WEEKS ? i : -1; };
 
+const payTs = r => r._paidTs || r._cdTs || r._ts || 0;
 function compute(opts){
   opts = opts || {};
   const trendStart = mondayOf(Date.now()) - (TREND_WEEKS - 1) * WEEK;
@@ -1219,9 +1221,10 @@ function compute(opts){
 
   for (const r of ALL){
     if (!opts.ignoreMonth && f.month && r.month !== f.month) continue;
-    // Period = claims made in that period (submission date); ones still being verified show as pending
-    if (opts.from !== null && opts.from !== undefined && r._ts < opts.from) continue;
-    if (opts.to !== null && opts.to !== undefined && r._ts >= opts.to) continue;
+    // Period = payment date (NPF payment date, else the date the claimant filled, else submission); claims still being verified show as pending
+    const when = payTs(r);
+    if (opts.from !== null && opts.from !== undefined && when < opts.from) continue;
+    if (opts.to !== null && opts.to !== undefined && when >= opts.to) continue;
     const p = byUid.get(String(r.uid));
     if ((f.skills.length || f.sim) && !personOk(p)) continue;
     const ck = coordOf(r.drona); add(getCoord(ck), r);
@@ -1229,7 +1232,7 @@ function compute(opts){
     const person = getPerson(String(r.uid), r.name); add(person, r);
     if (!person.teamUid){ person.teamUid = t.uid; person.coordKey = t.coordKey; }
     if (opts.weeks && r._res === "ok"){                       // weekly Hits for the trend line
-      const wi = weekIndex(r._ts, trendStart);
+      const wi = weekIndex(payTs(r), trendStart);
       if (wi >= 0){ for (const x of [t, getCoord(ck)]){ x.wk = x.wk || new Array(TREND_WEEKS).fill(0); x.wk[wi]++; } }
     }
   }
