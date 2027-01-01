@@ -1347,7 +1347,31 @@ function compute(opts){
 
   // Peer groups
   const groups = new Map(), skillGroups = new Map();
-  const total = p => p.h.app + p.h.adm + p.h.post;
+  /* Expected hits (same idea as Conversions): approved hits + pending claims × approval %.
+     Approval % = approved ÷ decided claims in the last 60 days (by payment date): the person's own if they have 5+ decided,
+     else their team's, else everyone's. Ranks and peer levels use expected hits, so short periods with mostly pending claims still rank. */
+  const R60 = Date.now() - 60 * DAY, MIN_DEC = 5, st = new Map(); let allOk = 0, allDec = 0;
+  for (const r of ALL){
+    if (r._res !== "ok" && r._res !== "bad") continue;
+    if (!(payTs(r) >= R60)) continue;
+    const u = String(r.uid), x = st.get(u) || {ok:0, dec:0}; x.dec++; allDec++;
+    if (r._res === "ok"){ x.ok++; allOk++; }
+    st.set(u, x);
+  }
+  const allRate = allDec ? allOk / allDec : 0, teamSt = new Map(), coordSt = new Map();
+  const addTo = (m, k, x) => { if (!k) return; const y = m.get(k) || {ok:0, dec:0}; y.ok += x.ok; y.dec += x.dec; m.set(k, y); };
+  for (const p of people.values()){ const x = st.get(String(p.uid)); if (!x) continue; addTo(teamSt, p.isTL ? String(p.uid) : p.teamUid, x); addTo(coordSt, p.coordKey, x); }
+  const rateIn = (m, k) => { const y = m.get(k); return y && y.dec >= MIN_DEC ? y.ok / y.dec : null; };
+  const teamRate = k => rateIn(teamSt, k) ?? allRate;
+  const r1 = v => Math.round(v * 10) / 10;
+  for (const p of people.values()){
+    const x = st.get(String(p.uid));
+    p.rate = x && x.dec >= MIN_DEC ? x.ok / x.dec : teamRate(p.isTL ? String(p.uid) : p.teamUid);
+    p._exp = r1(p.h.app + p.h.adm + p.h.post + p.wait * p.rate);
+  }
+  for (const t of teams.values()){ t.rate = teamRate(t.uid); t._exp = r1(t.ok + t.wait * t.rate); }
+  for (const c of coords.values()){ c.rate = rateIn(coordSt, c.key) ?? allRate; c._exp = r1(c.ok + c.wait * c.rate); }
+  const total = p => p._exp;
   const keyOf = p => p.isTL ? "TL|" + p.skill : isPostSkill(p.skill) ? "POST|" + p.skill : p.skill + "|" + (p.sim ? "SIM" : "Normal");
   const labelOf = k => { const [a, b] = k.split("|"); return a === "TL" ? "Team leaders: " + b : a === "POST" ? b + " (post-admission team)" : a + " (" + b + ")"; };
   const push = (map, key, label, p) => { if (!map.has(key)) map.set(key, {key, label, members:[], totals:[]}); const g = map.get(key); g.members.push(p); g.totals.push(total(p)); };
@@ -1387,13 +1411,13 @@ function compute(opts){
   const tlGroups = new Map();
   for (const t of teams.values()){ if (t.other || !tlSet.has(t.uid)) continue; const k = t.skill || NOSKILL; if (!tlGroups.has(k)) tlGroups.set(k, []); tlGroups.get(k).push(t); }
   for (const list of tlGroups.values()){
-    const vals = list.map(t => t.ok).sort((a, b) => a - b);
+    const vals = list.map(t => t._exp).sort((a, b) => a - b);
     const anyHits = vals[vals.length - 1] > 0;
-    list.forEach(t => { t.groupSize = list.length; t.noHits = !anyHits; t.zero = t.ok === 0; t.score = (list.length < 2 || !anyHits || t.zero) ? null : pctl(t.ok, vals); });
+    list.forEach(t => { t.groupSize = list.length; t.noHits = !anyHits; t.zero = t._exp === 0; t.score = (list.length < 2 || !anyHits || t.zero) ? null : pctl(t._exp, vals); });
     let prevOk = null, prevRank = 0;
-    list.slice().sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || b.ok - a.ok).forEach((t, i) => {
-      const r = (t.score !== null && prevOk !== null && t.ok === prevOk) ? prevRank : i + 1;
-      if (t.score !== null){ prevOk = t.ok; prevRank = r; }
+    list.slice().sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || b._exp - a._exp).forEach((t, i) => {
+      const r = (t.score !== null && prevOk !== null && t._exp === prevOk) ? prevRank : i + 1;
+      if (t.score !== null){ prevOk = t._exp; prevRank = r; }
       t.groupRank = r;
     });
   }
@@ -1442,7 +1466,7 @@ function claimsCell(x, posTxt, peerLine){
     else if (x.score !== null && x.score !== undefined){ const b = CLAIM_PEER[band(x.score).key]; peer = '<span class="vsl ' + b[1] + '">' + b[0] + '</span>'; }
     else peer = '<span class="vsl eq">Not compared yet</span>';
   }
-  return '<div class="clm"><div><b class="clmn">' + fmt(tot) + '</b> approved' + (x.wait ? ' <span class="clmp" title="Claims still being verified: they may still become approved">+' + fmt(x.wait) + ' pending</span>' : '') + (posTxt ? ' <small class="faint">· ' + esc(posTxt) + '</small>' : "") + '</div>' + peer +
+  return '<div class="clm"><div><b class="clmn">' + fmt(tot) + '</b> approved' + (x.wait ? ' <span class="clmp" title="' + fmt(x.wait) + ' claims still being verified. Expected = approved + pending × ' + Math.round((x.rate || 0) * 100) + '% approval (last 60 days). Ranks use expected hits.">+' + fmt(x.wait) + ' pending' + (x._exp !== undefined ? ' · ≈ ' + fmt(x._exp) + ' expected' : '') + '</span>' : '') + (posTxt ? ' <small class="faint">· ' + esc(posTxt) + '</small>' : "") + '</div>' + peer +
     '<div class="clmb">Applications <b>' + fmt(h.app) + '</b> · Admissions <b>' + fmt(h.adm) + '</b> · Hostel <b>' + fmt(h.hostel || 0) + '</b> · Mess <b>' + fmt(h.mess || 0) + '</b></div>' +
     (h.other ? '<div class="clmb" title="Approved claims where the Lead Owner UID written on the claim is someone else. See the Claim check sheet in the Counselor report (Excel).">' +
       '<b class="bad">' + fmt(h.other) + '</b> of these on another counselor\'s lead</div>' : "") +
@@ -1688,8 +1712,8 @@ function orderedLists(d, sc, st){
   const inScope = p => (!sc || p.coordKey === sc) && (!st || p.teamUid === st);
   const people = [...d.people.values()].filter(p => !p.isTL && p.active && inScope(p)).sort(d.byScore);
   const teams = [...d.teams.values()].filter(t => !t.other && d.tlSet.has(t.uid) && (!sc || t.coordKey === sc))
-    .sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || b.ok - a.ok);
-  const coords = [...d.coords.values()].sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || b.ok - a.ok);
+    .sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || (b._exp - a._exp) || b.ok - a.ok);
+  const coords = [...d.coords.values()].sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || (b._exp - a._exp) || b.ok - a.ok);
   return {people, teams, coords};
 }
 const rankMap = (list, keyFn) => { const m = new Map(); list.forEach((x, i) => m.set(keyFn(x), {i, scored: x.score !== null && x.score !== undefined})); return m; };
@@ -2017,7 +2041,7 @@ function render(){
   L.teams.forEach(t => t._rank = scored(t) ? t.groupRank - 1 : 9999);
   L.coords.forEach((c, i) => c._rank = i);
   L.people.sort((a, b) => String(grpLabel(a)).localeCompare(String(grpLabel(b))) || a._rank - b._rank || (b.h.app + b.h.adm + b.h.post) - (a.h.app + a.h.adm + a.h.post) || String(a.name).localeCompare(String(b.name)));
-  L.teams.sort((a, b) => String(a.skill || "").localeCompare(String(b.skill || "")) || a._rank - b._rank || b.ok - a.ok || String(a.name).localeCompare(String(b.name)));
+  L.teams.sort((a, b) => String(a.skill || "").localeCompare(String(b.skill || "")) || a._rank - b._rank || (b._exp - a._exp) || b.ok - a.ok || String(a.name).localeCompare(String(b.name)));
   const keep = (list, keyFn) => { const s = new Set(list.map(keyFn)); return x => s.has(keyFn(x)); };
   // Movement: position within the peer group now vs. the previous period
   const grpMap = list => { const m = new Map(); list.forEach(x => m.set(x.uid, {i: scored(x) ? x.groupRank - 1 : 9999, scored: scored(x)})); return m; };

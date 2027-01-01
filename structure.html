@@ -391,12 +391,14 @@ tbody tr.hl td b{color:var(--ink)}
 @media (max-width: 720px){ .hitsbox{align-items:flex-start} }
 .hitsbox .hb{justify-content:flex-end}
 @media (max-width: 720px){ .hitsbox .hb{justify-content:flex-start} }
-.hitpair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:8px}
+.hitpair{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-top:8px}
+.ownline{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 9px;margin-top:6px;font-size:12px;color:var(--faint)}
+.ownline b{color:var(--ink);font-weight:700}
 .hitbox{min-width:0;border:1px solid var(--line-2);border-radius:6px;padding:5px 8px;background:var(--paper)}
 .hblabel{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}
 .hbnum{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
 .hbnum b{font-family:var(--serif);font-size:22px;line-height:1.2;color:var(--ink)}
-.hbmini{display:flex;flex-wrap:wrap;gap:0 7px;font-size:11.5px;color:var(--faint);white-space:nowrap}
+.hbmini{display:flex;flex-wrap:wrap;gap:0 10px;font-size:11.5px;color:var(--faint);white-space:nowrap}
 .hbmini b{color:var(--muted)}
 .pend{font-size:11.5px;font-weight:600;color:var(--wait)}
 .tlhb{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line-2)}
@@ -820,7 +822,7 @@ td{border-color:var(--line-2)}
     <span><i class="lg-dot y"></i>Below median</span>
     <span><i class="lg-dot r"></i>Needs attention</span>
     <span><i class="lg-dot n"></i>Not ranked yet</span>
-    <span class="lg-note">Everyone is compared only with their peers: team leaders within their skill, counselors within their skill and SIM/Normal group. Coordinators are not ranked.</span>
+    <span class="lg-note">Peer levels and ranks use expected hits (approved + pending × approval %, as on Conversions). Everyone is compared only with their peers: team leaders within their skill, counselors within their skill and SIM/Normal group. Coordinators are not ranked.</span>
   </div>
   <div id="zeroNote"></div>
 
@@ -1252,7 +1254,31 @@ function compute(opts){
 
   // Peer groups
   const groups = new Map(), skillGroups = new Map();
-  const total = p => p.h.app + p.h.adm + p.h.post;
+  /* Expected hits (same idea as Conversions): approved hits + pending claims × approval %.
+     Approval % = approved ÷ decided claims in the last 60 days (by payment date): the person's own if they have 5+ decided,
+     else their team's, else everyone's. Ranks and peer levels use expected hits, so short periods with mostly pending claims still rank. */
+  const R60 = Date.now() - 60 * DAY, MIN_DEC = 5, st = new Map(); let allOk = 0, allDec = 0;
+  for (const r of ALL){
+    if (r._res !== "ok" && r._res !== "bad") continue;
+    if (!(payTs(r) >= R60)) continue;
+    const u = String(r.uid), x = st.get(u) || {ok:0, dec:0}; x.dec++; allDec++;
+    if (r._res === "ok"){ x.ok++; allOk++; }
+    st.set(u, x);
+  }
+  const allRate = allDec ? allOk / allDec : 0, teamSt = new Map(), coordSt = new Map();
+  const addTo = (m, k, x) => { if (!k) return; const y = m.get(k) || {ok:0, dec:0}; y.ok += x.ok; y.dec += x.dec; m.set(k, y); };
+  for (const p of people.values()){ const x = st.get(String(p.uid)); if (!x) continue; addTo(teamSt, p.isTL ? String(p.uid) : p.teamUid, x); addTo(coordSt, p.coordKey, x); }
+  const rateIn = (m, k) => { const y = m.get(k); return y && y.dec >= MIN_DEC ? y.ok / y.dec : null; };
+  const teamRate = k => rateIn(teamSt, k) ?? allRate;
+  const r1 = v => Math.round(v * 10) / 10;
+  for (const p of people.values()){
+    const x = st.get(String(p.uid));
+    p.rate = x && x.dec >= MIN_DEC ? x.ok / x.dec : teamRate(p.isTL ? String(p.uid) : p.teamUid);
+    p._exp = r1(p.h.app + p.h.adm + p.h.post + p.wait * p.rate);
+  }
+  for (const t of teams.values()){ t.rate = teamRate(t.uid); t._exp = r1(t.ok + t.wait * t.rate); }
+  for (const c of coords.values()){ c.rate = rateIn(coordSt, c.key) ?? allRate; c._exp = r1(c.ok + c.wait * c.rate); }
+  const total = p => p._exp;
   const keyOf = p => p.isTL ? "TL|" + p.skill : isPostSkill(p.skill) ? "POST|" + p.skill : p.skill + "|" + (p.sim ? "SIM" : "Normal");
   const labelOf = k => { const [a, b] = k.split("|"); return a === "TL" ? "Team leaders: " + b : a === "POST" ? b + " (post-admission team)" : a + " (" + b + ")"; };
   const push = (map, key, label, p) => { if (!map.has(key)) map.set(key, {key, label, members:[], totals:[]}); const g = map.get(key); g.members.push(p); g.totals.push(total(p)); };
@@ -1292,13 +1318,13 @@ function compute(opts){
   const tlGroups = new Map();
   for (const t of teams.values()){ if (t.other || !tlSet.has(t.uid)) continue; const k = t.skill || NOSKILL; if (!tlGroups.has(k)) tlGroups.set(k, []); tlGroups.get(k).push(t); }
   for (const list of tlGroups.values()){
-    const vals = list.map(t => t.ok).sort((a, b) => a - b);
+    const vals = list.map(t => t._exp).sort((a, b) => a - b);
     const anyHits = vals[vals.length - 1] > 0;
-    list.forEach(t => { t.groupSize = list.length; t.noHits = !anyHits; t.zero = t.ok === 0; t.score = (list.length < 2 || !anyHits || t.zero) ? null : pctl(t.ok, vals); });
+    list.forEach(t => { t.groupSize = list.length; t.noHits = !anyHits; t.zero = t._exp === 0; t.score = (list.length < 2 || !anyHits || t.zero) ? null : pctl(t._exp, vals); });
     let prevOk = null, prevRank = 0;
-    list.slice().sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || b.ok - a.ok).forEach((t, i) => {
-      const r = (t.score !== null && prevOk !== null && t.ok === prevOk) ? prevRank : i + 1;
-      if (t.score !== null){ prevOk = t.ok; prevRank = r; }
+    list.slice().sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || b._exp - a._exp).forEach((t, i) => {
+      const r = (t.score !== null && prevOk !== null && t._exp === prevOk) ? prevRank : i + 1;
+      if (t.score !== null){ prevOk = t._exp; prevRank = r; }
       t.groupRank = r;
     });
   }
@@ -1356,8 +1382,8 @@ function orderedLists(d, sc, st){
   const inScope = p => (!sc || p.coordKey === sc) && (!st || p.teamUid === st);
   const people = [...d.people.values()].filter(p => !p.isTL && p.active && inScope(p)).sort(d.byScore);
   const teams = [...d.teams.values()].filter(t => !t.other && d.tlSet.has(t.uid) && (!sc || t.coordKey === sc))
-    .sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || b.ok - a.ok);
-  const coords = [...d.coords.values()].sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || b.ok - a.ok);
+    .sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || (b._exp - a._exp) || b.ok - a.ok);
+  const coords = [...d.coords.values()].sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || (b._exp - a._exp) || b.ok - a.ok);
   return {people, teams, coords};
 }
 const rankMap = (list, keyFn) => { const m = new Map(); list.forEach((x, i) => m.set(keyFn(x), {i, scored: x.score !== null && x.score !== undefined})); return m; };
@@ -1421,9 +1447,9 @@ const rankBadge = (i, n, s, suffix) => (s === null || s === undefined)
   : '<span class="rb ' + colorOf(s) + '" title="' + band(s).label + ' in their peer group">' + (i < 3 ? MEDALS[i] + " " : "#") + (i + 1) + ' of ' + n + (suffix ? " " + suffix : "") + '</span>';
 
 /* Hits box: big approved count, pending (still being verified) beside it, and the split by claim type */
-const pendTxt = n => n ? '<span class="pend" title="Claims still being verified: they may still become hits">+' + fmt(n) + ' pending</span>' : '';
+const pendTxt = x => x && x.wait ? '<span class="pend" title="' + fmt(x.wait) + ' claims still being verified. Expected = approved + pending × ' + Math.round((x.rate || 0) * 100) + '% approval (last 60 days). Ranks use expected hits.">+' + fmt(x.wait) + ' pending · ≈ ' + fmt(x._exp) + ' expected</span>' : '';
 const hitBox = (label, x, tip) => '<div class="hitbox" title="' + tip + '"><div class="hblabel">' + label + '</div>' +
-  '<div class="hbnum"><b>' + fmt(x.ok) + '</b>' + pendTxt(x.wait) + '</div>' +
+  '<div class="hbnum"><b>' + fmt(x.ok) + '</b>' + pendTxt(x) + '</div>' +
   '<div class="hbmini"><span title="Arrow (LPUNEST Application)">🎯 <b>' + fmt(x.h.app) + '</b></span><span title="Brahmastra (Admission)">🏹 <b>' + fmt(x.h.adm) + '</b></span><span title="Naga Pasha (Hostel) + Akshaya Patra (Mess)">🐍🍜 <b>' + fmt(x.h.post) + '</b></span></div></div>';
 const PEER_TXT = {ok:"Top in peers", okl:"Above median in peers", wait:"Below median in peers", bad:"Needs attention"};
 const bandChip = (s, zero) => (s === null || s === undefined)
@@ -1448,15 +1474,15 @@ function render(){
   msSet(cSel, curC.filter(v => coordItems.some(it => it.v === v)));
 
   // Ranks: coordinators overall, team leaders within skill, counselors within their peer group
-  const coordsRanked = [...d.coords.values()].filter(c => c.score !== null && c.score !== undefined).sort((a, b) => b.score - a.score || b.ok - a.ok);
+  const coordsRanked = [...d.coords.values()].filter(c => c.score !== null && c.score !== undefined).sort((a, b) => b.score - a.score || (b._exp - a._exp) || b.ok - a.ok);
   const cRank = new Map(coordsRanked.map((c, i) => [c.key, i]));
   const realTeams = [...d.teams.values()].filter(t => !t.other && d.tlSet.has(t.uid));
   const tRank = new Map(), tN = new Map();
   const bySkill = new Map();
   for (const t of realTeams){ if (!bySkill.has(t.skill)) bySkill.set(t.skill, []); bySkill.get(t.skill).push(t); }
   for (const [k, list] of bySkill){
-    const scored = list.filter(t => t.score !== null && t.score !== undefined).sort((a, b) => b.score - a.score || b.ok - a.ok);
-    scored.forEach((t, i) => { tRank.set(t.uid, i); tN.set(t.uid, scored.length); });
+    const scored = list.filter(t => t.score !== null && t.score !== undefined).sort((a, b) => b.score - a.score || (b._exp - a._exp) || b.ok - a.ok);
+    scored.forEach((t, i) => { tRank.set(t.uid, t.groupRank ? t.groupRank - 1 : i); tN.set(t.uid, scored.length); });   // equal expected hits = equal rank
   }
 
   // Search: highlight matches and show only branches that contain them
@@ -1466,7 +1492,7 @@ function render(){
   const blocks = [];
   for (const c of [...d.coords.values()]){
     if (scs.length && !scs.includes(c.key)) continue;
-    const teams = realTeams.filter(t => t.coordKey === c.key).sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || b.ok - a.ok);
+    const teams = realTeams.filter(t => t.coordKey === c.key).sort((a, b) => ((b.score ?? -1) - (a.score ?? -1)) || (b._exp - a._exp) || b.ok - a.ok);
     const cols = teams.map(t => ({t, members: counselors.filter(p => p.teamUid === t.uid).sort(d.byScore)}));
     const loose = counselors.filter(p => p.coordKey === c.key && !teams.some(t => t.uid === p.teamUid));
     if (loose.length) cols.push({t:null, members: loose.sort(d.byScore)});
@@ -1488,7 +1514,7 @@ function render(){
     tile("people", "Team leaders", fmt(nTeams)) +
     tile("headset", "Counselors", fmt(nPeople), "(" + fmt(nSim) + " SIM, " + fmt(nPeople - nSim - nPost) + " Normal" + (nPost ? ", " + fmt(nPost) + " post-admission" : "") + ")");
   $("treeCount").textContent = "";
-  const anyHits = counselors.some(p => p.ok > 0);
+  const anyHits = counselors.some(p => p.ok > 0 || p.wait > 0);
   $("zeroNote").innerHTML = anyHits ? "" : '<div class="zero">No approved claims yet, so everyone shows "Not ranked". Colours and ranks appear as claims are approved.</div>';
 
   $("tree").innerHTML = blocks.map(({c, cols}) => {
@@ -1508,7 +1534,7 @@ function render(){
         return 'Coordinator · ' + pl(nT, "team") + ' · <b class="cmem">' + pl(nT + nC, "member") + '</b> <span class="cmemx">(' + pl(nT, "team leader") + ' + ' + pl(nC, "counselor") + ')</span>';
       })() + '</span>' + skillsLine + '</span>' +
       '<span class="cstats">' +
-      '<span class="stat-i hitsbox"><span><b>' + fmt(c.ok) + '</b> hits' + (c.wait ? ' ' + pendTxt(c.wait) : '') + '</span><small class="hb">' +
+      '<span class="stat-i hitsbox"><span><b>' + fmt(c.ok) + '</b> hits' + (c.wait ? ' ' + pendTxt(c) : '') + '</span><small class="hb">' +
         '<span title="Arrow (LPUNEST Application)">🎯 App <b>' + fmt(c.h.app) + '</b></span>' +
         '<span title="Brahmastra (Admission)">🏹 Adm <b>' + fmt(c.h.adm) + '</b></span>' +
         '<span title="Naga Pasha (Hostel) + Akshaya Patra (Mess)">🐍🍜 Post <b>' + fmt(c.h.post) + '</b></span></small></span>' +
@@ -1522,8 +1548,9 @@ function render(){
             '<div class="tlname">' + esc(t.name) + (isIdle({uid: t.uid}) ? ' <span class="mini idle" title="No claims of their own in the last 7 days">Idle 7d</span>' : '') + '</div><div class="tlsub">UID ' + esc(t.uid) + ', ' + esc(t.skill || "–") + '</div>' +
             '<div class="tlstats">' + (canRank ? (tRank.has(t.uid) ? rankBadge(tRank.get(t.uid), tN.get(t.uid), t.score, "in skill") : rankBadge(0, 0, null)) + ((t.score ?? null) !== null ? bandChip(t.score) : '') : bandChip(t.score, t.zero)) +
             '</div>' +
-            '<div class="hitpair">' + hitBox("Team hits", t, "Approved claims of the whole team, including the team leader\'s own") +
-              hitBox("Own hits", d.people.get(String(t.uid)) || blank(), "Approved claims made by the team leader personally") + '</div>' +
+            '<div class="hitpair">' + hitBox("Team hits", t, "Approved claims of the whole team, including the team leader\'s own") + '</div>' +
+            (() => { const o = d.people.get(String(t.uid)) || blank(); return '<div class="ownline" title="Approved claims made by the team leader personally"><span>Own hits <b>' + fmt(o.ok) + '</b></span>' +
+              '<span title="Arrow (LPUNEST Application)">🎯 ' + fmt(o.h.app) + '</span><span title="Brahmastra (Admission)">🏹 ' + fmt(o.h.adm) + '</span><span title="Naga Pasha (Hostel) + Akshaya Patra (Mess)">🐍🍜 ' + fmt(o.h.post) + '</span>' + pendTxt(o) + '</div>'; })() +
             '<div class="tlstats"><span class="stat-i"><b>' + fmt(members.length) + '</b> counselors</span>' + (members.length < 3 ? '<span class="flag" title="Fewer than 3 counselors">Small team</span>' : '') + '</div></div>'
         : '<div class="tlcard n"><div class="tlname">No team leader</div><div class="tlsub">Counselors not assigned to a current team leader</div></div>';
       const list = members.map(p => '<li class="' + colorOf(p.score) + (hit(p.name, p.uid) ? " match" : "") + '" title="' + esc(p.name) + ', UID ' + esc(p.uid) + (p.score !== null ? ", " + band(p.score).label.toLowerCase() + " in peer group" : "") + '">' +
@@ -1532,9 +1559,9 @@ function render(){
           (t && t.skill && p.skill !== t.skill ? ' <span class="mini diff">Different skill</span>' : '') + '</span><span class="cmeta">' +
           (canRank && p.score !== null ? '<span class="cr">' + (p.groupRank <= 3 ? MEDALS[p.groupRank - 1] + " " : "") + p.groupRank + " of " + p.groupSize + '</span>' : '') +
           '<span class="cband">' + (p.score === null ? (p.zero ? "No hits yet" : "Not ranked yet") : PEER_TXT[band(p.score).key]) + '</span>' +
-          '<span class="ch">' + fmt(p.h.app + p.h.adm + p.h.post) + ' hits' + (p.wait ? ' ' + pendTxt(p.wait) : '') +
+          '<span class="ch">' + fmt(p.h.app + p.h.adm + p.h.post) + ' hits' +
             ((p.h.app + p.h.adm + p.h.post) ? ' · ' + [["🎯", p.h.app, "Arrow (LPUNEST Application)"], ["🏹", p.h.adm, "Brahmastra (Admission)"], ["🐍🍜", p.h.post, "Naga Pasha + Akshaya Patra"]]
-              .filter(x => x[1] > 0).map(x => '<span title="' + x[2] + '">' + x[0] + ' ' + fmt(x[1]) + '</span>').join(" ") : '') + '</span>' +
+              .filter(x => x[1] > 0).map(x => '<span title="' + x[2] + '">' + x[0] + ' ' + fmt(x[1]) + '</span>').join(" ") : '') + (p.wait ? ' ' + pendTxt(p) : '') + '</span>' +
           (p.post ? '<span class="mini">Post-adm</span>' : p.sim ? '<span class="mini sim">SIM</span>' : '') + (isIdle(p) ? '<span class="mini idle">Idle</span>' : '') +
           '</span></span></li>').join("") || '<li class="n"><span class="cn" style="color:var(--faint)">No counselors listed</span></li>';
       return '<div class="tlcol">' + card + '<ul class="clist">' + list + '</ul></div>';
