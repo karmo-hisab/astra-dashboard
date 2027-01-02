@@ -1423,7 +1423,7 @@ function renderTargets(M, admin){
   const sh = (k, label, cls, title) => '<th class="srt' + (cls ? " " + cls : "") + (TSORT.key === k ? " on" : "") + '" data-k="' + k + '" tabindex="0"' + (title ? ' title="' + title + '"' : '') + '>' + label +
     '<span class="arr">' + (TSORT.key === k ? (TSORT.dir < 0 ? "▼" : "▲") : "") + '</span></th>';
   const byL = M.elapsed > 0 ? "by " + +dStr(dUTC(M.first) + (M.elapsed - 1) * DAYMS).slice(8, 10) + " " + MONTHS[+M.ym.slice(5, 7) - 1] : "";
-  const head = '<thead><tr>' + sh("name", "Coordinator<small>approval %</small>", "cn") + sh("should", "Should be at<small>" + byL + "</small>") + sh("target", "Month target") + sh("e", "Achieved*<small>approved + (pending × approval %)</small>") + sh("pct", "% of month target", "xcol") +
+  const head = '<thead><tr>' + sh("name", "Coordinator<small>approval %</small>", "cn") + sh("target", "Month target") + sh("should", "Should be at<small>" + byL + "</small>") + sh("e", "Achieved*<small>approved + (pending × approval %)</small>") + sh("pct", "% of month target", "xcol") +
     sh("spct", "% achieved<small>of should be at</small>") + sh("gap", "Gap<small>achieved − should be</small>") + sh("need", "Needed per day<small>rest of month</small>") +
     [0, 1, 2, 3].map(w => { const [a, b] = WEEK_DAYS(M.ym, w); return '<th class="wk xcol' + (w === curW && M.dayNo <= M.n && M.upto === istToday() ? " now" : "") + '">Week ' + (w + 1) + '<small>' + a + '–' + b + '</small></th>'; }).join("") + '</tr></thead>';
   const line = (r, total) => {
@@ -1440,8 +1440,8 @@ function renderTargets(M, admin){
     return '<tr' + (total ? ' class="tot"' : isBucket(r.name) ? ' class="bucket"' : r.k === (ACCESS && ACCESS.mine) ? ' class="mine"' : "") + '><th class="cn" scope="row">' + esc(total ? "Total" : r.name) +
       (!total ? '<small class="rate" title="' + (r.rateOwn ? 'Approved \u00f7 decided Arrow claims of this coordinator, last 60 days' : 'No decided claims in 60 days yet: the approval rate of all coordinators is used') + '">' + pctS(pctN(r.rate, 1)) + ' approval' + (r.rateOwn ? '' : ' (all teams)') + '</small>' : '') +
       (!total && !isBucket(r.name) && coachesOf(r.name).length ? '<small>Coach: ' + esc(coachesOf(r.name).join(", ")) + '</small>' : "") + '</th>' +
-      '<td data-label="Should be at">' + (sb !== null ? fmt(sb) : "–") + '</td>' +
       '<td data-label="Month target">' + (r.target !== null ? fmt(r.target) : "–") + '</td>' +
+      '<td data-label="Should be at">' + (sb !== null ? fmt(sb) : "–") + '</td>' +
       '<td data-label="Achieved"><b>~' + fmt(r.e) + '</b><span class="of">' + fmt(r.a) + ' approved + ' + fmt(r.e - r.a) + ' likely<br>(' + fmt(r.wait) + ' pending' + (total ? '' : ' × ' + pctS(pctN(r.rate, 1))) + ')</span></td>' +
       '<td class="xcol" data-label="% of month target">' + (p !== null ? bar(p, pcls) : "–") + '</td>' +
       '<td data-label="% achieved">' + (sp !== null ? '<b class="' + (sp >= 100 ? "okt" : sp >= 80 ? "midt" : "badt") + '">' + pctS(sp) + '</b>' : "–") + '</td>' +
