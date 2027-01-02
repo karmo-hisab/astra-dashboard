@@ -151,11 +151,12 @@
   }
   window.HKAPP = {
     status: {}, done: false, busy: false,
-    /* days to read: yesterday (always, it may have been read early) + any day of the last 7 that has nothing saved */
+    /* days to read: yesterday and the day before (always: Meritto still adds late-synced SIM calls for a day, e.g. 31 Dec grew
+       from 5,691 to 5,778 calls by 2 Jan) + any day of the last 7 that has nothing saved */
     plan: async function(ticket){
       var j = await savedDays(ticket), out = [], t0 = new Date(j.today + "T12:00:00+05:30");
       // + the last 4 days once more if they were saved before calls carried their lead (so SIM calls count in leads engaged)
-      for (var k = 1; k <= 7; k++){ var d = isoDay(new Date(t0.getTime() - k * 86400000)); if (k === 1 || !j.days[d] || (k <= 4 && j.lk && !j.lk[d])) out.push(ddmm(d)); }
+      for (var k = 1; k <= 7; k++){ var d = isoDay(new Date(t0.getTime() - k * 86400000)); if (k <= 2 || !j.days[d] || (k <= 4 && j.lk && !j.lk[d])) out.push(ddmm(d)); }
       return out;
     },
     auto: async function(ticket, onlyMissing){
