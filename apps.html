@@ -1261,6 +1261,10 @@ function prepare(data){
     a.lpFail = !a.awaited && !a.exempt && (/^(category\s*)?f$/i.test(lpT) || /fail|umc|not\s*(qualif|clear|pass)|absent/i.test(lpT));
     a.intOpen = a.intApplies && (a.exempt || (!a.awaited && !a.lpFail));
     a.intWait = a.intOpen && !a.intPass && !a.intFail;
+    // Interview taken or booked: a slot date, or already an interview result (e.g. Ph.D. results with no slot date in the sheet)
+    a.intBooked = !!a.intDate || !!a.intResult;
+    // Interview slot pending: LPUNEST passed (Category A–E / Pass / exempt), no slot date, no interview result, not enrolled
+    a.intPend = a.intOpen && !a.intBooked && !a.enrolled;
     a.eligible = a.typeC || a.eligible || (a.intApplies && a.intPass && !a.awaited);
     if (a.intApplies && (a.intFail || a.lpFail)) a.eligible = false;
     a.mismatch = !!(a.tlSkill && a.pskill && normS(a.tlSkill) !== normS(a.pskill));
@@ -1311,7 +1315,7 @@ const FL = [
 const FOCUS = {hot: a => a.eligible && !a.enrolled, awaited: a => a.awaited && !a.enrolled, intwait: a => a.intWait && !a.eligible && !a.enrolled,
   noelig: a => !a.eligible && !a.awaited && !a.intWait && !a.enrolled, enrolled: a => a.enrolled,
   eligible: a => a.eligible, declared: a => a.hasRes,
-  noslot: a => !a.examSlot && !a.enrolled, nointerview: a => a.intOpen && !a.intDate && !a.enrolled};
+  noslot: a => !a.examSlot && !a.enrolled, nointerview: a => a.intPend};
 function readF(){
   return {drop: Object.fromEntries(FL.map(f => [f.id, msVals(f.id)])),
     from: $("dFrom").value ? new Date($("dFrom").value + "T00:00:00").getTime() : null,
@@ -1353,7 +1357,7 @@ function render(){
   const overall = pctA(en, n);
   const slotN = base.filter(a => a.examSlot).length, noSlot = base.filter(a => !a.examSlot && !a.enrolled).length;
   const dcN = base.filter(a => a.hasRes).length;
-  const canInt = base.filter(a => a.intOpen).length, intN = base.filter(a => a.intOpen && a.intDate).length, noInt = base.filter(a => a.intOpen && !a.intDate && !a.enrolled).length;
+  const canInt = base.filter(a => a.intOpen).length, intN = base.filter(a => a.intOpen && a.intBooked).length, noInt = base.filter(a => a.intPend).length;
   $("kAssigned").textContent = fmt(n);
   $("kSlot").textContent = fmt(slotN); $("kSlotSub").innerHTML = pctTxt(pctA(slotN, n)) + " of assigned · <b class=\"wait\">" + fmt(noSlot) + " not booked</b>";
   $("kDeclared").textContent = fmt(dcN); $("kDeclaredSub").textContent = pctTxt(pctA(dcN, slotN)) + " of slot booked · " + pctTxt(pctA(dcN, n)) + " of assigned";
@@ -1378,7 +1382,7 @@ function render(){
     const labelOf = {tl:a => a.tlName + (a.tlUid ? '<small class="subl">UID ' + esc(a.tlUid) + ', ' + esc(a.coord) + '</small>' : ""),
                      coord:a => esc(a.coord) + (coachesOf(a.coord).length ? '<small class="subl">Coach: ' + esc(coachesOf(a.coord).join(", ")) + '</small>' : "")}[groupBy];
     const m = new Map();
-    for (const a of base){ const k = keyOf(a); if (!m.has(k)) m.set(k, {k, label: labelOf ? labelOf(a) : esc(k), n:0, sp:0, ip:0, dc:0, el:0, en:0}); const x = m.get(k); x.n++; if (!a.examSlot && !a.enrolled) x.sp++; if (a.intOpen && !a.intDate && !a.enrolled) x.ip++; if (a.hasRes) x.dc++; if (a.eligible) x.el++; if (a.enrolled) x.en++; }
+    for (const a of base){ const k = keyOf(a); if (!m.has(k)) m.set(k, {k, label: labelOf ? labelOf(a) : esc(k), n:0, sp:0, ip:0, dc:0, el:0, en:0}); const x = m.get(k); x.n++; if (!a.examSlot && !a.enrolled) x.sp++; if (a.intPend) x.ip++; if (a.hasRes) x.dc++; if (a.eligible) x.el++; if (a.enrolled) x.en++; }
     rows = [...m.values()]; rows.forEach(x => { x.adm = pctA(x.en, x.n); x.conv = pctA(x.en, x.el); });
     const title = {coord:"Coordinator", tl:"Team leader", tskill:"TL skill", pskill:"Program skill", phase:"Phase", form:"Form name"}[groupBy];
     head = [["name", title], ["n", "Assigned"], ["sp", "LPUNEST slot pending"], ["dc", "Result declared"], ["ip", "Interview slot pending"], ["el", "Eligible"], ["en", "Enrolled"], ["adm", "Application → Admission"], ["conv", "Eligibility → Admission"]];
@@ -1413,7 +1417,7 @@ function render(){
       td("LPUNEST slot", a.examSlot ? slotHtml(a.examSlot) : '<span class="pendtxt">LPUNEST slot not booked</span>') +
       td("LPUNEST result", a.hasRes ? '<b>' + esc(resultText(a.schol)) + '</b>' : (a.typeC || a.awaited) ? '<span class="pendtxt">Result not declared</span>' : '<b>' + esc(resultText(a.schol)) + '</b>') +
       td("Interview slot", !a.intApplies ? '<span class="na">Not applicable</span>' : (!a.intDate && !a.intOpen) ? (a.awaited ? '<span class="na">After LPUNEST result</span>' : '<span class="na">Not applicable (LPUNEST failed)</span>')
-        : (a.intDate ? slotHtml(a.intDate) : '<span class="pendtxt">Interview slot not booked</span>')) +
+        : (a.intDate ? slotHtml(a.intDate) : a.intResult ? '<span class="na">Interview done (no slot date)</span>' : '<span class="pendtxt">Interview slot not booked</span>')) +
       td("Interview result", !a.intApplies ? '<span class="na">Not applicable</span>' : (!a.intOpen && !a.intResult) ? (a.awaited ? '<span class="na">After LPUNEST result</span>' : '<span class="na">Not applicable (LPUNEST failed)</span>')
         : a.intPass ? '<span class="tagx ok">Passed</span>' : a.intFail ? '<span class="tagx bad">Not passed</span>'
         : a.intResult ? esc(a.intResult) : '<span class="pendtxt">Result awaited</span>') +
@@ -1447,7 +1451,7 @@ function csvDownload(){
     ["Assigned on", a => day(a.assigned)],
     ["Phase", a => a.phase], ["LPUNEST slot", a => a.examSlot || "LPUNEST slot not booked"],
     ["LPUNEST result", a => a.hasRes ? resultText(a.schol) : (a.typeC || a.awaited) ? "Result not declared" : resultText(a.schol)],
-    ["Interview slot", a => !a.intApplies ? "Not applicable" : a.intDate ? a.intDate : a.awaited ? "After LPUNEST result" : a.lpFail ? "Not applicable (LPUNEST failed)" : "Interview slot not booked"],
+    ["Interview slot", a => !a.intApplies ? "Not applicable" : a.intDate ? a.intDate : a.intResult ? "Interview done (no slot date)" : a.awaited ? "After LPUNEST result" : a.lpFail ? "Not applicable (LPUNEST failed)" : "Interview slot not booked"],
     ["Interview result", a => !a.intApplies ? "Not applicable" : (!a.intOpen && !a.intResult) ? (a.awaited ? "After LPUNEST result" : "Not applicable (LPUNEST failed)") : a.intPass ? "Passed" : a.intFail ? "Not passed" : (a.intResult || "Result awaited")], ["Status", a => plain(stageTag(a))], ["Enrolment status", a => a.enrolStat], ["Enrolment date", a => a.enrolled && a.enrolDate ? day(a.enrolDate) : ""]
   ];
   const q = v => { const t = String(v == null ? "" : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
