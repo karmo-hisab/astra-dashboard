@@ -1161,14 +1161,27 @@ const normS = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const uidIn = t => { const m = String(t || "").match(/(\d{4,})\s*$/) || String(t || "").match(/(\d{4,})/); return m ? m[1] : ""; };
 const yes = v => /^(y|yes|true|1|eligible|enrolled)\b/i.test(String(v || "").trim());
 /* "27-Nov-2026 13:00:00" -> "27 Nov 2026" with "1:00 PM" on a second line */
-function slotHtml(v){
-  const m = String(v || "").trim().match(/^(\d{1,2})[-\/ ]([A-Za-z]{3,9}|\d{1,2})[-\/ ](\d{4})(?:[ T]+(\d{1,2}):(\d{2}))?/);
-  if (!m) return '<span class="okdate">' + esc(v) + '</span>';
-  const mon = isNaN(m[2]) ? m[2].slice(0, 3) : ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+m[2] - 1] || m[2];
+/* Slot date from the sheet -> "08 Jan 2027" (+ time). Dates written with month names ("20-Jan-2027 10:30:00") are read as they are;
+   all-number dates with "/" come from the sheet in its US form, month first ("1/8/2027" = 8 Jan 2027), unless the first number
+   cannot be a month (over 12). */
+const MON3 = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function slotParts(v){
+  const m = String(v || "").trim().match(/^(\d{1,2})([-\/ ])([A-Za-z]{3,9}|\d{1,2})[-\/ ](\d{4})(?:[ T,]+(\d{1,2}):(\d{2}))?/);
+  if (!m) return null;
+  let d = m[1], mon;
+  if (isNaN(m[3])) mon = m[3].slice(0, 3);
+  else if (m[2] === "/" && +m[1] <= 12){ mon = MON3[+m[1] - 1]; d = m[3]; }      // month first: 1/8/2027 = 8 Jan
+  else mon = MON3[+m[3] - 1] || m[3];
   let t = "";
-  if (m[4] !== undefined && !(+m[4] === 0 && +m[5] === 0)){ const h = +m[4]; t = (h % 12 || 12) + ":" + m[5] + (h < 12 ? " AM" : " PM"); }
-  return '<span class="okdate">' + m[1].padStart(2, "0") + " " + esc(mon) + " " + m[3] + (t ? '<span class="slott">' + t + '</span>' : "") + '</span>';
+  if (m[5] !== undefined && !(+m[5] === 0 && +m[6] === 0)){ const h = +m[5]; t = (h % 12 || 12) + ":" + m[6] + (h < 12 ? " AM" : " PM"); }
+  return {day: String(d).padStart(2, "0") + " " + mon.charAt(0).toUpperCase() + mon.slice(1).toLowerCase() + " " + m[4], t};
 }
+function slotHtml(v){
+  const p = slotParts(v);
+  if (!p) return '<span class="okdate">' + esc(v) + '</span>';
+  return '<span class="okdate">' + esc(p.day) + (p.t ? '<span class="slott">' + p.t + '</span>' : "") + '</span>';
+}
+const slotText = v => { const p = slotParts(v); return p ? p.day + (p.t ? " " + p.t : "") : String(v || ""); };
 const dateTxt = ms => ms ? new Date(ms).toLocaleDateString("en-IN", {day:"2-digit", month:"short", year:"numeric"}) : "–";
 const pctA = (a, b) => b ? Math.round(a * 1000 / b) / 10 : null;
 const pctTxt = v => v === null ? "–" : v + "%";
@@ -1449,9 +1462,9 @@ function csvDownload(){
     ["Application", a => a.app], ["Form", a => a.form], ["Program", a => a.program], ["Program skill", a => a.pskill], ["Type", a => a.type],
     ["Team leader", a => a.tlName], ["TL UID", a => a.tlUid || ""], ["Coordinator", a => a.coord], ["Coach", a => coachesOf(a.coord).join(", ")], ["TL skill", a => a.tlSkill],
     ["Assigned on", a => day(a.assigned)],
-    ["Phase", a => a.phase], ["LPUNEST slot", a => a.examSlot || "LPUNEST slot not booked"],
+    ["Phase", a => a.phase], ["LPUNEST slot", a => a.examSlot ? slotText(a.examSlot) : "LPUNEST slot not booked"],
     ["LPUNEST result", a => a.hasRes ? resultText(a.schol) : (a.typeC || a.awaited) ? "Result not declared" : resultText(a.schol)],
-    ["Interview slot", a => !a.intApplies ? "Not applicable" : a.intDate ? a.intDate : a.intResult ? "Interview done (no slot date)" : a.awaited ? "After LPUNEST result" : a.lpFail ? "Not applicable (LPUNEST failed)" : "Interview slot not booked"],
+    ["Interview slot", a => !a.intApplies ? "Not applicable" : a.intDate ? slotText(a.intDate) : a.intResult ? "Interview done (no slot date)" : a.awaited ? "After LPUNEST result" : a.lpFail ? "Not applicable (LPUNEST failed)" : "Interview slot not booked"],
     ["Interview result", a => !a.intApplies ? "Not applicable" : (!a.intOpen && !a.intResult) ? (a.awaited ? "After LPUNEST result" : "Not applicable (LPUNEST failed)") : a.intPass ? "Passed" : a.intFail ? "Not passed" : (a.intResult || "Result awaited")], ["Status", a => plain(stageTag(a))], ["Enrolment status", a => a.enrolStat], ["Enrolment date", a => a.enrolled && a.enrolDate ? day(a.enrolDate) : ""]
   ];
   const q = v => { const t = String(v == null ? "" : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
